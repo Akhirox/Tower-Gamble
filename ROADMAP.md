@@ -574,14 +574,16 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > Notes : ombres douces déjà présentes depuis la Phase 0 ; brume réglée sur le zoom. Les arbres oscillent via le shader (aucun coût par image côté CPU). Sons synthétisés (WebAudio, aucun fichier), limités en fréquence pour rester agréables en ×4 ; volume et coupure dans le menu et en jeu, mémorisés. Ralenti de 0,3 s (temps réel seulement, la simulation reste identique) sur la mort du boss, un Légendaire de forge et le triple 🪙. Info-bulles : tous les `title` deviennent des bulles instantanées, et un « ? » explique la forge, les paris, la Roue du Chaman et le coffre de guerre. Le critère « un testeur comprend sans explication » reste à valider en playtest (Phase 9).
 
 ### Phase 8b — 🗺️ Biomes et niveaux de Menace (système + Marais des trolls)
-- [ ] Données de biome (`src/data/biomes.ts`) : palette de couleurs, décor, tuiles spéciales, ennemis autorisés et leurs poids, boss. La Plaine actuelle devient le premier biome sans rien changer à son équilibrage.
-- [ ] Niveaux de Menace 0 à 5 (`src/data/threat.ts`) appliqués à la partie (PV et vitesse des ennemis, prix, PV du château, boss), et multiplicateurs de Crânes d'or.
-- [ ] Progression sauvegardée (biomes et Menaces débloqués, meilleurs résultats), avec migration de la sauvegarde existante sans rien perdre.
-- [ ] Écran de sélection du biome et de la Menace, malus affichés, conditions de déblocage affichées.
-- [ ] Biome **Marais des trolls** : ambiance 3D, tuiles Tourbière / Îlot / Brume, Crapaud bondissant, Troll des marais, Sorcière des marais, boss Roi troll.
-- [ ] Tests : déblocages, cumul des malus, multiplicateurs de Crânes, nouveaux ennemis (saut, régénération bloquée par la brûlure, division du Roi troll), déterminisme par biome et Menace.
+- [x] Données de biome (`src/data/biomes.ts`) : palette de couleurs, décor, tuiles spéciales, ennemis autorisés et leurs poids, boss. La Plaine actuelle devient le premier biome sans rien changer à son équilibrage.
+- [x] Niveaux de Menace 0 à 5 (`src/data/threat.ts`) appliqués à la partie (PV et vitesse des ennemis, prix, PV du château, boss), et multiplicateurs de Crânes d'or.
+- [x] Progression sauvegardée (biomes et Menaces débloqués, meilleurs résultats), avec migration de la sauvegarde existante sans rien perdre.
+- [x] Écran de sélection du biome et de la Menace, malus affichés, conditions de déblocage affichées.
+- [x] Biome **Marais des trolls** : ambiance 3D, tuiles Tourbière / Îlot / Brume, Crapaud bondissant, Troll des marais, Sorcière des marais, boss Roi troll.
+- [x] Tests : déblocages, cumul des malus, multiplicateurs de Crânes, nouveaux ennemis (saut, régénération bloquée par la brûlure, division du Roi troll), déterminisme par biome et Menace.
 
 **Terminé quand :** on peut gagner la Plaine, voir le Marais se débloquer, y jouer une partie complète, et monter en Menace dans un biome.
+
+> Notes : les tuiles spéciales du Marais sont des décors de case tirés par biome (Tourbière bloquante, Îlot ×1,15 de portée, Brume ×0,85, Roseaux décoratifs), ce qui garde le tirage des tuiles identique. Après simulation (IA gloutonne, 20 parties) : Plaine M0 9 victoires, Marais M0 4 victoires ; valeurs du Marais adoucies par rapport au §3.13 (bouclier de la Sorcière −25 % au lieu de −35 %, Troll des marais 280 PV, régénération 2,5 %/s, dès la vague 9, Chef de guerre ×1,05). Les niveaux de Menace sont exigeants pour l'IA (M1 : 2 victoires) : à revoir en Phase 9. Sauvegarde passée en version 2 (les anciennes sont reprises sans perte).
 
 ### Phase 8c — 🏰 Forteresse orque
 - [ ] Ambiance 3D, tuiles Rempart / Coulée de lave / Forge orque.

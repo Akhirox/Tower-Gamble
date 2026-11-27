@@ -1,17 +1,11 @@
+import { BIOMES } from '../data/biomes';
 import { HELP } from '../data/help';
 import { pressGuard } from './pressGuard';
 import { damageAfterArmor } from '../core/enemies';
 import { statValue } from '../core/forge';
-import { ENEMIES } from '../data/enemies';
+import { ENEMIES, type EnemyId } from '../data/enemies';
 import type { ForgeError, ForgePayment, Run, UpgradeError } from '../core/runState';
-import {
-  isStarred,
-  sellValue,
-  upgradeBlock,
-  upgradeCost,
-  type PathIndex,
-  type Tower,
-} from '../core/towers';
+import { isStarred, sellValue, upgradeBlock, type PathIndex, type Tower } from '../core/towers';
 import {
   FORGE,
   FORGE_STAT_DEFS,
@@ -70,6 +64,15 @@ export function tierBadge(tier: ForgeTier | null): string {
 }
 
 /** Side panel for the selected tower: stats, upgrade paths, forge, targeting, sell. */
+/** The armored enemies of the biome (tank and boss included), lightest armor first. */
+function armoredEnemies(run: Run): EnemyId[] {
+  const biome = BIOMES[run.biome];
+  const ids = [...new Set([...biome.enemies, ...Object.values(biome.bosses)])];
+  return ids
+    .filter((id) => ENEMIES[id].armor > 0)
+    .sort((a, b) => ENEMIES[a].armor - ENEMIES[b].armor);
+}
+
 export class TowerPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
@@ -215,7 +218,7 @@ export class TowerPanel {
     if (s.burnDps > 0) extras.push(`Brûlure ${s.burnDps}/s`);
     if (s.stunChance > 0) extras.push(`Étourdit ${Math.round(s.stunChance * 100)} %`);
     if (s.critChance > 0) extras.push(`Critique ${Math.round(s.critChance * 100)} % (×2)`);
-    const vsArmor = (['orc', 'troll', 'warlord'] as const)
+    const vsArmor = armoredEnemies(run)
       .map((id) => {
         const dmg = damageAfterArmor(
           s.damage,
@@ -243,7 +246,7 @@ export class TowerPanel {
           action = `<div class="path__locked">🔒 Verrouillée : l’autre voie a dépassé le niveau 1</div>`;
         } else {
           const next = path.levels[level];
-          const cost = upgradeCost(tower.type, level + 1);
+          const cost = run.upgradePrice(tower, p);
           action = `
             <div class="path__next"><b>${next?.name ?? ''}</b><span>${next?.description ?? ''}</span></div>
             <button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"

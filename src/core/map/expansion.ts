@@ -1,5 +1,6 @@
 import { TILE_WEIGHTS, type TileType } from '../../data/map';
 import type { RandomStream } from '../rng';
+import type { DecorTable } from './terrain';
 import { orientTemplate, parseTemplate } from './tile';
 import { CASTLE_TILE, STRAIGHT_TILES, TEMPLATES_BY_TYPE, TILE_TEMPLATES } from './tileTemplates';
 import { WorldMap, type MapExit, type PlacedTile } from './worldMap';
@@ -12,8 +13,8 @@ const EXPANSION_TEMPLATES = TILE_TEMPLATES.filter((t) => t.type !== 'castle');
  * Starting map (ROADMAP 3.1): the castle tile with one exit, plus a straight tile already
  * connected so wave 1 has a path of about 10 cells.
  */
-export function createStartMap(rng: RandomStream): WorldMap {
-  const map = new WorldMap(rng);
+export function createStartMap(rng: RandomStream, decor?: DecorTable): WorldMap {
+  const map = new WorldMap(rng, decor);
   map.placeCastle(parseTemplate(CASTLE_TILE));
   const exit = map.openExits()[0];
   const straight = STRAIGHT_TILES[0];

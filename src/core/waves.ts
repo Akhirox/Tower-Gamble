@@ -1,3 +1,4 @@
+import { BIOMES } from '../data/biomes';
 import { ENEMIES, type EnemyId } from '../data/enemies';
 import { GROUP_GAP, WAVE_GEN, type WaveDef, type WaveGroup } from '../data/waves';
 import type { RandomStream } from './rng';
@@ -31,16 +32,28 @@ export function isBossWave(wave: number): boolean {
   return WAVE_GEN.bossWaves.includes(wave);
 }
 
+/** What changes the generated waves: the biome's enemies and bosses, an elite budget. */
+export interface WaveGenOptions {
+  readonly enemies?: readonly EnemyId[];
+  readonly bosses?: Readonly<Record<number, EnemyId>>;
+  readonly budgetMult?: number;
+}
+
 /**
  * Builds a wave by spending its budget on groups of enemies unlocked at this wave.
  * Boss waves end with the boss, alone. Deterministic for a given stream state.
  */
-export function generateWave(wave: number, portals: number, rng: RandomStream): WaveDef {
-  const pool = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => {
+export function generateWave(
+  wave: number,
+  portals: number,
+  rng: RandomStream,
+  options: WaveGenOptions = {},
+): WaveDef {
+  const pool = (options.enemies ?? BIOMES.plains.enemies).filter((id) => {
     const def = ENEMIES[id];
     return def.cost > 0 && def.fromWave <= wave;
   });
-  let budget = waveBudget(wave, portals);
+  let budget = Math.round(waveBudget(wave, portals) * (options.budgetMult ?? 1));
   const groups: WaveGroup[] = [];
   while (budget > 0) {
     const affordable = pool.filter((id) => ENEMIES[id].cost <= budget);
@@ -55,7 +68,8 @@ export function generateWave(wave: number, portals: number, rng: RandomStream): 
     budget -= count * cost;
   }
   if (isBossWave(wave)) {
-    groups.push({ enemy: WAVE_GEN.boss, count: 1, interval: 0, gapBefore: WAVE_GEN.bossDelay });
+    const boss = options.bosses?.[wave] ?? WAVE_GEN.boss;
+    groups.push({ enemy: boss, count: 1, interval: 0, gapBefore: WAVE_GEN.bossDelay });
   }
   return { groups };
 }

@@ -3,7 +3,7 @@
 export type TileType = 'castle' | 'straight' | 'turn' | 'serpent' | 'fork' | 'crossroads';
 
 /** Decor placed on terrain cells. Blocking decor prevents building a tower. */
-export type DecorId = 'tree' | 'boulder' | 'grave' | 'flowers';
+export type DecorId = 'tree' | 'boulder' | 'grave' | 'flowers' | 'bog' | 'islet' | 'mist' | 'reeds';
 
 export const MAP = {
   /** A tile is tileSize x tileSize cells. Must be odd (entries/exits sit in the middle). */
@@ -36,6 +36,10 @@ export interface DecorDef {
   readonly blocking: boolean;
   /** Gold to clear it (cut the tree…). Absent = cannot be removed. */
   readonly clearCost?: number;
+  /** Range multiplier of a tower built on this cell (islet, mist). */
+  readonly rangeMult?: number;
+  /** Explanation for the cell panel / tooltips. */
+  readonly description?: string;
 }
 
 export const DECOR: Record<DecorId, DecorDef> = {
@@ -43,6 +47,28 @@ export const DECOR: Record<DecorId, DecorDef> = {
   boulder: { name: 'Rocher', chance: 0.035, blocking: true },
   grave: { name: 'Pierre tombale', chance: 0.015, blocking: true },
   flowers: { name: 'Fleurs', chance: 0.06, blocking: false },
+  bog: {
+    name: 'Tourbière',
+    chance: 0,
+    blocking: true,
+    description: 'Sol gorgé d’eau : impossible de construire dessus.',
+  },
+  islet: {
+    name: 'Îlot',
+    chance: 0,
+    blocking: false,
+    rangeMult: 1.15,
+    description: 'Une tour posée sur un îlot gagne +15 % de portée.',
+  },
+  mist: {
+    name: 'Nappe de brume',
+    chance: 0,
+    blocking: false,
+    rangeMult: 0.85,
+    description: 'Une tour posée dans la brume perd 15 % de portée.',
+  },
+  reeds: { name: 'Roseaux', chance: 0, blocking: false },
 };
 
+/** Plains decor order (each biome has its own list in data/biomes). */
 export const DECOR_ORDER: readonly DecorId[] = ['tree', 'boulder', 'grave', 'flowers'];

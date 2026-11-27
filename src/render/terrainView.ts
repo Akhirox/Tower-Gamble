@@ -2,15 +2,17 @@ import * as THREE from 'three';
 import { cellKey, type CellKind, type GridCell } from '../core/map/grid';
 import type { DecorId } from '../data/map';
 import type { FeatureId } from '../data/tiles';
-import { COLORS, TILE_ANIM, WORLD, JUICE } from '../data/render';
+import { BIOME_LOOK, COLORS, TILE_ANIM, WORLD, JUICE, type BiomeLook } from '../data/render';
 import type { GridSpace } from './coords';
 
-const KIND_COLORS: Record<CellKind, number> = {
-  grass: COLORS.grass,
-  path: COLORS.path,
-  rock: COLORS.rock,
-  castle: COLORS.path,
-};
+const CELL_KINDS: readonly CellKind[] = ['grass', 'path', 'rock', 'castle'];
+
+/** Block colour of each cell kind in a biome. */
+function kindColor(look: BiomeLook, kind: CellKind): number {
+  if (kind === 'grass') return look.grass;
+  if (kind === 'rock') return look.rock;
+  return look.path;
+}
 
 /** Cheap deterministic hash of a cell, used only for visual variation. */
 function hash(x: number, z: number, salt = 0): number {
@@ -35,8 +37,8 @@ export function decorPlacement(
 }
 
 /** Leaf colour of the tree on a cell (shared with the tree-felling effect). */
-export function treeLeafColor(x: number, z: number): THREE.Color {
-  return new THREE.Color(COLORS.treeLeaves).multiplyScalar(0.85 + hash(x, z, 5) * 0.3);
+export function treeLeafColor(x: number, z: number, base: number = COLORS.treeLeaves): THREE.Color {
+  return new THREE.Color(base).multiplyScalar(0.85 + hash(x, z, 5) * 0.3);
 }
 
 function easeOutBack(t: number): number {
@@ -111,13 +113,14 @@ export class TerrainView {
   constructor(
     cells: readonly GridCell[],
     private readonly space: GridSpace,
+    private readonly look: BiomeLook = BIOME_LOOK.plains,
   ) {
     this.blockGeometry = new THREE.BoxGeometry(WORLD.cellSize, 1, WORLD.cellSize).translate(
       0,
       0.5,
       0,
     );
-    for (const kind of Object.keys(KIND_COLORS) as CellKind[]) {
+    for (const kind of CELL_KINDS) {
       this.addBatch(`block:${kind}`, this.blockGeometry, new THREE.MeshLambertMaterial(), true);
     }
     this.createDecorBatches();
@@ -311,6 +314,48 @@ export class TerrainView {
       lambert(0xffffff),
       false,
     );
+    // Swamp decor (ROADMAP 3.13).
+    this.addBatch(
+      'bog',
+      new THREE.BoxGeometry(0.92, 0.05, 0.92).translate(0, 0.01, 0),
+      new THREE.MeshLambertMaterial({ color: COLORS.bog, emissive: 0x0a0f05 }),
+      false,
+    );
+    this.addBatch(
+      'bog:bubble',
+      new THREE.SphereGeometry(0.05, 6, 4).translate(0, 0.04, 0),
+      lambert(0x6a6a44),
+      false,
+    );
+    this.addBatch(
+      'islet',
+      new THREE.CylinderGeometry(0.4, 0.46, 0.08, 8).translate(0, 0.04, 0),
+      lambert(COLORS.islet),
+      false,
+    );
+    this.addBatch(
+      'mist',
+      new THREE.SphereGeometry(0.45, 10, 6).scale(1, 0.35, 1).translate(0, 0.25, 0),
+      new THREE.MeshLambertMaterial({
+        color: COLORS.mist,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+      }),
+      false,
+    );
+    this.addBatch(
+      'reeds',
+      new THREE.CylinderGeometry(0.015, 0.02, 0.4, 4).translate(0, 0.2, 0),
+      lambert(COLORS.reeds),
+      false,
+    );
+    this.addBatch(
+      'reeds:tip',
+      new THREE.CylinderGeometry(0.03, 0.03, 0.09, 5).translate(0, 0.38, 0),
+      lambert(COLORS.reedTip),
+      false,
+    );
   }
 
   private rebuild(): void {
@@ -332,7 +377,7 @@ export class TerrainView {
         base: new THREE.Matrix4().makeScale(1, top, 1).setPosition(wx, 0, wz),
       });
       const jitter = 1 + (hash(c.x, c.z) * 2 - 1) * COLORS.tintJitter;
-      block.colors.push(new THREE.Color(KIND_COLORS[c.kind]).multiplyScalar(jitter));
+      block.colors.push(new THREE.Color(kindColor(this.look, c.kind)).multiplyScalar(jitter));
       const list = blockCells.get(c.kind) ?? [];
       list.push(c);
       blockCells.set(c.kind, list);
@@ -390,13 +435,41 @@ export class TerrainView {
     switch (decor) {
       case 'tree':
         place('tree:trunk');
-        place('tree:leaves', treeLeafColor(c.x, c.z));
+        place('tree:leaves', treeLeafColor(c.x, c.z, this.look.treeLeaves));
         break;
       case 'boulder':
         place('boulder', tint(COLORS.boulder, 6));
         break;
       case 'grave':
         place('grave');
+        break;
+      case 'bog':
+        // Centered and unrotated so the water covers the cell.
+        this.placeRaw('bog', key, wx, top, wz);
+        for (let i = 0; i < 2; i++) {
+          place(
+            'bog:bubble',
+            undefined,
+            (hash(c.x, c.z, 40 + i) - 0.5) * 0.5,
+            (hash(c.x, c.z, 50 + i) - 0.5) * 0.5,
+            1,
+          );
+        }
+        break;
+      case 'islet':
+        this.placeRaw('islet', key, wx, top, wz);
+        break;
+      case 'mist':
+        place('mist', undefined, 0, 0, 1.2);
+        break;
+      case 'reeds':
+        for (let i = 0; i < 5; i++) {
+          const dx = (hash(c.x, c.z, 60 + i) - 0.5) * 0.6;
+          const dz = (hash(c.x, c.z, 70 + i) - 0.5) * 0.6;
+          const s = 0.8 + hash(c.x, c.z, 80 + i) * 0.5;
+          place('reeds', undefined, dx, dz, s);
+          place('reeds:tip', undefined, dx, dz, s);
+        }
         break;
       case 'flowers':
         for (let i = 0; i < 4; i++) {
@@ -411,6 +484,13 @@ export class TerrainView {
         }
         break;
     }
+  }
+
+  /** One decor instance centered on the cell, without the random offset / rotation. */
+  private placeRaw(name: string, key: string, wx: number, top: number, wz: number): void {
+    const b = this.batches.get(name) as Batch;
+    b.instances.push({ key, base: new THREE.Matrix4().setPosition(wx, top, wz) });
+    b.colors.push(new THREE.Color(0xffffff));
   }
 
   /** Special features of rare tiles, built from primitives (instanced like the decor). */

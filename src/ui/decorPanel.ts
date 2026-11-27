@@ -97,9 +97,14 @@ export class DecorPanel {
       const def = DECOR[cell.decor];
       title = def.name;
       const cost = def.clearCost;
+      const info = def.description
+        ? def.description
+        : def.blocking
+          ? 'On ne peut pas retirer cet élément.'
+          : 'Simple décor : on peut construire dessus.';
       body =
         cost === undefined
-          ? `<p class="tower-panel__desc">On ne peut pas retirer cet élément.</p>`
+          ? `<p class="tower-panel__desc">${info}</p>`
           : `<p class="tower-panel__desc">Libère la case pour y construire une tour.</p>
              <button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
                data-action="clear">🪓 Abattre · 🪙 ${cost}</button>`;

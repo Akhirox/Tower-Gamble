@@ -33,7 +33,11 @@ export class TreeFellFx {
   readonly group = new THREE.Group();
   private readonly active: Felling[] = [];
 
-  constructor(private readonly space: GridSpace) {}
+  constructor(
+    private readonly space: GridSpace,
+    /** Leaf colour of the biome's trees. */
+    private readonly leaves?: number,
+  ) {}
 
   /** Starts the effect for the tree that stood on cell (x, z) at height level h. */
   spawn(x: number, z: number, h: number, cameraPosition: THREE.Vector3): void {
@@ -48,7 +52,7 @@ export class TreeFellFx {
     pivot.scale.setScalar(p.scale);
     const trunkMat = new THREE.MeshLambertMaterial({ color: COLORS.treeTrunk, transparent: true });
     const leafMat = new THREE.MeshLambertMaterial({
-      color: treeLeafColor(x, z),
+      color: treeLeafColor(x, z, this.leaves),
       transparent: true,
     });
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);

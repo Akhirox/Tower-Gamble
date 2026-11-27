@@ -27,6 +27,18 @@ export interface Enemy {
   enraged: boolean;
   /** Gold multiplier on kill (x2 on a cursed branch). */
   readonly goldMult: number;
+  /** Seconds since the last leap (leaping enemies). */
+  jumpTimer: number;
+  /** Seconds left in the current leap (0 = walking). */
+  jumpLeft: number;
+  /** Fraction of magic damage blocked by a nearby Swamp Witch (0 = none), set each tick. */
+  magicShield: number;
+}
+
+/** Changes applied when an enemy is created (Threat level, biome boss). */
+export interface EnemyMods {
+  readonly hpMult?: number;
+  readonly speedMult?: number;
 }
 
 export function scaledHp(type: EnemyId, wave: number): number {
@@ -41,17 +53,18 @@ export function createEnemy(
   wave: number,
   route: readonly GridPoint[],
   goldMult = 1,
+  mods: EnemyMods = {},
 ): Enemy {
   const def = ENEMIES[type];
   const start = route[0];
   if (!start) throw new Error('Empty route');
-  const hp = scaledHp(type, wave);
+  const hp = Math.round(scaledHp(type, wave) * (mods.hpMult ?? 1));
   return {
     id,
     type,
     maxHp: hp,
     hp,
-    baseSpeed: def.speed,
+    baseSpeed: def.speed * (mods.speedMult ?? 1),
     armor: def.armor,
     route,
     progress: 0,
@@ -66,7 +79,24 @@ export function createEnemy(
     stunLeft: 0,
     enraged: false,
     goldMult,
+    jumpTimer: 0,
+    jumpLeft: 0,
+    magicShield: 0,
   };
+}
+
+/** Puts the enemy at `progress` cells along its route (used when a boss splits). */
+export function setProgress(enemy: Enemy, progress: number): void {
+  const end = enemy.route.length - 1;
+  enemy.progress = Math.min(end, Math.max(0, progress));
+  const i = Math.min(Math.floor(enemy.progress), end);
+  const f = enemy.progress - i;
+  const a = enemy.route[i] as GridPoint;
+  const b = enemy.route[Math.min(i + 1, end)] as GridPoint;
+  enemy.x = a.x + (b.x - a.x) * f;
+  enemy.z = a.z + (b.z - a.z) * f;
+  enemy.prevX = enemy.x;
+  enemy.prevZ = enemy.z;
 }
 
 /** Cells left before reaching the castle. Smaller = further ahead ("First" target). */
@@ -85,7 +115,23 @@ export function moveEnemy(enemy: Enemy, dt: number): boolean {
   enemy.prevX = enemy.x;
   enemy.prevZ = enemy.z;
   const end = enemy.route.length - 1;
-  enemy.progress = Math.min(end, enemy.progress + currentSpeed(enemy) * dt);
+  let step = currentSpeed(enemy) * dt;
+  const jump = ENEMIES[enemy.type].jump;
+  if (jump && enemy.stunLeft <= 0) {
+    if (enemy.jumpLeft > 0) {
+      // Mid-leap: covers `cells` extra cells over `duration` seconds.
+      const t = Math.min(dt, enemy.jumpLeft);
+      step += (jump.cells / jump.duration) * t;
+      enemy.jumpLeft -= t;
+    } else {
+      enemy.jumpTimer += dt;
+      if (enemy.jumpTimer >= jump.every) {
+        enemy.jumpTimer = 0;
+        enemy.jumpLeft = jump.duration;
+      }
+    }
+  }
+  enemy.progress = Math.min(end, enemy.progress + step);
   const i = Math.min(Math.floor(enemy.progress), end);
   const f = enemy.progress - i;
   const a = enemy.route[i] as GridPoint;
@@ -104,8 +150,10 @@ export function damageAfterArmor(
   armor: number,
   armorPierce = 0,
   ignoreArmor = false,
+  magicResist = 0,
 ): number {
-  if (type === 'magic' || ignoreArmor) return amount;
+  if (type === 'magic') return amount * (1 - magicResist);
+  if (ignoreArmor) return amount;
   const effectiveArmor = Math.max(0, armor - armorPierce);
   return Math.max(ENEMY_RULES.minDamage, amount - effectiveArmor);
 }
@@ -114,13 +162,26 @@ export function isBoss(enemy: Enemy): boolean {
   return ENEMIES[enemy.type].boss === true;
 }
 
-/** Heals from shamans, troll regeneration, stun countdown, enrage trigger. */
+/** Heals from shamans, troll regeneration, witch shields, stun countdown, enrage trigger. */
 export function updateEnemyAbilities(enemies: readonly Enemy[], dt: number): void {
+  for (const e of enemies) e.magicShield = 0;
   for (const e of enemies) {
     if (!e.alive) continue;
     const def = ENEMIES[e.type];
     if (e.stunLeft > 0) e.stunLeft = Math.max(0, e.stunLeft - dt);
-    if (def.regenPerSecond) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * def.regenPerSecond * dt);
+    const regenBlocked = def.regenBlockedByBurn === true && e.burnLeft > 0;
+    if (def.regenPerSecond && !regenBlocked) {
+      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * def.regenPerSecond * dt);
+    }
+    if (def.magicShield) {
+      const { radius, magicResist } = def.magicShield;
+      for (const other of enemies) {
+        if (other === e || !other.alive) continue;
+        if ((other.x - e.x) ** 2 + (other.z - e.z) ** 2 <= radius * radius) {
+          other.magicShield = Math.max(other.magicShield, magicResist);
+        }
+      }
+    }
     if (def.heal) {
       const r2 = def.heal.radius * def.heal.radius;
       for (const other of enemies) {

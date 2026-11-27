@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ENEMIES } from '../data/enemies';
 import type { Enemy } from '../core/enemies';
 import type { EnemyId } from '../data/enemies';
 import { COLORS, ENTITY_VIEW } from '../data/render';
@@ -27,7 +28,8 @@ class EnemyMesh {
     this.turn.add(this.model.body);
 
     const back = new THREE.Mesh(barGeo, barBackMat);
-    const width = ENTITY_VIEW.hpBarWidth * (type === 'warlord' ? 1.8 : type === 'troll' ? 1.3 : 1);
+    const def = ENEMIES[type];
+    const width = ENTITY_VIEW.hpBarWidth * (def.boss ? 1.8 : def.heavy ? 1.3 : 1);
     back.scale.set(width + 0.04, ENTITY_VIEW.hpBarHeight + 0.04, 1);
     back.renderOrder = 20;
     this.fill = new THREE.Mesh(
@@ -62,9 +64,12 @@ class EnemyMesh {
     const bob = moving
       ? Math.abs(Math.sin(time * ENTITY_VIEW.bobFrequency * Math.PI + this.phase))
       : 0;
+    // Leaping toads follow an arc.
+    const leap = ENEMIES[e.type].jump;
+    const hop = leap && e.jumpLeft > 0 ? Math.sin(Math.PI * (1 - e.jumpLeft / leap.duration)) : 0;
     this.root.position.set(
       space.toWorldX(gx),
-      space.topY(0) + bob * ENTITY_VIEW.bobAmplitude,
+      space.topY(0) + bob * ENTITY_VIEW.bobAmplitude + hop * ENTITY_VIEW.jumpHeight,
       space.toWorldZ(gz),
     );
 
@@ -79,7 +84,9 @@ class EnemyMesh {
     else if (e.burnLeft > 0)
       em.setHex(COLORS.burn).multiplyScalar(0.35 + 0.25 * Math.sin(time * 25));
     else if (e.enraged) em.setHex(COLORS.enrage).multiplyScalar(0.3 + 0.15 * Math.sin(time * 8));
-    else em.setHex(0x000000);
+    else if (e.magicShield > 0) {
+      em.setHex(COLORS.magicShield).multiplyScalar(0.3 + 0.1 * Math.sin(time * 5));
+    } else em.setHex(0x000000);
 
     const ratio = Math.max(0, e.hp / e.maxHp);
     const w = this.fill.userData.width as number;

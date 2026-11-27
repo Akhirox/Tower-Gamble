@@ -1,5 +1,5 @@
 import { BET_RULES, BETS, type BetId, type BetRequirement } from '../data/bets';
-import type { EnemyId } from '../data/enemies';
+import { ENEMIES, type EnemyId } from '../data/enemies';
 import type { TowerId } from '../data/towers';
 import type { RandomStream } from './rng';
 
@@ -58,7 +58,7 @@ export function trackKill(
 ): void {
   t.kills++;
   if (towerType === 'cannon') t.cannonKills++;
-  if (towerType === 'wizard' && (enemy === 'troll' || enemy === 'warlord')) {
+  if (towerType === 'wizard' && ENEMIES[enemy].heavy) {
     t.heavyKilledByWizard = true;
   }
   t.killTimes.push(time);

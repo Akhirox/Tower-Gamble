@@ -26,6 +26,8 @@ describe('skulls', () => {
       victory: true,
       treasurersKilled: 1,
       betsWon: 3,
+      biome: 'plains',
+      threat: 0,
     });
     expect(r.total).toBe(20 * 2 + 2 * 10 + 40 + 3 + 3 * 2);
     expect(
@@ -35,6 +37,8 @@ describe('skulls', () => {
         victory: false,
         treasurersKilled: 0,
         betsWon: 0,
+        biome: 'plains',
+        threat: 0,
       }).total,
     ).toBe(0);
   });

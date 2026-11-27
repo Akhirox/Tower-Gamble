@@ -2,7 +2,7 @@ import { MAP } from '../../data/map';
 import { PROMONTORY_HEIGHT, type FeatureId, type Rarity } from '../../data/tiles';
 import type { RandomStream } from '../rng';
 import { cellKey, isPathKind, type GridCell, type GridPoint } from './grid';
-import { generateTileTerrain } from './terrain';
+import { generateTileTerrain, type DecorTable } from './terrain';
 import {
   DIR_VECTORS,
   DIRS,
@@ -77,7 +77,11 @@ export class WorldMap {
   private readonly connected = new Set<string>();
   private _castle: GridPoint | null = null;
 
-  constructor(private readonly rng: RandomStream) {}
+  constructor(
+    private readonly rng: RandomStream,
+    /** Decor of the biome (plains by default). */
+    private readonly decorTable?: DecorTable,
+  ) {}
 
   get castle(): GridPoint {
     if (!this._castle) throw new Error('No castle tile placed');
@@ -227,7 +231,7 @@ export class WorldMap {
 
     const ox = tx * MAP.tileSize;
     const oz = tz * MAP.tileSize;
-    for (const c of generateTileTerrain(layout, this.rng)) {
+    for (const c of generateTileTerrain(layout, this.rng, this.decorTable)) {
       const cell: GridCell = { ...c, x: ox + c.x, z: oz + c.z };
       this.cells.set(cellKey(cell.x, cell.z), cell);
       if (cell.kind === 'castle') this._castle = { x: cell.x, z: cell.z };

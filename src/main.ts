@@ -4,11 +4,12 @@ import { createGameEventBus } from './core/events';
 import { GameLoop } from './core/gameLoop';
 import type { GridCell } from './core/map/grid';
 import type { TileSlot } from './core/map/worldMap';
-import { addRunSkulls, runPerks, skullsForRun } from './core/meta';
+import { addRunSkulls, recordBiomeResult, runPerks, skullsForRun } from './core/meta';
 import { randomSeed } from './core/rng';
 import { Run, type PlaceError } from './core/runState';
 import { MAP } from './data/map';
-import { CAMERA, JUICE } from './data/render';
+import { BIOME_LOOK, CAMERA, JUICE } from './data/render';
+import * as THREE from 'three';
 import { AUDIO } from './data/audio';
 import { ENEMIES } from './data/enemies';
 import { FORGE_TIERS } from './data/forge';
@@ -25,6 +26,8 @@ import { ExpansionPanel } from './ui/expansionPanel';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
 import { Camp } from './ui/camp';
+import { BiomeSelect, type BiomeChoice } from './ui/biomeSelect';
+import { BIOMES } from './data/biomes';
 import { loadMeta, saveMeta } from './ui/metaStorage';
 import { RelicPicker } from './ui/relicPicker';
 import { FloatingNumbers } from './ui/floatingNumbers';
@@ -96,7 +99,10 @@ const hud = new Hud(uiEl, {
   onSelectTower: (type) => selectBuild(type),
   onRestart: () => startSession(randomSeed()),
   onReplaySeed: () => {
-    if (session) startSession(session.run.seed);
+    if (session) {
+      const { run } = session;
+      startSession(run.seed, { biome: run.biome, threat: run.threat.level });
+    }
   },
   onMenu: () => {
     endSession();
@@ -209,11 +215,25 @@ hud.addControl(createVolumeControl(sfx));
 
 const relicPicker = new RelicPicker(uiEl, (index) => session?.run.takeStartingRelic(index));
 
+/** Seed typed in the menu, used by the run started from the biome screen. */
+let pendingSeed: string | null = null;
+const biomeSelect = new BiomeSelect(uiEl, {
+  onStart: (choice) => {
+    biomeSelect.hide();
+    startSession(pendingSeed ?? randomSeed(), choice);
+  },
+  onBack: () => {
+    biomeSelect.hide();
+    menu.show();
+  },
+});
+
 const menu = new MainMenu(
   uiEl,
   (seed) => {
     menu.hide();
-    startSession(seed ?? randomSeed());
+    pendingSeed = seed;
+    biomeSelect.show(meta);
   },
   () => {
     menu.hide();
@@ -233,11 +253,19 @@ menu.addFooter(createVolumeControl(sfx));
 // Dev-only handle on the Camp progress (e.g. `tdcMeta.skulls = 500`).
 if (import.meta.env.DEV) Object.assign(window, { tdcMeta: meta });
 
-function startSession(seed: number | string): void {
+function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.current): void {
   endSession();
   const events = createGameEventBus();
   // Camp bonuses are read at the start of each run.
-  const run = new Run(seed, { events, perks: runPerks(meta) });
+  const run = new Run(seed, {
+    events,
+    perks: runPerks(meta),
+    biome: choice.biome,
+    threat: choice.threat,
+  });
+  const look = BIOME_LOOK[run.biome];
+  ctx.scene.background = new THREE.Color(look.background);
+  lights.fog.color.setHex(look.background);
   const view = new WorldView(ctx.scene, run);
   const picker = new CellPicker(ctx.camera, ctx.canvas, view.terrain);
   const loop = new GameLoop((dt) => run.tick(dt), { events });
@@ -337,9 +365,19 @@ function startSession(seed: number | string): void {
         session.selectedCell = null;
         session.placing = null;
       }
-      const reward = skullsForRun(run.summary());
+      const summary = run.summary();
+      const reward = skullsForRun(summary);
       addRunSkulls(meta, reward.total);
+      const unlocked = recordBiomeResult(meta, summary, run.wave);
       saveMeta(meta);
+      const unlocks: string[] = [];
+      if (unlocked.threat !== null) {
+        unlocks.push(`🔓 Menace ${unlocked.threat} débloquée dans ${BIOMES[run.biome].name} !`);
+      }
+      if (unlocked.biome) {
+        const b = BIOMES[unlocked.biome];
+        unlocks.push(`🔓 Nouveau biome débloqué : ${b.icon} ${b.name} !`);
+      }
       hud.showEnd(
         result,
         {
@@ -359,7 +397,7 @@ function startSession(seed: number | string): void {
           relics: run.relics,
           slots: run.stats.slots,
         },
-        { ...reward, balance: meta.skulls },
+        { ...reward, balance: meta.skulls, unlocks },
       );
     }),
   ];

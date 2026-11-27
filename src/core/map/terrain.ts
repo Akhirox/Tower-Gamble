@@ -1,7 +1,11 @@
-import { DECOR, DECOR_ORDER, MAP, type DecorId } from '../../data/map';
+import { BIOMES } from '../../data/biomes';
+import { MAP, type DecorId } from '../../data/map';
 import type { RandomStream } from '../rng';
 import type { CellKind } from './grid';
 import type { TileLayout } from './tile';
+
+/** Decor chances of a biome, checked in order (first hit wins). */
+export type DecorTable = readonly { readonly id: DecorId; readonly chance: number }[];
 
 export interface TerrainCell {
   readonly x: number;
@@ -17,7 +21,11 @@ export interface TerrainCell {
  * Always draws the same amount of random numbers per tile, so a tile's content
  * doesn't depend on its shape.
  */
-export function generateTileTerrain(layout: TileLayout, rng: RandomStream): TerrainCell[] {
+export function generateTileTerrain(
+  layout: TileLayout,
+  rng: RandomStream,
+  decorTable: DecorTable = BIOMES.plains.decor,
+): TerrainCell[] {
   const size = MAP.tileSize;
   let heights: number[] = [];
   const decorRolls: number[] = [];
@@ -65,20 +73,20 @@ export function generateTileTerrain(layout: TileLayout, rng: RandomStream): Terr
     const raw = ((heights[i] ?? 0) - min) / span;
     const h = Math.min(MAP.maxHeight, Math.floor(raw * (MAP.maxHeight + 1)));
     const kind: CellKind = h >= MAP.rockFromHeight ? 'rock' : 'grass';
-    const decor = pickDecor(decorRolls[i] ?? 1, kind);
+    const decor = pickDecor(decorRolls[i] ?? 1, kind, decorTable);
     return decor ? { x: c.x, z: c.z, h, kind, decor } : { x: c.x, z: c.z, h, kind };
   });
 }
 
-/** One roll in [0,1) mapped onto the decor chances (trees and flowers only grow on grass). */
-function pickDecor(roll: number, kind: CellKind): DecorId | undefined {
+/** Decor that can sit on a rock cell (the rest only grows on grass). */
+const ROCK_DECOR: ReadonlySet<DecorId> = new Set(['boulder', 'grave', 'mist']);
+
+/** One roll in [0,1) mapped onto the decor chances of the biome. */
+function pickDecor(roll: number, kind: CellKind, table: DecorTable): DecorId | undefined {
   let acc = 0;
-  for (const id of DECOR_ORDER) {
-    acc += DECOR[id].chance;
-    if (roll < acc) {
-      if (kind === 'rock' && (id === 'tree' || id === 'flowers')) return undefined;
-      return id;
-    }
+  for (const { id, chance } of table) {
+    acc += chance;
+    if (roll < acc) return kind === 'rock' && !ROCK_DECOR.has(id) ? undefined : id;
   }
   return undefined;
 }

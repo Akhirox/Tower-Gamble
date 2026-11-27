@@ -8,12 +8,23 @@ import {
   type MetaRarity,
   type PerkId,
 } from '../data/meta';
+import { BIOME_ORDER, BIOMES, type BiomeId } from '../data/biomes';
+import { MAX_THREAT } from '../data/threat';
 import type { TowerId } from '../data/towers';
+import { threatModifiers } from './threat';
 import type { RandomStream } from './rng';
+
+/** Best results in one biome. */
+export interface BiomeRecord {
+  /** Highest Threat level won (-1 = never won). */
+  bestThreatWon: number;
+  /** Furthest wave reached (any Threat). */
+  bestWave: number;
+}
 
 /** What is kept between runs. */
 export interface MetaState {
-  version: 1;
+  version: 2;
   skulls: number;
   perks: Partial<Record<PerkId, number>>;
   chestsOpened: number;
@@ -22,26 +33,32 @@ export interface MetaState {
   /** Skulls earned since the first run (statistics). */
   totalSkulls: number;
   runs: number;
+  /** Progress per biome (missing = never played). */
+  biomes: Partial<Record<BiomeId, BiomeRecord>>;
 }
 
 export function newMetaState(): MetaState {
   return {
-    version: 1,
+    version: 2,
     skulls: 0,
     perks: {},
     chestsOpened: 0,
     chestPity: 0,
     totalSkulls: 0,
     runs: 0,
+    biomes: {},
   };
 }
 
-/** Reads a saved state; anything missing or invalid falls back to a fresh state. */
+/**
+ * Reads a saved state; anything missing or invalid falls back to a fresh state.
+ * Version 1 saves (before the biomes) are upgraded without losing anything.
+ */
 export function parseMetaState(raw: string | null): MetaState {
   if (!raw) return newMetaState();
   try {
-    const data = JSON.parse(raw) as Partial<MetaState>;
-    if (data.version !== 1) return newMetaState();
+    const data = JSON.parse(raw) as Omit<Partial<MetaState>, 'version'> & { version?: number };
+    if (data.version !== 1 && data.version !== 2) return newMetaState();
     const state = newMetaState();
     const num = (v: unknown) =>
       typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
@@ -53,6 +70,15 @@ export function parseMetaState(raw: string | null): MetaState {
     for (const id of PERK_ORDER) {
       const level = num(data.perks?.[id]);
       if (level > 0) state.perks[id] = Math.min(level, PERKS[id].maxLevel);
+    }
+    for (const id of BIOME_ORDER) {
+      const rec = data.biomes?.[id];
+      if (!rec || typeof rec !== 'object') continue;
+      const won = typeof rec.bestThreatWon === 'number' ? Math.floor(rec.bestThreatWon) : -1;
+      state.biomes[id] = {
+        bestThreatWon: Math.min(MAX_THREAT, Math.max(-1, won)),
+        bestWave: num(rec.bestWave),
+      };
     }
     return state;
   } catch {
@@ -75,6 +101,8 @@ export interface RunSummary {
   victory: boolean;
   treasurersKilled: number;
   betsWon: number;
+  biome: BiomeId;
+  threat: number;
 }
 
 export interface SkullLine {
@@ -96,7 +124,59 @@ export function skullsForRun(s: RunSummary): { total: number; lines: SkullLine[]
     },
     { label: `${s.betsWon} pari(s) gagné(s)`, amount: s.betsWon * META.skullsPerBetWon },
   ].filter((l) => l.amount > 0);
-  return { total: lines.reduce((sum, l) => sum + l.amount, 0), lines };
+  const base = lines.reduce((sum, l) => sum + l.amount, 0);
+  const mult = BIOMES[s.biome].skullMult * threatModifiers(s.threat).skullMult;
+  const total = Math.round(base * mult);
+  if (mult !== 1 && total > base) {
+    lines.push({
+      label: `Bonus ${BIOMES[s.biome].name}${s.threat > 0 ? ` · Menace ${s.threat}` : ''} (×${formatMult(mult)})`,
+      amount: total - base,
+    });
+  }
+  return { total, lines };
+}
+
+function formatMult(m: number): string {
+  return String(Math.round(m * 100) / 100).replace('.', ',');
+}
+
+// --- biomes and Threat levels (ROADMAP 3.13) ------------------------------------------
+
+/** A biome is open when it is the first one, or the previous one was won in Threat 0. */
+export function isBiomeUnlocked(state: MetaState, id: BiomeId): boolean {
+  if (!BIOMES[id].playable) return false;
+  const i = BIOME_ORDER.indexOf(id);
+  if (i <= 0) return true;
+  const previous = BIOME_ORDER[i - 1] as BiomeId;
+  return (state.biomes[previous]?.bestThreatWon ?? -1) >= 0;
+}
+
+/** Highest Threat level that can be chosen in a biome (one above the best win). */
+export function maxThreatUnlocked(state: MetaState, id: BiomeId): number {
+  if (!isBiomeUnlocked(state, id)) return -1;
+  return Math.min(MAX_THREAT, (state.biomes[id]?.bestThreatWon ?? -1) + 1);
+}
+
+/** What a finished run unlocked (for the end screen). */
+export interface Unlocks {
+  readonly threat: number | null;
+  readonly biome: BiomeId | null;
+}
+
+/** Records a finished run: best wave, best Threat won, and what it unlocked. */
+export function recordBiomeResult(state: MetaState, s: RunSummary, wave: number): Unlocks {
+  const beforeThreat = maxThreatUnlocked(state, s.biome);
+  const nextBiome = BIOME_ORDER[BIOME_ORDER.indexOf(s.biome) + 1];
+  const nextWasOpen = nextBiome ? isBiomeUnlocked(state, nextBiome) : true;
+  const rec = state.biomes[s.biome] ?? { bestThreatWon: -1, bestWave: 0 };
+  rec.bestWave = Math.max(rec.bestWave, wave);
+  if (s.victory) rec.bestThreatWon = Math.max(rec.bestThreatWon, s.threat);
+  state.biomes[s.biome] = rec;
+  const afterThreat = maxThreatUnlocked(state, s.biome);
+  return {
+    threat: afterThreat > beforeThreat ? afterThreat : null,
+    biome: nextBiome && !nextWasOpen && isBiomeUnlocked(state, nextBiome) ? nextBiome : null,
+  };
 }
 
 /** Adds the skulls of a finished run. */

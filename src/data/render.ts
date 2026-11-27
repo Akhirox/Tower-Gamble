@@ -72,7 +72,56 @@ export const COLORS = {
   sack: 0x8a6a3a,
   chestWood: 0x7a4a22,
   chestBand: 0xe2b53c,
+  // Swamp (ROADMAP 3.13)
+  toad: 0x7a9a3a,
+  toadBelly: 0xd8d08a,
+  witchRobe: 0x2e4a3a,
+  witchSkin: 0x9ab87a,
+  witchOrb: 0xc77dff,
+  swampTroll: 0x5a7a5a,
+  moss: 0x3f5f2a,
+  trollKing: 0x4a6a5a,
+  bog: 0x3a3a24,
+  islet: 0xb8a870,
+  mist: 0xe8eef0,
+  reeds: 0x7a8a3a,
+  reedTip: 0x6a4a2a,
+  /** Emissive tint of an enemy protected from magic by a Swamp Witch. */
+  magicShield: 0x8a3cff,
 } as const;
+
+/** Colours of each biome (terrain, sky, trees). */
+export interface BiomeLook {
+  readonly background: number;
+  readonly grass: number;
+  readonly path: number;
+  readonly rock: number;
+  readonly treeLeaves: number;
+}
+
+export const BIOME_LOOK: Record<'plains' | 'swamp' | 'fortress', BiomeLook> = {
+  plains: {
+    background: COLORS.background,
+    grass: COLORS.grass,
+    path: COLORS.path,
+    rock: COLORS.rock,
+    treeLeaves: COLORS.treeLeaves,
+  },
+  swamp: {
+    background: 0x4f6058,
+    grass: 0x4f6b3a,
+    path: 0x8a7a55,
+    rock: 0x5b6058,
+    treeLeaves: 0x46663a,
+  },
+  fortress: {
+    background: 0x4a3a3a,
+    grass: 0x5a5048,
+    path: 0x9a8670,
+    rock: 0x3a3a40,
+    treeLeaves: 0x3a4a2a,
+  },
+};
 
 /** New-tile animation: cubes rise from below in a wave. */
 export const TILE_ANIM = {
@@ -103,7 +152,19 @@ export const ENTITY_VIEW = {
   /** Ghost tower opacity while placing. */
   ghostOpacity: 0.55,
   /** Visual scale per enemy type (the model is built at scale 1). */
-  enemyScale: { goblin: 1, wolf: 1, orc: 1, shaman: 1, troll: 1.15, warlord: 1.5, treasurer: 1.15 },
+  enemyScale: {
+    goblin: 1,
+    wolf: 1,
+    orc: 1,
+    shaman: 1,
+    troll: 1.15,
+    warlord: 1.5,
+    treasurer: 1.15,
+    toad: 1,
+    witch: 1,
+    swampTroll: 1.1,
+    trollKing: 1.6,
+  },
   /** Height of the health bar above the ground, per enemy type (before scale). */
   hpBarHeightByType: {
     goblin: 0.75,
@@ -113,7 +174,13 @@ export const ENTITY_VIEW = {
     troll: 1.25,
     warlord: 1.45,
     treasurer: 0.95,
+    toad: 0.6,
+    witch: 1.05,
+    swampTroll: 1.25,
+    trollKing: 1.35,
   },
+  /** Height of a leap (toads), world units. */
+  jumpHeight: 0.55,
   /** Max height of the cannonball arc above the straight line. */
   cannonArc: 1.2,
   explosionDuration: 0.35,
@@ -179,6 +246,10 @@ export const JUICE = {
     troll: 0x6c8a9a,
     warlord: 0x2f5a28,
     treasurer: 0xe2b53c,
+    toad: 0x7a9a3a,
+    witch: 0x2e4a3a,
+    swampTroll: 0x5a7a5a,
+    trollKing: 0x4a6a5a,
   },
   /** Floating damage numbers. */
   numberLife: 0.8,

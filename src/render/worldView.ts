@@ -3,7 +3,7 @@ import type { GridCell } from '../core/map/grid';
 import { DIR_VECTORS } from '../core/map/tile';
 import type { Run } from '../core/runState';
 import type { TowerId } from '../data/towers';
-import { COLORS } from '../data/render';
+import { BIOME_LOOK, COLORS } from '../data/render';
 import { createCastleMesh } from './castleView';
 import { GridSpace } from './coords';
 import { EnemyViews } from './enemyViews';
@@ -64,7 +64,8 @@ export class WorldView {
     this.space = new GridSpace(map.castle.x, map.castle.z);
     const heightAt = (x: number, z: number) => map.getCell(x, z)?.h ?? 0;
 
-    this.terrain = new TerrainView(map.cellList, this.space);
+    const look = BIOME_LOOK[run.biome];
+    this.terrain = new TerrainView(map.cellList, this.space, look);
     this.castle = createCastleMesh();
     this.castle.position.set(
       this.space.toWorldX(map.castle.x),
@@ -79,7 +80,7 @@ export class WorldView {
     this.bursts = new DeathBursts(run.events, this.space);
     this.arrows = new PathArrows(map, this.space);
     this.offTile = run.events.on('tilePlaced', ({ tx, tz }) => this.onTilePlaced(tx, tz));
-    this.treeFell = new TreeFellFx(this.space);
+    this.treeFell = new TreeFellFx(this.space, look.treeLeaves);
     this.mines = new MineViews(this.space, heightAt);
     this.curses = new CurseViews(this.space);
     this.chests = new ChestViews(this.space, heightAt);

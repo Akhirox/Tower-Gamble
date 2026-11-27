@@ -1,3 +1,5 @@
+import { BIOMES } from '../data/biomes';
+import { THREAT_LEVELS } from '../data/threat';
 import { HELP } from '../data/help';
 import { JUICE } from '../data/render';
 import type { SkullLine } from '../core/meta';
@@ -88,9 +90,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 /** In-game interface: resources, wave controls, build bar, messages, end screen, debug. */
 /** Crânes d'or earned by the run (meta-progression). */
-function skullBlock(k: { total: number; lines: readonly SkullLine[]; balance: number }): string {
+function skullBlock(k: {
+  total: number;
+  lines: readonly SkullLine[];
+  balance: number;
+  unlocks?: readonly string[];
+}): string {
   const rows = k.lines.map((l) => `<li><span>${l.label}</span><b>+${l.amount}</b></li>`).join('');
-  return `<div class="end__skulls">
+  const unlocks = (k.unlocks ?? []).map((u) => `<p class="end__unlock">${u}</p>`).join('');
+  return `${unlocks}<div class="end__skulls">
     <p class="end__skulls-total">+${k.total} 💀 Crânes d'or <small>(total : ${k.balance} · à dépenser au Camp)</small></p>
     ${rows ? `<ul>${rows}</ul>` : ''}
   </div>`;
@@ -117,6 +125,9 @@ export class Hud {
   private readonly enemyCard = el('div', 'enemy-card');
   private readonly modsBox = el('div', 'hud__mods');
   private relicKey = '-';
+  /** Biome and Threat level of the run. */
+  private readonly biomeBadge = el('div', 'stat biome-badge');
+  private biomeKey = '';
   private readonly controls: HTMLElement;
   /** Gold shown by the counter: rolls up towards the real value instead of jumping. */
   private shownGold = 0;
@@ -144,6 +155,7 @@ export class Hud {
     top.append(stat('❤️', 'Points de vie du château', this.hp));
     top.append(stat('🪙', HELP.gold, this.gold));
     top.append(stat('⚔️', 'Vague', this.wave));
+    top.append(this.biomeBadge);
     this.forgeItems = stat('🔨', HELP.forgeItems, this.forgeItemsValue);
     top.append(this.forgeItems);
     top.append(this.relicBar);
@@ -255,7 +267,12 @@ export class Hud {
   showEnd(
     result: GameOverResult,
     s: EndStats,
-    skulls?: { total: number; lines: readonly SkullLine[]; balance: number },
+    skulls?: {
+      total: number;
+      lines: readonly SkullLine[];
+      balance: number;
+      unlocks?: readonly string[];
+    },
   ): void {
     const win = result === 'victory';
     const kills = ALL_TOWERS.filter((t) => s.killsByTower[t] > 0 || s.towersBuilt.includes(t))
@@ -319,6 +336,15 @@ export class Hud {
     if (def.enrage) traits.push('😡 Enrage à 50 % PV');
     if (def.stunImmune) traits.push('Insensible à l’étourdissement');
     if (def.treasurer) traits.push('💰 Lâche un coffre');
+    if (def.jump) traits.push(`🐸 Saute ${def.jump.cells} cases toutes les ${def.jump.every} s`);
+    if (def.regenBlockedByBurn) traits.push('🔥 La brûlure bloque sa régénération');
+    if (def.magicShield) {
+      traits.push(
+        `🔮 Protège ses voisins : −${Math.round(def.magicShield.magicResist * 100)} % de dégâts magiques`,
+      );
+    }
+    if (def.splitInto) traits.push(`💥 Se divise en ${def.splitInto.count} à sa mort`);
+    if (e.magicShield > 0) traits.push('🔮 Protégé de la magie par une Sorcière');
     if (e.burnLeft > 0) traits.push(`🔥 Brûle (${e.burnDps}/s)`);
     if (e.stunLeft > 0) traits.push('⚡ Étourdi');
     this.setText(
@@ -344,6 +370,19 @@ export class Hud {
     this.gold.classList.toggle('is-rolling', shown < Math.floor(run.gold));
     this.setText(this.gold, run.lockedGold > 0 ? `${shown} · 🔒 ${run.lockedGold}` : `${shown}`);
     this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
+    const biomeKey = `${run.biome}|${run.threat.level}`;
+    if (biomeKey !== this.biomeKey) {
+      this.biomeKey = biomeKey;
+      const b = BIOMES[run.biome];
+      const level = run.threat.level;
+      this.biomeBadge.textContent = `${b.icon} ${level > 0 ? `Menace ${level}` : b.name}`;
+      this.biomeBadge.dataset.tip =
+        level > 0
+          ? `${b.name} · Menace ${level} : ${THREAT_LEVELS.slice(1, level + 1)
+              .map((t) => t.label)
+              .join(' · ')}`
+          : `${b.name} · difficulté normale`;
+    }
     this.setText(this.forgeItemsValue, `${run.forgeTokens} · 💎 ${run.fortuneStones}`);
     if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.fortuneStones === 0;
     const relicKey = run.relics.join(',');
@@ -400,7 +439,10 @@ export class Hud {
       const locked = !run.unlockedTowers.has(id);
       btn.hidden = locked;
       btn.classList.toggle('is-selected', s.building === id);
-      btn.classList.toggle('is-disabled', run.gold < TOWERS[id].cost);
+      const price = run.towerPrice(id);
+      btn.classList.toggle('is-disabled', run.gold < price);
+      const costEl = btn.querySelector('.tower-card__cost');
+      if (costEl) this.setText(costEl as HTMLElement, `🪙 ${price}`);
     }
     this.pauseOverlay.hidden = !s.paused || run.isOver;
 

@@ -1,5 +1,5 @@
 import { ECONOMY } from '../data/economy';
-import { ENEMIES } from '../data/enemies';
+import { ENEMIES, type EnemyId } from '../data/enemies';
 import {
   ALL_TOWERS,
   STARTING_TOWERS,
@@ -15,6 +15,8 @@ import { RELIC_RULES, RELICS, type RelicId } from '../data/relics';
 import { TREASURER, type LootKind } from '../data/loot';
 import { SLOTS, type SlotSymbol } from '../data/slots';
 import { PERK_VALUES } from '../data/meta';
+import { BIOMES, type BiomeId } from '../data/biomes';
+import { threatModifiers, type ThreatModifiers } from './threat';
 import { NO_PERKS, type RunPerks, type RunSummary } from './meta';
 import { evaluateSpin, rollSymbol, spinCost, type SlotOutcome } from './slots';
 import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './loot';
@@ -27,6 +29,8 @@ import {
   createEnemy,
   damageAfterArmor,
   moveEnemy,
+  setProgress,
+  type EnemyMods,
   updateEnemyAbilities,
   type Enemy,
 } from './enemies';
@@ -92,6 +96,10 @@ export interface RunOptions {
   cards?: boolean;
   /** Permanent Camp bonuses (meta-progression). */
   perks?: RunPerks;
+  /** Biome of the run (default: the plains). */
+  biome?: BiomeId;
+  /** Threat level 0..5 (default 0). */
+  threat?: number;
 }
 
 export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
@@ -238,6 +246,8 @@ export class Run {
   /** Heritage perk: relics to choose from at the start (blocks the first wave). */
   relicChoice: RelicId[] | null = null;
   readonly perks: RunPerks;
+  readonly biome: BiomeId;
+  readonly threat: ThreatModifiers;
   /** Debug: forces the reels of the next spin. */
   debugSlotReels: SlotSymbol[] | null = null;
   readonly stats: RunStats = {
@@ -274,7 +284,12 @@ export class Run {
     this.events = options.events ?? createGameEventBus();
     this.fixedWaves = options.waves;
     this.totalWaves = options.waves?.length ?? WAVE_GEN.totalWaves;
-    this.map = (options.map ?? ((rng) => createStartMap(rng.map)))(this.rng);
+    this.biome = options.biome ?? 'plains';
+    this.threat = threatModifiers(options.threat ?? 0);
+    this.castleHp = Math.max(1, this.castleHp + this.threat.castleHpDelta);
+    this.maxCastleHp = this.castleHp;
+    const decor = BIOMES[this.biome].decor;
+    this.map = (options.map ?? ((rng) => createStartMap(rng.map, decor)))(this.rng);
     this.expansion = options.expansion ?? 'choice';
     this.perks = options.perks ?? NO_PERKS;
     this.cardsEnabled = options.cards ?? true;
@@ -306,9 +321,23 @@ export class Run {
     return this.towers.find((t) => t.id === id);
   }
 
-  /** Final stats of a tower: upgrades, height and card bonuses. */
+  /** Price of a new tower (Threat levels can raise it). */
+  towerPrice(type: TowerId): number {
+    return Math.round(TOWERS[type].cost * this.threat.priceMult);
+  }
+
+  /** Price of the next level of an upgrade path (Infinity when maxed). */
+  upgradePrice(tower: Tower, path: PathIndex): number {
+    const base = upgradeCost(tower.type, tower.levels[path] + 1);
+    return Number.isFinite(base) ? Math.round(base * this.threat.priceMult) : base;
+  }
+
+  /** Final stats of a tower: upgrades, height, card bonuses and its cell (islet, mist). */
   statsOf(tower: Tower): TowerStats {
-    const s = towerStats(tower, this.towerBonuses[tower.type]);
+    let s = towerStats(tower, this.towerBonuses[tower.type]);
+    const decor = this.map.getCell(tower.x, tower.z)?.decor;
+    const rangeMult = decor ? (DECOR[decor].rangeMult ?? 1) : 1;
+    if (rangeMult !== 1 && !s.globalRange) s = { ...s, range: s.range * rangeMult };
     if (this.phase === 'wave' && this.waveModifiers.fireRateBuff) {
       return { ...s, fireRate: s.fireRate * SLOTS.boltFireRateMult };
     }
@@ -356,6 +385,8 @@ export class Run {
       victory: this.phase === 'victory',
       treasurersKilled: this.stats.treasurers.killed,
       betsWon: this.betHistory.filter((b) => b.status === 'won').length,
+      biome: this.biome,
+      threat: this.threat.level,
     };
   }
 
@@ -389,7 +420,7 @@ export class Run {
     if (isPathKind(cell.kind)) return 'path';
     if (isBlocked(cell)) return 'blocked';
     if (this.towerAt(x, z)) return 'occupied';
-    if (this.gold < TOWERS[type].cost) return 'gold';
+    if (this.gold < this.towerPrice(type)) return 'gold';
     return null;
   }
 
@@ -398,9 +429,11 @@ export class Run {
     if (error) return error;
     const h = this.map.getCell(x, z)?.h ?? 0;
     const tower = createTower(this.nextId++, type, x, z, h);
+    const price = this.towerPrice(type);
+    tower.invested = price;
     this.towers.push(tower);
     this.towersByCell.set(`${x},${z}`, tower);
-    this.addGold(-TOWERS[type].cost);
+    this.addGold(-price);
     this.noteBuildAction();
     this.events.emit('towerPlaced', { id: tower.id, type, x, z });
     return tower;
@@ -412,7 +445,7 @@ export class Run {
     if (!tower) return 'noTower';
     const block = upgradeBlock(tower, path);
     if (block) return block;
-    if (this.gold < upgradeCost(tower.type, tower.levels[path] + 1)) return 'gold';
+    if (this.gold < this.upgradePrice(tower, path)) return 'gold';
     return null;
   }
 
@@ -421,7 +454,7 @@ export class Run {
     const error = this.checkUpgrade(towerId, path);
     if (error) return error;
     const tower = this.towerById(towerId) as Tower;
-    const cost = upgradeCost(tower.type, tower.levels[path] + 1);
+    const cost = this.upgradePrice(tower, path);
     tower.levels[path]++;
     tower.invested += cost;
     this.addGold(-cost);
@@ -997,8 +1030,14 @@ export class Run {
       return;
     }
     const n = this.wave + 1;
+    const biome = BIOMES[this.biome];
     this.nextWave =
-      this.fixedWaves?.[n - 1] ?? generateWave(n, this.spawnPoints().length, this.rng.waves);
+      this.fixedWaves?.[n - 1] ??
+      generateWave(n, this.spawnPoints().length, this.rng.waves, {
+        enemies: biome.enemies,
+        bosses: biome.bosses,
+        budgetMult: n === this.totalWaves ? this.threat.lastWaveBudgetMult : 1,
+      });
     this.prepareBets();
   }
 
@@ -1012,9 +1051,7 @@ export class Run {
       this.betOffers = null;
       return;
     }
-    const heavyEnemy = this.nextWave.groups.some(
-      (g) => g.enemy === 'troll' || g.enemy === 'warlord',
-    );
+    const heavyEnemy = this.nextWave.groups.some((g) => ENEMIES[g.enemy].heavy === true);
     this.betOffers = drawBets(
       {
         unlocked: this.unlockedTowers,
@@ -1161,7 +1198,14 @@ export class Run {
       const goldMult =
         (this.isRouteCursed(route) ? CURSE.goldMultiplier : 1) *
         (this.waveModifiers.curse ? SLOTS.curseGoldMult : 1);
-      const enemy = createEnemy(this.nextId++, entry.enemy, this.wave, route, goldMult);
+      const enemy = createEnemy(
+        this.nextId++,
+        entry.enemy,
+        this.wave,
+        route,
+        goldMult,
+        this.enemyMods(entry.enemy),
+      );
       if (ENEMIES[entry.enemy].treasurer) {
         this.waveTracker.treasurerSpawned = true;
         this.stats.treasurers.spawned++;
@@ -1315,6 +1359,7 @@ export class Run {
       e.armor,
       stats.armorPierce,
       stats.ignoreArmor,
+      e.magicShield,
     );
     this.events.emit('enemyDamaged', { id: e.id, x: e.x, z: e.z, amount: dmg, crit });
     this.dealDamage(e, dmg, towerId);
@@ -1379,6 +1424,7 @@ export class Run {
       trackKill(this.waveTracker, enemy.type, tower?.type, this.waveTime);
     }
     if (ENEMIES[enemy.type].boss) this.stats.bossesKilled++;
+    this.splitEnemy(enemy);
     if (ENEMIES[enemy.type].treasurer) {
       this.waveTracker.treasurerKilled = true;
       this.stats.treasurers.killed++;
@@ -1452,6 +1498,36 @@ export class Run {
   private earnGold(amount: number): void {
     this.stats.goldEarned += amount;
     this.addGold(amount);
+  }
+
+  /** HP / speed changes of a new enemy: Threat level, and the biome's tougher bosses. */
+  private enemyMods(type: EnemyId): EnemyMods {
+    const boss = ENEMIES[type].boss === true;
+    return {
+      hpMult:
+        this.threat.enemyHpMult *
+        (boss ? BIOMES[this.biome].bossHpMult * this.threat.bossHpMult : 1),
+      speedMult: this.threat.enemySpeedMult,
+    };
+  }
+
+  /** A dying enemy that splits (Troll King) leaves its children on the same spot. */
+  private splitEnemy(parent: Enemy): void {
+    const split = ENEMIES[parent.type].splitInto;
+    if (!split) return;
+    for (let i = 0; i < split.count; i++) {
+      const child = createEnemy(
+        this.nextId++,
+        split.enemy,
+        this.wave,
+        parent.route,
+        parent.goldMult,
+        this.enemyMods(split.enemy),
+      );
+      setProgress(child, parent.progress - i * split.spacing);
+      this.enemies.push(child);
+      this.events.emit('enemySpawned', { id: child.id, type: child.type });
+    }
   }
 
   private addGold(delta: number): void {
