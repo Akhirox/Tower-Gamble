@@ -1487,3 +1487,27 @@ body {
 .chest-roulette__result small {
   color: var(--ink-dim);
 }
+
+/* --- Enemy info and damage vs armor --- */
+.enemy-card {
+  position: absolute;
+  left: 12px;
+  bottom: 84px;
+  max-width: 360px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.tower-panel__vs {
+  margin: -2px 0 8px;
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.tower-panel__vs b {
+  color: var(--ink);
+}

@@ -41,6 +41,18 @@ export class CellPicker {
     return hit ? this.terrain.cellFromHit(hit.object, hit.instanceId) : undefined;
   }
 
+  /** Id of the enemy under the mouse (searching inside `group`), or null. */
+  pickEnemy(group: THREE.Object3D): number | null {
+    if (!this.hasPointer) return null;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    for (const hit of this.raycaster.intersectObjects(group.children, true)) {
+      let o: THREE.Object3D | null = hit.object;
+      while (o && o.userData.enemyId === undefined) o = o.parent;
+      if (o) return o.userData.enemyId as number;
+    }
+    return null;
+  }
+
   /** Point under the mouse on the horizontal plane at height y (world), or null. */
   groundPoint(y: number): THREE.Vector3 | null {
     if (!this.hasPointer) return null;

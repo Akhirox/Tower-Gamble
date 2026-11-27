@@ -85,9 +85,9 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   },
   warlord: {
     name: 'Chef de guerre orc',
-    hp: 800,
+    hp: 700,
     speed: 0.4,
-    armor: 8,
+    armor: 6,
     castleDamage: 10,
     gold: 150,
     cost: 0,

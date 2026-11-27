@@ -123,6 +123,7 @@ export class EnemyViews {
         this.active.set(e.id, mesh);
       }
       mesh.update(e, this.space, alpha, time, camera);
+      mesh.root.userData.enemyId = e.id;
     }
     for (const [id, mesh] of this.active) {
       if (seen.has(id)) continue;

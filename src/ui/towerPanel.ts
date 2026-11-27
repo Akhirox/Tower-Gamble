@@ -1,4 +1,6 @@
+import { damageAfterArmor } from '../core/enemies';
 import { statValue } from '../core/forge';
+import { ENEMIES } from '../data/enemies';
 import type { ForgeError, ForgePayment, Run, UpgradeError } from '../core/runState';
 import {
   isStarred,
@@ -209,6 +211,18 @@ export class TowerPanel {
     if (s.burnDps > 0) extras.push(`Brûlure ${s.burnDps}/s`);
     if (s.stunChance > 0) extras.push(`Étourdit ${Math.round(s.stunChance * 100)} %`);
     if (s.critChance > 0) extras.push(`Critique ${Math.round(s.critChance * 100)} % (×2)`);
+    const vsArmor = (['orc', 'troll', 'warlord'] as const)
+      .map((id) => {
+        const dmg = damageAfterArmor(
+          s.damage,
+          s.damageType,
+          ENEMIES[id].armor,
+          s.armorPierce,
+          s.ignoreArmor,
+        );
+        return `${ENEMIES[id].name.split(' ')[0]} (🛡️${ENEMIES[id].armor}) : <b>${fmt(dmg)}</b>`;
+      })
+      .join(' · ');
 
     const paths = def.paths
       .map((path, i) => {
@@ -262,6 +276,7 @@ export class TowerPanel {
         <div><dt>Portée</dt><dd>${s.globalRange ? 'Toute la carte' : `${fmt(s.range)} cases`}${tower.h > 0 && !s.globalRange ? ` <small>+${Math.round(tower.h * MAP.rangeBonusPerHeight * 100)} % hauteur</small>` : ''}</dd></div>
         <div><dt>Ennemis tués</dt><dd>${tower.kills}</dd></div>
       </dl>
+      <div class="tower-panel__vs" title="Dégâts réels par coup après l’armure (hors critique). La magie ignore l’armure.">Par coup contre ${vsArmor}</div>
       ${extras.length ? `<div class="tower-panel__extras">${extras.map((e) => `<span>${e}</span>`).join('')}</div>` : ''}
       ${paths}
       ${this.renderForge(run, tower)}

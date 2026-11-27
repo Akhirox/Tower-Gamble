@@ -545,6 +545,9 @@ function frame(now: number): void {
     view.update(loop.paused || run.isOver ? 1 : loop.alpha, dt, ctx.camera);
     view.showHover(s.hovered, dt, s.building, selected);
     towerPanel.update(run, selected);
+    const enemyId =
+      s.placing || cameraController.isDragging ? null : picker.pickEnemy(view.enemyGroup);
+    hud.showEnemy(enemyId === null ? undefined : run.enemies.find((e) => e.id === enemyId));
     if (roller.active && !run.pendingRoll) roller.hide();
     roller.update(dt);
     chestRoulette.update(dt);

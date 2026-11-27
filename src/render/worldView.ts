@@ -28,6 +28,11 @@ export class WorldView {
   private readonly portals: PortalView[] = [];
   private readonly towers: TowerViews;
   private readonly enemies: EnemyViews;
+
+  /** Group holding the enemy meshes (for hover picking). */
+  get enemyGroup(): THREE.Object3D {
+    return this.enemies.group;
+  }
   private readonly projectiles: ProjectileViews;
   private readonly highlight: CellHighlight;
   private readonly range = new RangeIndicator();

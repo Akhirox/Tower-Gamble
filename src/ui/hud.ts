@@ -1,6 +1,7 @@
 import type { GameOverResult } from '../core/events';
 import type { BetRecord } from '../core/runState';
 import { BETS } from '../data/bets';
+import type { Enemy } from '../core/enemies';
 import { RELICS, type RelicId } from '../data/relics';
 import type { GridCell } from '../core/map/grid';
 import type { Run } from '../core/runState';
@@ -100,6 +101,7 @@ export class Hud {
   private readonly forgeItemsValue = el('span', 'stat__value');
   private forgeItems: HTMLDivElement | null = null;
   private readonly relicBar = el('div', 'stat relic-bar');
+  private readonly enemyCard = el('div', 'enemy-card');
   private relicKey = '-';
   private readonly end = el('div', 'end');
   private debugVisible = false;
@@ -174,6 +176,7 @@ export class Hud {
       this.toastBox,
       this.bannerBox,
       this.debug,
+      this.enemyCard,
     );
     parent.append(this.root, this.end);
     this.hide();
@@ -265,6 +268,30 @@ export class Hud {
       .querySelector('[data-action="menu"]')
       ?.addEventListener('click', () => this.cb.onMenu());
     this.end.hidden = false;
+  }
+
+  /** Small card describing the enemy under the mouse (or hides it). */
+  showEnemy(e: Enemy | undefined): void {
+    if (!e) {
+      this.enemyCard.hidden = true;
+      return;
+    }
+    const def = ENEMIES[e.type];
+    const traits: string[] = [];
+    traits.push(def.armor > 0 ? `🛡️ Armure ${def.armor}` : '🛡️ Sans armure');
+    if (def.regenPerSecond)
+      traits.push(`♻️ Régénère ${Math.round(def.regenPerSecond * 100)} % PV/s`);
+    if (def.heal) traits.push(`✚ Soigne ses voisins (${def.heal.perSecond} PV/s)`);
+    if (def.enrage) traits.push('😡 Enrage à 50 % PV');
+    if (def.stunImmune) traits.push('Insensible à l’étourdissement');
+    if (def.treasurer) traits.push('💰 Lâche un coffre');
+    if (e.burnLeft > 0) traits.push(`🔥 Brûle (${e.burnDps}/s)`);
+    if (e.stunLeft > 0) traits.push('⚡ Étourdi');
+    this.setText(
+      this.enemyCard,
+      `${def.name} — ${Math.ceil(e.hp)} / ${e.maxHp} PV\n${traits.join(' · ')}`,
+    );
+    this.enemyCard.hidden = false;
   }
 
   /** Call every frame with real elapsed seconds. */
