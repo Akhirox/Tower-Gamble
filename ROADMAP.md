@@ -418,12 +418,22 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - Debug (F1) : `J` = +3 jetons et pierres, `O` = forcer la prochaine forge (réussite, critique ou échec).
 
 ### Phase 5 — 🎯 Paris de performance
-- [ ] `core/bets.ts` : pool de paris, tirage de 3, mise bloquée, suivi des conditions pendant la vague, résolution.
-- [ ] UI de sélection avant la vague (3 cartes de pari, choix de la mise à 25 / 50 / 100 %).
-- [ ] Jauge de suivi pendant la vague et tampon de résolution.
-- [ ] Historique des paris dans les statistiques de fin de run.
+- [x] `core/bets.ts` : pool de paris, tirage de 3, mise bloquée, suivi des conditions pendant la vague, résolution.
+- [x] UI de sélection avant la vague (3 cartes de pari, choix de la mise à 25 / 50 / 100 %).
+- [x] Jauge de suivi pendant la vague et tampon de résolution.
+- [x] Historique des paris dans les statistiques de fin de run.
 
 **Terminé quand :** chaque pari du tableau §3.8 peut être gagné et perdu (vérifié via le mode debug), et que l'or bloqué ne peut pas être dépensé.
+
+> **Notes de la Phase 5**
+> - La mise quitte l'or dès que le pari est pris : elle est donc réellement impossible à dépenser. Si le pari est gagné, on récupère mise × cote. On peut annuler un pari tant que la vague n'a pas commencé.
+> - Le pari se prend après le choix de la tuile et de la carte. Une défaite perd les paris en cours.
+> - Blitz : la limite vaut l'heure de la dernière apparition + 55 % du temps de marche d'un ennemi moyen sur le chemin le plus court, arrondie à la seconde supérieure (`BET_RULES.blitzWalkFraction`).
+> - Coup de grâce n'est proposé que si la vague contient un Troll ou le boss et que la Tour de Sorcier est débloquée ; il est gagné dès qu'un de ces ennemis est achevé par un Sorcier. Artilleur demande que le Canon soit débloqué.
+> - « Chasseur de primes » est prêt (remboursé si le Trésorier ne vient pas), mais il ne sera proposé qu'à partir de la Phase 6, quand le Trésorier gobelin existera.
+> - Bâtisseur paresseux : poser une tour, améliorer, forger ou construire une Mine pendant la vague fait perdre le pari (vendre ou abattre un arbre non).
+> - Debug (F1) : `B` = forcer les paris (gagnés, perdus, normal).
+> - Hors phase, suite au playtest : moins de longues lignes droites. Les virages sont plus fréquents, chaque tirage propose au moins un virage, et les lignes droites disparaissent des tirages après 2 tronçons droits d'affilée.
 
 ### Phase 6 — 💰 Trésorier gobelin, loot et reliques
 - [ ] Apparition rare du Trésorier, avec son comportement de fuite, sa mise en scène (aura, annonce, son) et la chance modifiable.

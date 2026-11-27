@@ -1,0 +1,200 @@
+import { betProgress, type ActiveBet, type BetOffer } from '../core/bets';
+import type { BetError, Run } from '../core/runState';
+import { BET_RULES, BETS } from '../data/bets';
+
+export const BET_ERRORS: Record<BetError, string> = {
+  gameOver: 'La partie est terminée',
+  notNow: 'Les paris se prennent entre deux vagues',
+  noOffer: 'Ce pari n’est plus disponible',
+  limit: 'Un seul pari par vague',
+  choice: 'Choisissez d’abord votre tuile ou votre carte',
+  gold: "Pas assez d'or",
+};
+
+const fmtOdds = (o: number) => `×${String(Math.round(o * 100) / 100).replace('.', ',')}`;
+
+/** Condition text, with the Blitz limit filled in. */
+export function betCondition(bet: BetOffer): string {
+  return BETS[bet.id].condition.replace('{X}', String(bet.blitzSeconds ?? '?'));
+}
+
+/** Preparation panel: the 3 offered bets with stake buttons, or the bet already placed. */
+export class BetPanel {
+  readonly element: HTMLDivElement;
+  private renderedKey = '';
+
+  constructor(
+    parent: HTMLElement,
+    private readonly cb: {
+      onBet(offer: number, fraction: number): void;
+      onCancel(i: number): void;
+    },
+  ) {
+    this.element = document.createElement('div');
+    this.element.className = 'bet-panel';
+    this.element.hidden = true;
+    this.element.addEventListener('click', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+      if (!el || el.classList.contains('is-disabled')) return;
+      if (el.dataset.action === 'bet') {
+        this.cb.onBet(Number(el.dataset.offer), Number(el.dataset.fraction));
+      }
+      if (el.dataset.action === 'cancel') this.cb.onCancel(Number(el.dataset.index));
+      if (el.dataset.action === 'toggle') {
+        this.element.classList.toggle('is-collapsed');
+      }
+    });
+    parent.appendChild(this.element);
+  }
+
+  update(run: Run | null): void {
+    const visible =
+      !!run &&
+      run.phase === 'prep' &&
+      !run.choicePending &&
+      ((run.betOffers?.length ?? 0) > 0 || run.activeBets.length > 0);
+    if (!visible || !run) {
+      this.element.hidden = true;
+      this.renderedKey = '';
+      return;
+    }
+    this.element.hidden = false;
+    const key = JSON.stringify([
+      run.betOffers,
+      run.activeBets.map((b) => [b.id, b.stake]),
+      run.gold,
+    ]);
+    if (key === this.renderedKey) return;
+    this.renderedKey = key;
+
+    const header = `
+      <button type="button" class="bet-panel__head" data-action="toggle">
+        <span>🎯 Pari de la vague <small>(facultatif)</small></span><span class="bet-panel__chev">▾</span>
+      </button>`;
+
+    if (run.activeBets.length > 0) {
+      const placed = run.activeBets
+        .map(
+          (b, i) => `
+          <div class="bet-placed">
+            <div class="bet-card__title">${BETS[b.id].icon} ${BETS[b.id].name} <b>${fmtOdds(b.odds)}</b></div>
+            <div class="bet-card__cond">${betCondition(b)}</div>
+            <div class="bet-placed__stake">Mise 🔒 ${b.stake} 🪙 → gain possible <b>${Math.round(b.stake * b.odds)} 🪙</b></div>
+            <button type="button" class="chip" data-action="cancel" data-index="${i}">Annuler le pari</button>
+          </div>`,
+        )
+        .join('');
+      this.element.innerHTML = `${header}<div class="bet-panel__body">${placed}</div>`;
+      return;
+    }
+
+    const cards = (run.betOffers ?? [])
+      .map((o, i) => {
+        const stakes = BET_RULES.stakes
+          .map((f) => {
+            const stake = run.stakeFor(f);
+            return `<button type="button" class="chip ${stake < 1 ? 'is-disabled' : ''}" data-action="bet"
+              data-offer="${i}" data-fraction="${f}"
+              title="Mise ${stake} 🪙 → gain ${Math.round(stake * o.odds)} 🪙 si gagné">${Math.round(f * 100)} % · ${stake}</button>`;
+          })
+          .join('');
+        return `
+          <div class="bet-card">
+            <div class="bet-card__title">${BETS[o.id].icon} ${BETS[o.id].name} <b>${fmtOdds(o.odds)}</b></div>
+            <div class="bet-card__cond">${betCondition(o)}</div>
+            <div class="bet-card__stakes">${stakes}</div>
+          </div>`;
+      })
+      .join('');
+    this.element.innerHTML = `${header}
+      <div class="bet-panel__body">
+        <p class="bet-panel__hint">Mise en % de votre or. Elle est bloquée pendant la vague : gagné, vous récupérez mise × cote ; perdu, elle est perdue.</p>
+        ${cards}
+      </div>`;
+  }
+}
+
+/** In-wave gauge at the top of the screen showing how the bet is going. */
+export class BetGauge {
+  private readonly element: HTMLDivElement;
+
+  constructor(parent: HTMLElement) {
+    this.element = document.createElement('div');
+    this.element.className = 'bet-gauge';
+    this.element.hidden = true;
+    parent.appendChild(this.element);
+  }
+
+  update(run: Run | null): void {
+    const bets = run && run.phase === 'wave' ? run.activeBets : [];
+    if (!run || bets.length === 0) {
+      this.element.hidden = true;
+      return;
+    }
+    this.element.hidden = false;
+    this.element.innerHTML = bets.map((b) => this.renderBet(run, b)).join('');
+  }
+
+  private renderBet(run: Run, b: ActiveBet): string {
+    const p = betProgress(b, run.waveTracker, run.waveTime);
+    const state = b.status === 'pending' ? '' : b.status === 'won' ? 'is-won' : 'is-lost';
+    const label = b.status === 'won' ? 'Gagné !' : b.status === 'lost' ? 'Perdu' : p.text;
+    return `
+      <div class="bet-gauge__row ${state}">
+        <span class="bet-gauge__name">${BETS[b.id].icon} ${BETS[b.id].name} ${fmtOdds(b.odds)} · 🔒 ${b.stake}</span>
+        <span class="bet-gauge__bar"><span style="width:${Math.round(p.ratio * 100)}%"></span></span>
+        <span class="bet-gauge__text">${label}</span>
+      </div>`;
+  }
+}
+
+/** Big rubber stamp "GAGNÉ" / "PERDU" when a bet is resolved, with a rain of coins on a win. */
+export class BetStamp {
+  private readonly element: HTMLDivElement;
+  private timer = 0;
+
+  constructor(parent: HTMLElement) {
+    this.element = document.createElement('div');
+    this.element.className = 'bet-stamp';
+    this.element.hidden = true;
+    parent.appendChild(this.element);
+  }
+
+  show(bet: ActiveBet, payout: number): void {
+    const won = bet.status === 'won';
+    const refunded = bet.status === 'refunded';
+    const title = won ? 'GAGNÉ' : refunded ? 'REMBOURSÉ' : 'PERDU';
+    const amount = won ? `+${payout} 🪙` : refunded ? `${payout} 🪙` : `−${bet.stake} 🪙`;
+    const coins = won
+      ? Array.from({ length: 34 }, () => {
+          const left = Math.random() * 100;
+          const delay = Math.random() * 0.6;
+          const dur = 1 + Math.random() * 0.8;
+          return `<span class="coin" style="left:${left}%;animation-delay:${delay}s;animation-duration:${dur}s">🪙</span>`;
+        }).join('')
+      : '';
+    this.element.className = `bet-stamp ${won ? 'is-won' : refunded ? 'is-refunded' : 'is-lost'}`;
+    this.element.innerHTML = `
+      <div class="bet-stamp__coins">${coins}</div>
+      <div class="bet-stamp__seal">
+        <div class="bet-stamp__title">${title}</div>
+        <div class="bet-stamp__bet">${BETS[bet.id].icon} ${BETS[bet.id].name}</div>
+        <div class="bet-stamp__amount">${amount}</div>
+      </div>`;
+    this.element.hidden = false;
+    void this.element.offsetWidth;
+    this.element.classList.add('is-playing');
+    this.timer = 2.4;
+  }
+
+  update(dt: number): void {
+    if (this.timer <= 0) return;
+    this.timer -= dt;
+    if (this.timer <= 0) this.hide();
+  }
+
+  hide(): void {
+    this.timer = 0;
+    this.element.hidden = true;
+  }
+}

@@ -21,6 +21,7 @@ import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
 import { MysteryReveal } from './ui/reveal';
 import { AnvilAnimation } from './ui/anvil';
+import { BET_ERRORS, BetGauge, BetPanel, BetStamp } from './ui/betPanel';
 import { FORGE_ERRORS, TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
 
 const appEl = document.getElementById('app');
@@ -146,6 +147,15 @@ const expansionPanel = new ExpansionPanel(uiEl, {
 const cardPicker = new CardPicker(uiEl, (index) => session?.run.takeCard(index));
 const reveal = new MysteryReveal(uiEl);
 const anvil = new AnvilAnimation(uiEl, sfx);
+const betPanel = new BetPanel(uiEl, {
+  onBet: (offer, fraction) => {
+    const error = session?.run.placeBet(offer, fraction);
+    if (error) hud.toast(BET_ERRORS[error]);
+  },
+  onCancel: (i) => session?.run.cancelBet(i),
+});
+const betGauge = new BetGauge(uiEl);
+const betStamp = new BetStamp(uiEl);
 
 const menu = new MainMenu(uiEl, (seed) => {
   menu.hide();
@@ -193,6 +203,11 @@ function startSession(seed: number | string): void {
       updateBounds();
       if (meta.mystery) reveal.show(type as Exclude<typeof type, 'castle'>, meta);
     }),
+    events.on('betResolved', ({ bet, payout }) => {
+      betStamp.show(bet, payout);
+      if (bet.status === 'won') sfx.success();
+      else if (bet.status === 'lost') sfx.fail();
+    }),
     events.on('enemySpawned', ({ type }) => {
       if (type === 'warlord') hud.banner('👑 Le Chef de guerre arrive !');
     }),
@@ -214,6 +229,7 @@ function startSession(seed: number | string): void {
         tilesPlaced: run.stats.tilesPlaced,
         cards: run.stats.cards.length,
         forges: run.stats.forges,
+        bets: run.betHistory,
       });
     }),
   ];
@@ -250,6 +266,9 @@ function endSession(): void {
   cardPicker.update(null);
   reveal.hide();
   anvil.stop();
+  betPanel.update(null);
+  betGauge.update(null);
+  betStamp.hide();
 }
 
 function startWave(): void {
@@ -405,6 +424,14 @@ window.addEventListener('keydown', (e) => {
         hud.toast(`Forge forcée : ${run.debugForgeOutcome ?? 'aléatoire'}`);
       }
       break;
+    case 'KeyB':
+      if (hud.isDebugVisible) {
+        const order = [null, 'won', 'lost'] as const;
+        const i = order.indexOf(run.debugBetOutcome);
+        run.debugBetOutcome = order[(i + 1) % order.length] ?? null;
+        hud.toast(`Paris forcés : ${run.debugBetOutcome ?? 'normal'}`);
+      }
+      break;
     case 'KeyU':
       if (hud.isDebugVisible) run.debugUnlockAll();
       break;
@@ -454,6 +481,9 @@ function frame(now: number): void {
     // The panel hides during the anvil animation, to keep the suspense.
     towerPanel.update(run, anvil.playing ? undefined : selected);
     anvil.update(dt);
+    betPanel.update(run);
+    betGauge.update(run);
+    betStamp.update(dt);
     const cell = s.selectedCell ? run.map.getCell(s.selectedCell.x, s.selectedCell.z) : undefined;
     if (!hasCellInfo(cell)) s.selectedCell = null;
     cellPanel.update(run, cell);

@@ -1,4 +1,6 @@
 import type { GameOverResult } from '../core/events';
+import type { BetRecord } from '../core/runState';
+import { BETS } from '../data/bets';
 import type { GridCell } from '../core/map/grid';
 import type { Run } from '../core/runState';
 import { waveComposition } from '../core/waves';
@@ -48,6 +50,26 @@ export interface EndStats {
     fails: number;
     protectedSaves: number;
   };
+  bets: readonly BetRecord[];
+}
+
+/** Net gold won or lost on bets, e.g. "+120 🪙". */
+function betBalance(bets: readonly BetRecord[]): string {
+  const net = bets.reduce((sum, b) => sum + b.payout - b.stake, 0);
+  return `${net >= 0 ? '+' : '−'}${Math.abs(net)} 🪙`;
+}
+
+/** Collapsible list of every bet of the run. */
+function betHistory(bets: readonly BetRecord[]): string {
+  if (bets.length === 0) return '';
+  const rows = bets
+    .map((b) => {
+      const net = b.payout - b.stake;
+      const value = b.status === 'refunded' ? '0' : `${net >= 0 ? '+' : '−'}${Math.abs(net)}`;
+      return `<li><span>V${b.wave} · ${BETS[b.id].icon} ${BETS[b.id].name} (mise ${b.stake})</span><b class="is-${b.status}">${value}</b></li>`;
+    })
+    .join('');
+  return `<details class="end__history"><summary>Historique des paris</summary><ul>${rows}</ul></details>`;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -219,8 +241,10 @@ export class Hud {
           <li><span>Tuiles posées</span><b>${s.tilesPlaced}</b></li>
           <li><span>Cartes choisies</span><b>${s.cards}</b></li>
           <li><span>Forges : réussites / tentatives</span><b>${s.forges.successes} / ${s.forges.attempts}${s.forges.crits ? ` · ${s.forges.crits} ★` : ''}</b></li>
-          <li class="end__soon"><span>Paris, machine à sous</span><b>bientôt</b></li>
+          <li><span>Paris gagnés</span><b>${s.bets.filter((b) => b.status === 'won').length} / ${s.bets.length}${s.bets.length ? ` · bilan ${betBalance(s.bets)}` : ''}</b></li>
+          <li class="end__soon"><span>Machine à sous</span><b>bientôt</b></li>
         </ul>
+        ${betHistory(s.bets)}
         <p class="end__seed">Seed : <b>${s.seed}</b></p>
         <div class="end__actions">
           <button type="button" class="btn btn--primary" data-action="restart">Nouvelle partie</button>
@@ -244,7 +268,10 @@ export class Hud {
   update(dt: number, s: HudState): void {
     const { run } = s;
     this.setText(this.hp, `${run.castleHp}`);
-    this.setText(this.gold, `${run.gold}`);
+    this.setText(
+      this.gold,
+      run.lockedGold > 0 ? `${run.gold} · 🔒 ${run.lockedGold}` : `${run.gold}`,
+    );
     this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
     this.setText(this.forgeItemsValue, `${run.forgeTokens} · 🛡️ ${run.protectionStones}`);
     if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.protectionStones === 0;
@@ -311,7 +338,7 @@ export class Hud {
         `Ennemis : ${run.enemies.length} · Projectiles : ${run.projectiles.length}\n\n` +
         `[G] +500 or   [K] tuer les ennemis   [U] débloquer les tours
 [T] ajouter une tuile   [P] flèches du chemin
-[J] +3 jetons et pierres   [O] forcer la forge`,
+[J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris`,
     );
   }
 

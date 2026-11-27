@@ -1292,3 +1292,282 @@ body {
     transform: translateX(3px);
   }
 }
+
+/* --- Bets --- */
+.bet-panel {
+  position: absolute;
+  top: 64px;
+  left: 12px;
+  width: 270px;
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+  pointer-events: auto;
+}
+
+.bet-panel__head {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.bet-panel__head small {
+  color: var(--ink-dim);
+  font-weight: 400;
+}
+
+.bet-panel.is-collapsed .bet-panel__body {
+  display: none;
+}
+
+.bet-panel.is-collapsed .bet-panel__chev {
+  transform: rotate(-90deg);
+}
+
+.bet-panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.bet-panel__hint {
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.bet-card,
+.bet-placed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 3px solid var(--accent);
+}
+
+.bet-card__title {
+  font-weight: 700;
+}
+
+.bet-card__title b {
+  float: right;
+  color: var(--accent);
+}
+
+.bet-card__cond {
+  color: var(--ink-dim);
+  font-size: 12px;
+}
+
+.bet-card__stakes {
+  display: flex;
+  gap: 4px;
+}
+
+.bet-card__stakes .chip {
+  flex: 1;
+}
+
+.chip.is-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.bet-placed__stake b {
+  color: var(--accent);
+}
+
+.bet-gauge {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none !important;
+}
+
+.bet-gauge__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.bet-gauge__name {
+  font-weight: 700;
+}
+
+.bet-gauge__bar {
+  position: relative;
+  width: 140px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.bet-gauge__bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+
+.bet-gauge__row.is-won .bet-gauge__bar span {
+  background: #4ade80;
+}
+
+.bet-gauge__row.is-lost {
+  opacity: 0.75;
+}
+
+.bet-gauge__row.is-lost .bet-gauge__bar span {
+  background: #f05252;
+}
+
+.bet-gauge__row.is-won .bet-gauge__text {
+  color: #4ade80;
+  font-weight: 800;
+}
+
+.bet-gauge__row.is-lost .bet-gauge__text {
+  color: #f07a6a;
+  font-weight: 800;
+}
+
+.bet-stamp {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none !important;
+  overflow: hidden;
+}
+
+.bet-stamp__seal {
+  padding: 14px 34px;
+  border: 6px solid currentColor;
+  border-radius: 14px;
+  background: rgba(20, 24, 30, 0.75);
+  text-align: center;
+  transform: rotate(-12deg) scale(2.4);
+  opacity: 0;
+}
+
+.bet-stamp.is-playing .bet-stamp__seal {
+  animation: stamp 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.3) forwards;
+}
+
+.bet-stamp.is-won {
+  color: #4ade80;
+}
+
+.bet-stamp.is-lost {
+  color: #f05252;
+}
+
+.bet-stamp.is-refunded {
+  color: #b8b8b8;
+}
+
+.bet-stamp__title {
+  font-size: 54px;
+  font-weight: 900;
+  letter-spacing: 6px;
+}
+
+.bet-stamp__bet {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.bet-stamp__amount {
+  font-size: 26px;
+  font-weight: 800;
+}
+
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-12deg) scale(2.4);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(1);
+  }
+}
+
+.bet-stamp__coins {
+  position: absolute;
+  inset: 0;
+}
+
+.coin {
+  position: absolute;
+  top: -40px;
+  font-size: 26px;
+  animation-name: coin-fall;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.9, 0.6);
+  animation-fill-mode: forwards;
+}
+
+@keyframes coin-fall {
+  to {
+    transform: translateY(110vh) rotate(540deg);
+  }
+}
+
+.end__history {
+  margin: -12px 0 18px;
+  text-align: left;
+  font-size: 13px;
+}
+
+.end__history summary {
+  cursor: pointer;
+  color: var(--ink-dim);
+}
+
+.end__history ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.end__history li {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+
+.end__history .is-won {
+  color: #4ade80;
+}
+
+.end__history .is-lost {
+  color: #f07a6a;
+}

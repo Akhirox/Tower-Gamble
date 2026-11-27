@@ -8,6 +8,7 @@ import {
   type TargetMode,
   type TowerId,
 } from '../data/towers';
+import { BET_RULES, type BetId } from '../data/bets';
 import { CARD_RULES, CARDS, type CardId } from '../data/cards';
 import { FORGE } from '../data/forge';
 import { forgeChance, rollForge, type ForgeChance, type ForgeOutcome } from './forge';
@@ -23,6 +24,17 @@ import {
   type Enemy,
 } from './enemies';
 import { createGameEventBus, type GameEventBus } from './events';
+import {
+  blitzSeconds,
+  drawBets,
+  evaluateBet,
+  newWaveTracker,
+  trackKill,
+  type ActiveBet,
+  type BetOffer,
+  type BetStatus,
+  type WaveTracker,
+} from './bets';
 import { drawCards, neutralBonus, type TowerBonus } from './cards';
 import { createStartMap, expandRandomly } from './map/expansion';
 import {
@@ -76,6 +88,18 @@ export interface RunOptions {
 export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
 export type MineError = 'gameOver' | 'noVein' | 'built' | 'gold';
 export type ForgePayment = 'gold' | 'token';
+export type BetError = 'gameOver' | 'notNow' | 'noOffer' | 'limit' | 'choice' | 'gold';
+
+/** One resolved bet, for the end-of-run history. */
+export interface BetRecord {
+  wave: number;
+  id: BetId;
+  stake: number;
+  odds: number;
+  status: BetStatus;
+  /** Gold given back (stake x odds on a win, the stake on a refund, 0 on a loss). */
+  payout: number;
+}
 export type ForgeError = 'gameOver' | 'noTower' | 'max' | 'locked' | 'gold' | 'noToken';
 
 export interface ForgeResult {
@@ -144,6 +168,15 @@ export class Run {
   forgeTokens = 0;
   /** Protection stones in the inventory (equip one on a tower). */
   protectionStones = 0;
+  /** Bets offered for the next wave (null when none: before wave 3, or already used). */
+  betOffers: BetOffer[] | null = null;
+  /** Bets placed for the coming/current wave. Their stake is already taken from the gold. */
+  activeBets: ActiveBet[] = [];
+  /** What happened during the current wave, for the bets. */
+  waveTracker: WaveTracker = newWaveTracker();
+  readonly betHistory: BetRecord[] = [];
+  /** Debug: forces the result of every bet at the end of the wave. */
+  debugBetOutcome: 'won' | 'lost' | null = null;
   readonly stats: RunStats = {
     goldEarned: 0,
     killsByTower: { crossbow: 0, cannon: 0, wizard: 0 },
@@ -256,6 +289,7 @@ export class Run {
     this.towers.push(tower);
     this.towersByCell.set(`${x},${z}`, tower);
     this.addGold(-TOWERS[type].cost);
+    this.noteBuildAction();
     this.events.emit('towerPlaced', { id: tower.id, type, x, z });
     return tower;
   }
@@ -279,6 +313,7 @@ export class Run {
     tower.levels[path]++;
     tower.invested += cost;
     this.addGold(-cost);
+    this.noteBuildAction();
     this.events.emit('towerUpgraded', { id: tower.id, path, level: tower.levels[path] });
     return null;
   }
@@ -314,6 +349,8 @@ export class Run {
     );
     this.scheduleIndex = 0;
     this.nextWave = null;
+    this.waveTracker = newWaveTracker();
+    this.betOffers = null;
     this.events.emit('waveStarted', { wave: this.wave, total: this.totalWaves });
     return true;
   }
@@ -555,6 +592,7 @@ export class Run {
       levelBefore: before,
       levelAfter: tower.levels[path],
     };
+    this.noteBuildAction();
     this.events.emit('forgeResult', result);
     return result;
   }
@@ -593,6 +631,7 @@ export class Run {
     if (error) return error;
     this.addGold(-MINE.cost);
     this.mines.push({ x, z });
+    this.noteBuildAction();
     this.events.emit('mineBuilt', { x, z });
     return null;
   }
@@ -611,6 +650,7 @@ export class Run {
     if (this.isOver) return;
     this.updateTowers(dt);
     this.updateProjectiles(dt);
+    if (this.phase === 'wave') this.updateBets();
     this.cleanup();
     this.checkWaveEnd();
   }
@@ -623,6 +663,148 @@ export class Run {
     const n = this.wave + 1;
     this.nextWave =
       this.fixedWaves?.[n - 1] ?? generateWave(n, this.spawnPoints().length, this.rng.waves);
+    this.prepareBets();
+  }
+
+  // --- bets --------------------------------------------------------------------
+
+  /** Draws the bets of the coming wave (from wave BET_RULES.fromWave, if none placed yet). */
+  private prepareBets(): void {
+    if (this.activeBets.length > 0) return;
+    const n = this.wave + 1;
+    if (n < BET_RULES.fromWave || !this.nextWave) {
+      this.betOffers = null;
+      return;
+    }
+    const heavyEnemy = this.nextWave.groups.some(
+      (g) => g.enemy === 'troll' || g.enemy === 'warlord',
+    );
+    this.betOffers = drawBets(
+      {
+        unlocked: this.unlockedTowers,
+        heavyEnemy,
+        treasurer: false,
+        blitzSeconds: this.blitzLimit(),
+        oddsBonus: 0,
+      },
+      this.rng.gamble,
+    );
+    this.events.emit('betsOffered', { offers: this.betOffers });
+  }
+
+  /** Blitz time limit of the next wave (from its spawn schedule and the routes). */
+  blitzLimit(): number {
+    if (!this.nextWave) return 0;
+    const portals = this.spawnPoints();
+    const schedule = buildSpawnSchedule(
+      this.nextWave,
+      portals.length,
+      this.cursedPortals(),
+      CURSE.enemyMultiplier,
+    );
+    const last = schedule.reduce((m, e) => Math.max(m, e.time), 0);
+    const shortest = Math.min(...portals.map((p) => this.map.routeFrom(p).length - 1));
+    const speed =
+      schedule.reduce((sum, e) => sum + ENEMIES[e.enemy].speed, 0) / Math.max(1, schedule.length);
+    return blitzSeconds(last, shortest, speed);
+  }
+
+  /** Gold a stake fraction (0.25 / 0.5 / 1) would put on the table right now. */
+  stakeFor(fraction: number): number {
+    return Math.floor(this.gold * fraction);
+  }
+
+  checkBet(offerIndex: number, fraction: number): BetError | null {
+    if (this.isOver) return 'gameOver';
+    if (this.phase !== 'prep') return 'notNow';
+    if (this.choicePending) return 'choice';
+    if (!this.betOffers?.[offerIndex]) return 'noOffer';
+    if (this.activeBets.length >= BET_RULES.maxPerWave) return 'limit';
+    if (this.stakeFor(fraction) < 1) return 'gold';
+    return null;
+  }
+
+  /**
+   * Places a bet: the stake leaves the gold right away (so it is locked: it can't be spent
+   * on towers) and comes back x odds if the bet is won.
+   */
+  placeBet(offerIndex: number, fraction: number): BetError | null {
+    const error = this.checkBet(offerIndex, fraction);
+    if (error) return error;
+    const offers = this.betOffers as BetOffer[];
+    const offer = offers[offerIndex] as BetOffer;
+    const stake = this.stakeFor(fraction);
+    this.addGold(-stake);
+    const bet: ActiveBet = { ...offer, stake, status: 'pending' };
+    this.activeBets.push(bet);
+    this.betOffers = offers.filter((_, i) => i !== offerIndex);
+    this.events.emit('betPlaced', { bet });
+    return null;
+  }
+
+  /** Takes a bet back before the wave starts (the stake is refunded). */
+  cancelBet(index: number): boolean {
+    if (this.phase !== 'prep' || this.isOver) return false;
+    const bet = this.activeBets[index];
+    if (!bet) return false;
+    this.activeBets.splice(index, 1);
+    this.addGold(bet.stake);
+    const { stake: _stake, status: _status, ...offer } = bet;
+    void _stake;
+    void _status;
+    this.betOffers = [...(this.betOffers ?? []), offer];
+    return true;
+  }
+
+  /** Gold locked in the bets of the current wave. */
+  get lockedGold(): number {
+    return this.activeBets.reduce((sum, b) => sum + b.stake, 0);
+  }
+
+  /** Updates early results (a leak loses Sans fuite immediately...). */
+  private updateBets(): void {
+    for (const bet of this.activeBets) {
+      if (bet.status !== 'pending') continue;
+      const status = evaluateBet(bet, this.waveTracker, this.waveTime, false);
+      if (status !== 'pending') {
+        bet.status = status;
+        this.events.emit('betDecided', { bet });
+      }
+    }
+  }
+
+  /** Pays the bets at the end of the wave (or loses them on defeat). */
+  private resolveBets(defeat: boolean): void {
+    for (const bet of this.activeBets) {
+      let status: BetStatus =
+        bet.status !== 'pending'
+          ? bet.status
+          : evaluateBet(bet, this.waveTracker, this.waveTime, true);
+      if (defeat && status !== 'refunded') status = 'lost';
+      if (this.debugBetOutcome && !defeat) status = this.debugBetOutcome;
+      bet.status = status;
+      const payout =
+        status === 'won' ? Math.round(bet.stake * bet.odds) : status === 'refunded' ? bet.stake : 0;
+      if (payout > 0) {
+        this.addGold(payout);
+        this.stats.goldEarned += Math.max(0, payout - bet.stake);
+      }
+      this.betHistory.push({
+        wave: this.wave,
+        id: bet.id,
+        stake: bet.stake,
+        odds: bet.odds,
+        status,
+        payout,
+      });
+      this.events.emit('betResolved', { bet, payout });
+    }
+    this.activeBets = [];
+  }
+
+  /** Counts a build/upgrade/forge/mine done during a wave (Bâtisseur paresseux). */
+  private noteBuildAction(): void {
+    if (this.phase === 'wave') this.waveTracker.buildActions++;
   }
 
   private spawnDue(): void {
@@ -657,12 +839,14 @@ export class Run {
       if (moveEnemy(e, dt)) {
         e.alive = false;
         this.stats.leaked++;
+        this.waveTracker.leaks++;
         const damage = ENEMIES[e.type].castleDamage;
         this.castleHp = Math.max(0, this.castleHp - damage);
         this.events.emit('enemyLeaked', { id: e.id, type: e.type, damage });
         this.events.emit('castleDamaged', { hp: this.castleHp, damage });
         if (this.castleHp <= 0) {
           this.phase = 'defeat';
+          this.resolveBets(true);
           this.events.emit('gameOver', { result: 'defeat', wave: this.wave });
           return;
         }
@@ -833,6 +1017,9 @@ export class Run {
       tower.kills++;
       this.stats.killsByTower[tower.type]++;
     }
+    if (this.phase === 'wave') {
+      trackKill(this.waveTracker, enemy.type, tower?.type, this.waveTime);
+    }
     this.events.emit('enemyKilled', {
       id: enemy.id,
       type: enemy.type,
@@ -855,6 +1042,7 @@ export class Run {
   private checkWaveEnd(): void {
     if (this.phase !== 'wave') return;
     if (this.scheduleIndex < this.schedule.length || this.enemies.length > 0) return;
+    this.resolveBets(false);
     const bonus = ECONOMY.waveBonusBase + ECONOMY.waveBonusPerWave * this.wave;
     const mineGold = this.mines.length * MINE.goldPerWave;
     this.earnGold(bonus + mineGold);
