@@ -33,7 +33,8 @@ Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
 ## Règles 3D
 
 - Terrain : un `InstancedMesh` par type de bloc, jamais un mesh par cube. Projectiles et effets : pool d'objets.
-- Graphismes : primitives Three.js et couleurs unies (`MeshLambertMaterial`), pas de modèles importés.
+- Graphismes : primitives Three.js (`MeshLambertMaterial`), pas de modèles ni d'images importés. Les textures sont de petites textures pixel art générées par le code (`CanvasTexture`, filtre `NearestFilter`).
+- Interface : pas d'emoji ; les icônes pixel art viennent de `src/ui/icons.ts`.
 - Caméra (`render/camera.ts`) : touches en **codes physiques** (`KeyW`, `KeyQ`…), ce qui gère QWERTY et AZERTY d'un coup.
 - Interface : HTML/CSS en overlay dans `#ui` (`src/ui/`).
 

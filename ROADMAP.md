@@ -594,6 +594,15 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 
 > Notes : comme pour le Marais, les tuiles spéciales sont des décors de case du biome. Rempart : +10 % de portée (équivaut à +1 niveau de hauteur). Lave : brûlure de 3 dégâts/s aux ennemis sur une case voisine (6 rendait le biome trivial). Forge orque : +1 chance de forge pour la tour posée dessus. Valeurs après simulation : Orc à bouclier 150 PV / armure 7 dès la vague 6, Tambour ×1,35 de vitesse (rayon 2) dès la vague 7, Bélier 800 PV dès la vague 9, Seigneur de guerre 1 300 PV qui appelle 3 Orcs à bouclier et 1 Tambour en s'enrageant ; biome : vagues +20 % d'ennemis, boss ×1,2. IA gloutonne (20 parties, Menace 0) : Plaine 9 victoires, Marais 4, Forteresse 7. La Forteresse est très « tout ou rien » (avoir des Sorciers tôt change tout) : à reprendre en Phase 9.
 
+### Phase 8d — 🎨 Refonte visuelle (avant le playtest)
+> Demandé après les Phases 8 à 8c : le jeu doit avoir l'air d'un jeu, pas d'un prototype.
+- [ ] Ennemis : de vrais personnages low-poly articulés (tête, corps, bras, jambes) avec une animation de marche (jambes et bras qui balancent), au lieu de cubes qui sautent. Quadrupèdes (loup), crapaud qui bondit, bélier aux roues qui tournent.
+- [ ] Tours plus détaillées : plus de polygones (soubassement, créneaux, toits, bois, ferrures), sans perdre le style low poly ; les améliorations restent visibles.
+- [ ] Terrain et décor texturés : petites textures procédurales en pixel art générées dans le jeu (herbe, terre, chemin pavé, roche, lave…), aucun fichier image importé ; décor un peu plus riche (touffes d'herbe, cailloux).
+- [ ] Interface : remplacer les emojis par un jeu d'icônes pixel art rétro / fantasy dessinées pour le jeu (or, crânes, cœur, forge, dés, reliques, cartes, paris, roue…).
+
+**Terminé quand :** plus aucun emoji dans l'interface, les ennemis marchent avec bras et jambes, et une capture d'écran du jeu ne ressemble plus à un prototype.
+
 ### Phase 9 — Équilibrage et simulation
 - [ ] **Simulateur headless** (`npm run sim`) qui utilise `src/core/` sans Three.js : il joue N runs avec une IA simple (par ex. une stratégie gloutonne) et exporte un CSV (vague atteinte, or, résultats des paris, des forges et de la machine à sous).
 - [ ] Ajuster les cotes des paris pour que l'espérance soit d'environ +5 à +15 % pour un joueur compétent (le skill doit payer).
