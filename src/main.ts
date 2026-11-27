@@ -8,7 +8,8 @@ import { randomSeed } from './core/rng';
 import { Run, type PlaceError } from './core/runState';
 import { MAP } from './data/map';
 import { CAMERA } from './data/render';
-import { ALL_TOWERS, type TowerId } from './data/towers';
+import { FORGE_TIERS } from './data/forge';
+import { ALL_TOWERS, TOWERS, type TowerId } from './data/towers';
 import { IsoCameraController } from './render/camera';
 import { SceneLights } from './render/lights';
 import { CellPicker } from './render/picking';
@@ -20,7 +21,7 @@ import { ExpansionPanel } from './ui/expansionPanel';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
 import { MysteryReveal } from './ui/reveal';
-import { AnvilAnimation } from './ui/anvil';
+import { ForgeRoller } from './ui/forgeRoller';
 import { BET_ERRORS, BetGauge, BetPanel, BetStamp } from './ui/betPanel';
 import { FORGE_ERRORS, TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
 
@@ -92,14 +93,15 @@ const towerPanel = new TowerPanel(uiEl, {
     const error = session?.run.upgradeTower(id, path);
     if (error) hud.toast(UPGRADE_ERRORS[error]);
   },
-  onForge: (id, path, pay) => {
-    if (!session || anvil.playing) return;
-    const result = session.run.forge(id, path, pay);
-    if (typeof result === 'string') hud.toast(FORGE_ERRORS[result]);
-    else anvil.play(result);
-  },
-  onEquipProtection: (id) => {
-    if (!session?.run.equipProtection(id)) hud.toast('Aucune Pierre de protection');
+  onRoll: (id, stat, pay, useStone) => {
+    if (!session) return;
+    const result = session.run.rollForge(id, stat, pay, useStone);
+    if (typeof result === 'string') {
+      hud.toast(FORGE_ERRORS[result]);
+      return;
+    }
+    const tower = session.run.towerById(id);
+    roller.show(result, tower ? TOWERS[tower.type].name : '');
   },
   onSell: (id) => {
     session?.run.sellTower(id);
@@ -146,7 +148,16 @@ const expansionPanel = new ExpansionPanel(uiEl, {
 
 const cardPicker = new CardPicker(uiEl, (index) => session?.run.takeCard(index));
 const reveal = new MysteryReveal(uiEl);
-const anvil = new AnvilAnimation(uiEl, sfx);
+const roller = new ForgeRoller(uiEl, sfx, {
+  onKeep: () => {
+    session?.run.resolveForgeRoll(true);
+    roller.hide();
+  },
+  onDiscard: () => {
+    session?.run.resolveForgeRoll(false);
+    roller.hide();
+  },
+});
 const betPanel = new BetPanel(uiEl, {
   onBet: (offer, fraction) => {
     const error = session?.run.placeBet(offer, fraction);
@@ -265,7 +276,7 @@ function endSession(): void {
   expansionPanel.update(null, null, 0);
   cardPicker.update(null);
   reveal.hide();
-  anvil.stop();
+  roller.hide();
   betPanel.update(null);
   betGauge.update(null);
   betStamp.hide();
@@ -418,10 +429,12 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyO':
       if (hud.isDebugVisible) {
-        const order = [null, 'success', 'crit', 'fail'] as const;
-        const i = order.indexOf(run.debugForgeOutcome as (typeof order)[number]);
-        run.debugForgeOutcome = order[(i + 1) % order.length] ?? null;
-        hud.toast(`Forge forcée : ${run.debugForgeOutcome ?? 'aléatoire'}`);
+        const order = [null, 0, 1, 2, 3, 4] as const;
+        const i = order.indexOf(run.debugForgeTier);
+        run.debugForgeTier = order[(i + 1) % order.length] ?? null;
+        const name =
+          run.debugForgeTier === null ? 'aléatoire' : FORGE_TIERS[run.debugForgeTier]?.name;
+        hud.toast(`Forge forcée : ${name}`);
       }
       break;
     case 'KeyB':
@@ -478,9 +491,9 @@ function frame(now: number): void {
     if (!selected) s.selectedId = null;
     view.update(loop.paused || run.isOver ? 1 : loop.alpha, dt, ctx.camera);
     view.showHover(s.hovered, dt, s.building, selected);
-    // The panel hides during the anvil animation, to keep the suspense.
-    towerPanel.update(run, anvil.playing ? undefined : selected);
-    anvil.update(dt);
+    towerPanel.update(run, selected);
+    if (roller.active && !run.pendingRoll) roller.hide();
+    roller.update(dt);
     betPanel.update(run);
     betGauge.update(run);
     betStamp.update(dt);

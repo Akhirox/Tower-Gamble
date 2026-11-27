@@ -71,7 +71,7 @@ export const CARDS: Record<CardId, CardDef> = {
   forgeKit: {
     name: 'Trousse du forgeron',
     icon: '🔨',
-    description: '+1 Jeton de forge et +1 Pierre de protection.',
+    description: '+1 Jeton de forge et +1 Pierre de fortune (prochain roll au moins Rare).',
     weight: 10,
   },
 };

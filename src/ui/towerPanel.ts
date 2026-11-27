@@ -1,12 +1,27 @@
+import { statValue } from '../core/forge';
 import type { ForgeError, ForgePayment, Run, UpgradeError } from '../core/runState';
-import { sellValue, upgradeBlock, upgradeCost, type PathIndex, type Tower } from '../core/towers';
+import {
+  isStarred,
+  sellValue,
+  upgradeBlock,
+  upgradeCost,
+  type PathIndex,
+  type Tower,
+} from '../core/towers';
+import {
+  FORGE,
+  FORGE_STAT_DEFS,
+  FORGE_STATS,
+  FORGE_TIERS,
+  type ForgeStat,
+  type ForgeTier,
+} from '../data/forge';
 import { MAP } from '../data/map';
 import { TARGET_MODE_LABELS, TARGET_MODES, TOWERS, type TargetMode } from '../data/towers';
 
 export interface TowerPanelCallbacks {
   onUpgrade(towerId: number, path: PathIndex): void;
-  onForge(towerId: number, path: PathIndex, pay: ForgePayment): void;
-  onEquipProtection(towerId: number): void;
+  onRoll(towerId: number, stat: ForgeStat, pay: ForgePayment, useStone: boolean): void;
   onSell(towerId: number): void;
   onTargetMode(towerId: number, mode: TargetMode): void;
   onClose(): void;
@@ -23,23 +38,39 @@ export const UPGRADE_ERRORS: Record<UpgradeError, string> = {
 export const FORGE_ERRORS: Record<ForgeError, string> = {
   gameOver: 'La partie est terminée',
   noTower: 'Tour introuvable',
-  max: 'Niveau maximum atteint',
-  locked: 'Une seule voie peut dépasser le niveau 1',
+  pending: 'Décidez d’abord : garder ou jeter le roll en cours',
   gold: "Pas assez d'or",
   noToken: 'Aucun Jeton de forge',
+  noStone: 'Aucune Pierre de fortune',
 };
 
-/** Line break inside a title attribute (tooltip). */
-const NL = '&#10;';
-
-const pct = (n: number) => `${Math.round(n * 100)} %`;
+const pct = (n: number) => {
+  const v = n * 100;
+  return `${v < 1 && v > 0 ? v.toFixed(1).replace('.', ',') : Math.round(v)} %`;
+};
 
 const fmt = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1).replace('.', ','));
 
-/** Side panel for the selected tower: stats, two upgrade paths, targeting, sell. */
+/** "+16 %" for a stat bonus, "10 %" for the crit chance. */
+export function statText(stat: ForgeStat, tier: ForgeTier | null): string {
+  if (tier === null) return '—';
+  const v = Math.round(statValue(stat, tier) * 100);
+  return stat === 'crit' ? `${v} % crit.` : `+${v} %`;
+}
+
+/** Colored tier badge. */
+export function tierBadge(tier: ForgeTier | null): string {
+  if (tier === null) return '<span class="tier tier--empty">Vide</span>';
+  const t = FORGE_TIERS[tier];
+  return `<span class="tier" style="--tier:${t?.color}">${t?.name}</span>`;
+}
+
+/** Side panel for the selected tower: stats, upgrade paths, forge, targeting, sell. */
 export class TowerPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
+  /** "Use a fortune stone on the next roll" toggle. */
+  private useStone = false;
 
   constructor(
     parent: HTMLElement,
@@ -53,18 +84,22 @@ export class TowerPanel {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (!btn || btn.classList.contains('is-disabled')) return;
       const id = Number(this.element.dataset.towerId);
+      const stat = btn.dataset.stat as ForgeStat;
       switch (btn.dataset.action) {
         case 'upgrade':
           this.cb.onUpgrade(id, Number(btn.dataset.path) as PathIndex);
           break;
-        case 'forge':
-          this.cb.onForge(id, Number(btn.dataset.path) as PathIndex, 'gold');
+        case 'roll':
+          this.cb.onRoll(id, stat, 'gold', this.useStone);
+          this.useStone = false;
           break;
-        case 'forge-token':
-          this.cb.onForge(id, Number(btn.dataset.path) as PathIndex, 'token');
+        case 'roll-token':
+          this.cb.onRoll(id, stat, 'token', this.useStone);
+          this.useStone = false;
           break;
-        case 'protect':
-          this.cb.onEquipProtection(id);
+        case 'stone':
+          this.useStone = !this.useStone;
+          this.renderedKey = '';
           break;
         case 'sell':
           this.cb.onSell(id);
@@ -85,46 +120,79 @@ export class TowerPanel {
     if (!tower || !run) {
       this.element.hidden = true;
       this.renderedKey = '';
+      this.useStone = false;
       return;
     }
     this.element.hidden = false;
-    const key = [
+    if (run.fortuneStones === 0) this.useStone = false;
+    const key = JSON.stringify([
       tower.id,
-      tower.levels.join(','),
+      tower.levels,
       tower.targetMode,
       tower.kills,
       run.gold,
-      tower.pity,
-      tower.starred,
-      tower.protected,
+      tower.forge,
+      tower.forgePity,
       run.forgeTokens,
-      run.protectionStones,
-    ].join('|');
+      run.fortuneStones,
+      this.useStone,
+      run.relics.length,
+    ]);
     if (key === this.renderedKey) return;
     this.renderedKey = key;
     this.element.dataset.towerId = String(tower.id);
     this.element.innerHTML = this.render(run, tower);
   }
 
-  /** Pity counter, altar bonus and protection stone. */
-  private renderForgeInfo(run: Run, tower: Tower): string {
-    const lines: string[] = [];
-    if (tower.pity > 0) {
-      lines.push(
-        `<span title="Chaque échec ajoute +10 % à la prochaine forge de cette tour">🍀 Pitié : +${tower.pity * 10} %</span>`,
-      );
-    }
-    if (run.isNearAltar(tower)) lines.push('<span>🔥 Autel de forge : +10 %</span>');
-    let stone = '';
-    if (tower.protected) {
-      stone =
-        '<span title="Le prochain échec de forge ne fera pas perdre de niveau">🛡️ Pierre de protection équipée</span>';
-    } else if (run.protectionStones > 0) {
-      stone = `<button type="button" class="chip" data-action="protect"
-        title="Le prochain échec de forge ne fera pas perdre de niveau (la pierre se brise)">🛡️ Équiper une Pierre (${run.protectionStones})</button>`;
-    }
-    if (lines.length === 0 && !stone) return '';
-    return `<div class="tower-panel__forge">${lines.join('')}${stone}</div>`;
+  /** The 4 bonus slots, their roll buttons, and the odds of the next roll. */
+  private renderForge(run: Run, tower: Tower): string {
+    const odds = run.forgeOdds(tower, this.useStone);
+    const luck = run.forgeLuck(tower);
+    const slots = FORGE_STATS.map((stat) => {
+      const def = FORGE_STAT_DEFS[stat];
+      const slot = tower.forge[stat];
+      const cost = run.forgeRollCost(tower, stat);
+      const token =
+        run.forgeTokens > 0
+          ? `<button type="button" class="chip chip--token" data-action="roll-token" data-stat="${stat}"
+              title="Roll gratuit avec un Jeton de forge">🔨</button>`
+          : '';
+      return `
+        <div class="forge-slot">
+          <span class="forge-slot__name">${def.icon} ${def.name}</span>
+          ${tierBadge(slot.tier)}
+          <span class="forge-slot__value">${statText(stat, slot.tier)}</span>
+          <span class="forge-slot__actions">
+            <button type="button" class="btn btn--forge ${run.gold < cost ? 'is-disabled' : ''}"
+              data-action="roll" data-stat="${stat}" title="Roll ${def.name} (${slot.rolls} roll${slot.rolls > 1 ? 's' : ''} déjà)">🎲 ${cost}</button>
+            ${token}
+          </span>
+        </div>`;
+    }).join('');
+
+    const oddsRow = FORGE_TIERS.map(
+      (t, i) =>
+        `<span class="forge-odds__cell ${odds[i] === 0 ? 'is-zero' : ''}" style="--tier:${t.color}" title="${t.name}">${pct(odds[i] ?? 0)}</span>`,
+    ).join('');
+
+    const info: string[] = [];
+    if (luck.total > 0) info.push(`🍀 Chance +${luck.total} (${luck.sources.join(', ')})`);
+    info.push(
+      tower.forgePity >= FORGE.pityAfter
+        ? '✨ Pitié : prochain roll au moins Rare'
+        : `Pitié : ${tower.forgePity} / ${FORGE.pityAfter}`,
+    );
+    const stone =
+      run.fortuneStones > 0
+        ? `<button type="button" class="chip ${this.useStone ? 'is-active' : ''}" data-action="stone"
+            title="Le prochain roll de cette tour sera au moins Rare">💎 Pierre de fortune (${run.fortuneStones})${this.useStone ? ' : activée' : ''}</button>`
+        : '';
+
+    return `
+      <div class="tower-panel__section">🎲 Forge · garder ou jeter chaque roll</div>
+      <div class="forge-slots">${slots}</div>
+      <div class="forge-odds" title="Chances du prochain roll sur cette tour">${oddsRow}</div>
+      <div class="tower-panel__forge"><span>${info.join('</span><span>')}</span>${stone}</div>`;
   }
 
   private render(run: Run, tower: Tower): string {
@@ -140,6 +208,7 @@ export class TowerPanel {
     else if (s.armorPierce > 0) extras.push(`Perce ${s.armorPierce} d’armure`);
     if (s.burnDps > 0) extras.push(`Brûlure ${s.burnDps}/s`);
     if (s.stunChance > 0) extras.push(`Étourdit ${Math.round(s.stunChance * 100)} %`);
+    if (s.critChance > 0) extras.push(`Critique ${Math.round(s.critChance * 100)} % (×2)`);
 
     const paths = def.paths
       .map((path, i) => {
@@ -157,30 +226,10 @@ export class TowerPanel {
         } else {
           const next = path.levels[level];
           const cost = upgradeCost(tower.type, level + 1);
-          const poor = run.gold < cost;
-          const chance = run.forgeChanceFor(tower, p);
-          const forgeCost = run.forgeCost(tower, p);
-          const breakdown = chance.parts
-            .map((part) => `${part.label} : +${pct(part.value)}`)
-            .join(NL);
-          const tip =
-            `Réussite : ${pct(chance.total)} (dont 5 % de critique ★)${NL}${breakdown}${NL}` +
-            'Échec : la tour perd 1 niveau dans cette voie.';
           action = `
             <div class="path__next"><b>${next?.name ?? ''}</b><span>${next?.description ?? ''}</span></div>
-            <div class="path__buttons">
-              <button type="button" class="btn btn--upgrade ${poor ? 'is-disabled' : ''}"
-                data-action="upgrade" data-path="${p}" title="Prix plein, réussite garantie">Améliorer · 🪙 ${cost}</button>
-              <button type="button" class="btn btn--forge ${run.gold < forgeCost ? 'is-disabled' : ''}"
-                data-action="forge" data-path="${p}" title="${tip}">🎲 Forger · 🪙 ${forgeCost}
-                <b class="forge-pct">${pct(chance.total)}</b></button>
-              ${
-                run.forgeTokens > 0
-                  ? `<button type="button" class="btn btn--forge btn--token" data-action="forge-token"
-                      data-path="${p}" title="Forger avec un Jeton de forge (au lieu de l’or)${NL}${tip}">🔨 Jeton</button>`
-                  : ''
-              }
-            </div>`;
+            <button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
+              data-action="upgrade" data-path="${p}">Améliorer · 🪙 ${cost}</button>`;
         }
         return `
           <div class="path path--${p}">
@@ -196,10 +245,13 @@ export class TowerPanel {
           data-action="target" data-mode="${m}">${TARGET_MODE_LABELS[m]}</button>`,
     ).join('');
 
+    const star = isStarred(tower)
+      ? ' <span class="star" title="Forgée ★ : un bonus Légendaire">★</span>'
+      : '';
     return `
       <div class="tower-panel__head">
         <div>
-          <div class="tower-panel__name">${def.name}${tower.starred ? ' <span class="star" title="Forgée ★ : +15 % de dégâts">★</span>' : ''}</div>
+          <div class="tower-panel__name">${def.name}${star}</div>
           <div class="tower-panel__desc">${def.description}</div>
         </div>
         <button type="button" class="tower-panel__close" data-action="close" title="Fermer (Échap)">✕</button>
@@ -212,7 +264,7 @@ export class TowerPanel {
       </dl>
       ${extras.length ? `<div class="tower-panel__extras">${extras.map((e) => `<span>${e}</span>`).join('')}</div>` : ''}
       ${paths}
-      ${this.renderForgeInfo(run, tower)}
+      ${this.renderForge(run, tower)}
       <div class="tower-panel__section">Cible</div>
       <div class="chips">${modes}</div>
       <button type="button" class="btn btn--sell" data-action="sell">Vendre · +🪙 ${sellValue(tower)}</button>`;

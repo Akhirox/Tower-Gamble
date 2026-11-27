@@ -13,6 +13,8 @@ export interface HitPayload {
   /** Extra enemies hit near the target (piercing bolt). */
   readonly pierceExtra: number;
   readonly burnDps: number;
+  /** Chance that the hit is critical (forge bonus). */
+  readonly critChance: number;
 }
 
 /** A homing projectile. Positions are grid coordinates (floats). */

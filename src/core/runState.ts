@@ -10,8 +10,9 @@ import {
 } from '../data/towers';
 import { BET_RULES, type BetId } from '../data/bets';
 import { CARD_RULES, CARDS, type CardId } from '../data/cards';
-import { FORGE } from '../data/forge';
-import { forgeChance, rollForge, type ForgeChance, type ForgeOutcome } from './forge';
+import { FORGE, type ForgeStat, type ForgeTier } from '../data/forge';
+import { RELIC_RULES, RELICS, type RelicId } from '../data/relics';
+import { rollCost, rollTier, tierOdds } from './forge';
 import { DECOR, type DecorId } from '../data/map';
 import { CURSE, MINE, TILE_DECK } from '../data/tiles';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
@@ -100,15 +101,17 @@ export interface BetRecord {
   /** Gold given back (stake x odds on a win, the stake on a refund, 0 on a loss). */
   payout: number;
 }
-export type ForgeError = 'gameOver' | 'noTower' | 'max' | 'locked' | 'gold' | 'noToken';
+export type ForgeError = 'gameOver' | 'noTower' | 'pending' | 'gold' | 'noToken' | 'noStone';
 
-export interface ForgeResult {
+/** A forge roll waiting for the player's keep/discard decision. */
+export interface ForgeRoll {
   towerId: number;
-  path: PathIndex;
-  outcome: ForgeOutcome;
-  chance: number;
-  levelBefore: number;
-  levelAfter: number;
+  stat: ForgeStat;
+  tier: ForgeTier;
+  /** Tier of the slot before this roll (null = empty). */
+  previous: ForgeTier | null;
+  /** Odds of each tier at the moment of the roll. */
+  odds: number[];
 }
 
 /** Running totals shown on the end screen. */
@@ -118,13 +121,7 @@ export interface RunStats {
   tilesPlaced: number;
   cards: CardId[];
   leaked: number;
-  forges: {
-    attempts: number;
-    successes: number;
-    crits: number;
-    fails: number;
-    protectedSaves: number;
-  };
+  forges: { rolls: number; kept: number; legendaries: number };
 }
 
 /** A pending expansion: the offered tiles and how many rerolls were bought. */
@@ -166,8 +163,12 @@ export class Run {
   readonly mines: GridPoint[] = [];
   /** Forge tokens: pay a forge attempt instead of gold. */
   forgeTokens = 0;
-  /** Protection stones in the inventory (equip one on a tower). */
-  protectionStones = 0;
+  /** Fortune stones: a forge roll with one gives at least the Rare tier. */
+  fortuneStones = 0;
+  /** Forge roll waiting for keep/discard. */
+  pendingRoll: ForgeRoll | null = null;
+  /** Relics owned (Phase 6). */
+  readonly relics: RelicId[] = [];
   /** Bets offered for the next wave (null when none: before wave 3, or already used). */
   betOffers: BetOffer[] | null = null;
   /** Bets placed for the coming/current wave. Their stake is already taken from the gold. */
@@ -183,7 +184,7 @@ export class Run {
     tilesPlaced: 0,
     cards: [],
     leaked: 0,
-    forges: { attempts: 0, successes: 0, crits: 0, fails: 0, protectedSaves: 0 },
+    forges: { rolls: 0, kept: 0, legendaries: 0 },
   };
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
   nextWave: WaveDef | null = null;
@@ -325,6 +326,7 @@ export class Run {
     const refund = sellValue(tower);
     this.towers.splice(index, 1);
     this.towersByCell.delete(`${tower.x},${tower.z}`);
+    if (this.pendingRoll?.towerId === tower.id) this.pendingRoll = null;
     this.addGold(refund);
     this.events.emit('towerSold', { id: tower.id, refund });
     return refund;
@@ -491,7 +493,7 @@ export class Run {
         break;
       case 'forgeKit':
         this.forgeTokens += CARD_RULES.forgeKitTokens;
-        this.protectionStones += CARD_RULES.forgeKitStones;
+        this.fortuneStones += CARD_RULES.forgeKitStones;
         break;
       case 'allFireRate':
         for (const t of ALL_TOWERS) this.towerBonuses[t].fireRateMult *= CARD_RULES.allFireRateMult;
@@ -502,6 +504,10 @@ export class Run {
   }
 
   // --- forge -------------------------------------------------------------------
+
+  hasRelic(id: RelicId): boolean {
+    return this.relics.includes(id);
+  }
 
   /** True if the tower stands within FORGE.altarRadius of a forge altar. */
   isNearAltar(tower: Tower): boolean {
@@ -515,104 +521,115 @@ export class Run {
     return false;
   }
 
-  /** Price in gold of a forge attempt on this path (half the normal upgrade price). */
-  forgeCost(tower: Tower, path: PathIndex): number {
-    return Math.round(upgradeCost(tower.type, tower.levels[path] + 1) * FORGE.costFactor);
+  /** Luck points of a tower's forge rolls, with their sources (for the UI). */
+  forgeLuck(tower: Tower): { total: number; sources: string[] } {
+    const sources: string[] = [];
+    let total = 0;
+    if (this.isNearAltar(tower)) {
+      total += FORGE.altarLuck;
+      sources.push('Autel de forge');
+    }
+    if (this.hasRelic('horseshoe')) {
+      total += RELIC_RULES.horseshoeLuck;
+      sources.push(RELICS.horseshoe.name);
+    }
+    return { total, sources };
   }
 
-  /** Success chance (with its breakdown) of forging the next level of a path. */
-  forgeChanceFor(tower: Tower, path: PathIndex): ForgeChance {
-    return forgeChance({
-      level: tower.levels[path] + 1,
-      pityStacks: tower.pity,
-      nearAltar: this.isNearAltar(tower),
+  /** Lowest tier the next roll of this tower can give. */
+  forgeMinTier(tower: Tower, useStone: boolean): ForgeTier {
+    let min = 0;
+    if (this.hasRelic('dwarfAnvil')) min = Math.max(min, RELIC_RULES.dwarfAnvilMinTier);
+    if (useStone || tower.forgePity >= FORGE.pityAfter) min = Math.max(min, FORGE.guaranteedTier);
+    return min as ForgeTier;
+  }
+
+  /** Price of the next paid roll on a slot. */
+  forgeRollCost(tower: Tower, stat: ForgeStat): number {
+    return rollCost(TOWERS[tower.type].cost, tower.forge[stat].rolls);
+  }
+
+  /** Odds of each tier for the next roll of this tower (what the panel shows). */
+  forgeOdds(tower: Tower, useStone = false): number[] {
+    return tierOdds({
+      luck: this.forgeLuck(tower).total,
+      minTier: this.forgeMinTier(tower, useStone),
     });
   }
 
-  checkForge(towerId: number, path: PathIndex, pay: ForgePayment): ForgeError | null {
+  checkForgeRoll(
+    towerId: number,
+    stat: ForgeStat,
+    pay: ForgePayment,
+    useStone: boolean,
+  ): ForgeError | null {
     if (this.isOver) return 'gameOver';
     const tower = this.towerById(towerId);
     if (!tower) return 'noTower';
-    const block = upgradeBlock(tower, path);
-    if (block) return block;
+    if (this.pendingRoll) return 'pending';
+    if (useStone && this.fortuneStones <= 0) return 'noStone';
     if (pay === 'token') return this.forgeTokens > 0 ? null : 'noToken';
-    return this.gold >= this.forgeCost(tower, path) ? null : 'gold';
+    return this.gold >= this.forgeRollCost(tower, stat) ? null : 'gold';
   }
 
   /**
-   * Risky forge: half price (or one forge token), success chance by level, pity after each
-   * failure, 5 % critical "Forgée ★". A failure loses one level on that path, unless a
-   * protection stone is equipped (it breaks instead). Allowed at any time, even mid-wave.
+   * Rolls a forge bonus slot (gold or a forge token; a fortune stone guarantees Rare+).
+   * The result waits in {@link pendingRoll} until the player keeps or discards it.
+   * Allowed at any time, even mid-wave.
    */
-  forge(towerId: number, path: PathIndex, pay: ForgePayment = 'gold'): ForgeResult | ForgeError {
-    const error = this.checkForge(towerId, path, pay);
+  rollForge(
+    towerId: number,
+    stat: ForgeStat,
+    pay: ForgePayment = 'gold',
+    useStone = false,
+  ): ForgeRoll | ForgeError {
+    const error = this.checkForgeRoll(towerId, stat, pay, useStone);
     if (error) return error;
     const tower = this.towerById(towerId) as Tower;
-    const chance = this.forgeChanceFor(tower, path);
     if (pay === 'token') {
       this.forgeTokens--;
     } else {
-      const cost = this.forgeCost(tower, path);
+      const cost = this.forgeRollCost(tower, stat);
       this.addGold(-cost);
       tower.invested += cost;
+      tower.forge[stat].rolls++;
     }
-    const outcome =
-      this.debugForgeOutcome ??
-      rollForge(chance.total, this.rng.gamble, !tower.starred, tower.protected);
-    const before = tower.levels[path];
-    this.stats.forges.attempts++;
-    switch (outcome) {
-      case 'crit':
-      case 'success':
-        // A critical is a success that also makes the tower "Forgée ★".
-        if (outcome === 'crit') {
-          tower.starred = true;
-          this.stats.forges.crits++;
-        }
-        tower.levels[path]++;
-        tower.pity = 0;
-        this.stats.forges.successes++;
-        break;
-      case 'protected':
-        tower.protected = false;
-        tower.pity++;
-        this.stats.forges.protectedSaves++;
-        break;
-      case 'fail':
-        tower.levels[path] = Math.max(0, tower.levels[path] - 1);
-        tower.pity++;
-        this.stats.forges.fails++;
-        break;
-    }
-    const result: ForgeResult = {
-      towerId,
-      path,
-      outcome,
-      chance: chance.total,
-      levelBefore: before,
-      levelAfter: tower.levels[path],
-    };
+    if (useStone) this.fortuneStones--;
+    const odds = this.forgeOdds(tower, useStone);
+    const ctx = { luck: this.forgeLuck(tower).total, minTier: this.forgeMinTier(tower, useStone) };
+    const tier = this.debugForgeTier ?? rollTier(ctx, this.rng.gamble);
+    tower.forgePity = tier >= FORGE.guaranteedTier ? 0 : tower.forgePity + 1;
+    const roll: ForgeRoll = { towerId, stat, tier, previous: tower.forge[stat].tier, odds };
+    this.pendingRoll = roll;
+    this.stats.forges.rolls++;
+    if (tier === FORGE.starTier) this.stats.forges.legendaries++;
     this.noteBuildAction();
-    this.events.emit('forgeResult', result);
-    return result;
+    this.events.emit('forgeRolled', roll);
+    return roll;
   }
 
-  /** Puts a protection stone from the inventory on a tower. */
-  equipProtection(towerId: number): boolean {
-    const tower = this.towerById(towerId);
-    if (!tower || tower.protected || this.protectionStones <= 0 || this.isOver) return false;
-    this.protectionStones--;
-    tower.protected = true;
+  /** Keeps (replaces the slot) or discards the pending roll. */
+  resolveForgeRoll(keep: boolean): boolean {
+    const roll = this.pendingRoll;
+    if (!roll) return false;
+    this.pendingRoll = null;
+    const tower = this.towerById(roll.towerId);
+    if (!tower) return false;
+    if (keep) {
+      tower.forge[roll.stat].tier = roll.tier;
+      this.stats.forges.kept++;
+    }
+    this.events.emit('forgeResolved', { roll, kept: keep });
     return true;
   }
 
-  /** Debug: next forges all give this outcome (null = real roll). */
-  debugForgeOutcome: ForgeOutcome | null = null;
+  /** Debug: the next rolls all give this tier (null = real roll). */
+  debugForgeTier: ForgeTier | null = null;
 
-  /** Debug: adds forge tokens and protection stones. */
+  /** Debug: adds forge tokens and fortune stones. */
   debugAddForgeItems(n: number): void {
     this.forgeTokens += n;
-    this.protectionStones += n;
+    this.fortuneStones += n;
   }
 
   // --- mines -------------------------------------------------------------------
@@ -882,6 +899,7 @@ export class Run {
       splashRadius: stats.splashRadius,
       pierceExtra: stats.pierceExtra,
       burnDps: stats.burnDps,
+      critChance: stats.critChance,
     };
     const p: Projectile = {
       id: this.nextId++,
@@ -938,7 +956,7 @@ export class Run {
     towerId: number,
     stats: Pick<
       TowerStats,
-      'damageType' | 'armorPierce' | 'ignoreArmor' | 'burnDps' | 'stunChance'
+      'damageType' | 'armorPierce' | 'ignoreArmor' | 'burnDps' | 'stunChance' | 'critChance'
     >,
   ): void {
     if (!e.alive) return;
@@ -952,8 +970,10 @@ export class Run {
         e.stunLeft = Math.max(e.stunLeft, UPGRADE_RULES.stunDuration);
       }
     }
+    const crit = stats.critChance > 0 && this.rng.combat.chance(stats.critChance);
+    if (crit) this.events.emit('criticalHit', { x: e.x, z: e.z, towerId });
     const dmg = damageAfterArmor(
-      rawDamage,
+      rawDamage * (crit ? FORGE.critMultiplier : 1),
       stats.damageType,
       e.armor,
       stats.armorPierce,

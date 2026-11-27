@@ -19,7 +19,7 @@ Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
 ## Débogage
 
 - En dev (`npm run dev`), la partie en cours est exposée dans la console du navigateur via `window.tdc` (`tdc.run`, `tdc.loop`…). Pratique pour avancer la simulation à la main : `tdc.run.tick(1/60)`.
-- Touche F1 : panneau debug. Avec le panneau ouvert : `G` = +500 or, `K` = tuer tous les ennemis, `U` = débloquer les tours, `T` = ajouter une tuile, `P` = flèches « case suivante », `J` = +3 jetons et pierres, `O` = forcer la forge, `B` = forcer les paris. `window.tdcCamera` donne accès à la caméra.
+- Touche F1 : panneau debug. Avec le panneau ouvert : `G` = +500 or, `K` = tuer tous les ennemis, `U` = débloquer les tours, `T` = ajouter une tuile, `P` = flèches « case suivante », `J` = +3 jetons et pierres, `O` = forcer le palier de forge, `B` = forcer les paris. `window.tdcCamera` donne accès à la caméra.
 
 ## Règles d'architecture (non négociables)
 

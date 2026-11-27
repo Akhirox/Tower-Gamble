@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GameEventBus } from '../core/events';
+import { FORGE_TIERS } from '../data/forge';
 import { MAP } from '../data/map';
 import { COLORS, ENTITY_VIEW, TILE_ANIM } from '../data/render';
 import type { GridSpace } from './coords';
@@ -56,9 +57,9 @@ export class FxView {
    * Burst on a tower after a forge: golden sparks for a success (more for a critical),
    * dark smoke for a failure, blue for a protected failure.
    */
-  spawnForgeBurst(gx: number, gz: number, h: number, outcome: string): void {
-    const color = outcome === 'fail' ? 0x3a3a40 : outcome === 'protected' ? 0x6ab8ff : 0xffd34a;
-    const count = outcome === 'crit' ? 22 : 12;
+  spawnForgeBurst(gx: number, gz: number, h: number, tier: number): void {
+    const color = new THREE.Color(FORGE_TIERS[tier]?.color ?? '#ffffff').getHex();
+    const count = 8 + tier * 4;
     const y = this.space.topY(h) + 0.9;
     for (let i = 0; i < count; i++) {
       let puff = this.freeDust.pop();
@@ -71,9 +72,9 @@ export class FxView {
         puff = { mesh, age: 0, vx: 0, vz: 0, size: 1 };
       }
       puff.mesh.material.color.setHex(color);
-      puff.size = outcome === 'fail' ? 0.5 : 0.22;
+      puff.size = 0.22;
       const a = Math.random() * Math.PI * 2;
-      const speed = outcome === 'fail' ? 0.5 : 1.6 + Math.random();
+      const speed = 1.4 + Math.random() + tier * 0.2;
       puff.mesh.position.set(this.space.toWorldX(gx), y, this.space.toWorldZ(gz));
       puff.vx = Math.cos(a) * speed;
       puff.vz = Math.sin(a) * speed;

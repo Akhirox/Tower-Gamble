@@ -1,167 +1,159 @@
 import { describe, expect, it } from 'vitest';
-import { forgeChance, rollForge, type ForgeOutcome } from '../src/core/forge';
+import { rollCost, rollTier, tierOdds } from '../src/core/forge';
 import { orientTemplate } from '../src/core/map/tile';
 import { TEMPLATES_BY_TYPE } from '../src/core/map/tileTemplates';
 import { RandomStream } from '../src/core/rng';
 import { Run } from '../src/core/runState';
-import { computeStats, upgradeCost } from '../src/core/towers';
-import { FORGE } from '../src/data/forge';
-import { bestCells } from './support/greedyAi';
+import { computeStats, isStarred } from '../src/core/towers';
+import { FORGE, FORGE_STAT_DEFS, FORGE_TIERS, type ForgeTier } from '../src/data/forge';
+import { TOWERS } from '../src/data/towers';
+import type { WaveDef } from '../src/data/waves';
+import { bestCells, runWave } from './support/greedyAi';
 
 const N = 10_000;
 
-function rollMany(chance: number, canCrit: boolean, seed = 1) {
+function histogram(luck: number, minTier: ForgeTier, seed = 1): number[] {
   const rng = new RandomStream(seed);
-  const counts: Record<ForgeOutcome, number> = { success: 0, crit: 0, fail: 0, protected: 0 };
-  for (let i = 0; i < N; i++) counts[rollForge(chance, rng, canCrit, false)]++;
-  return counts;
+  const counts = [0, 0, 0, 0, 0];
+  for (let i = 0; i < N; i++) counts[rollTier({ luck, minTier }, rng)]!++;
+  return counts.map((c) => c / N);
 }
 
 describe('forge odds', () => {
-  it('base chances are 80 / 60 / 40 % for levels 1 / 2 / 3', () => {
-    expect(
-      [1, 2, 3].map((level) => forgeChance({ level, pityStacks: 0, nearAltar: false }).total),
-    ).toEqual([0.8, 0.6, 0.4]);
+  it('base odds are 50 / 28 / 15 / 6 / 1 %', () => {
+    const odds = tierOdds({ luck: 0, minTier: 0 });
+    expect(odds.map((o) => Math.round(o * 100))).toEqual(FORGE_TIERS.map((t) => t.weight));
   });
 
-  it('pity adds 10 % per failure and the altar 10 %; never above 100 %', () => {
-    const c = forgeChance({ level: 3, pityStacks: 2, nearAltar: true });
-    expect(c.total).toBeCloseTo(0.4 + 0.2 + 0.1);
-    expect(c.parts.map((p) => p.label)).toHaveLength(3);
-    expect(forgeChance({ level: 1, pityStacks: 9, nearAltar: true }).total).toBe(1);
+  it(`${N} rolls follow the displayed odds (no luck)`, () => {
+    const freq = histogram(0, 0);
+    const odds = tierOdds({ luck: 0, minTier: 0 });
+    freq.forEach((f, i) => expect(Math.abs(f - odds[i]!), `tier ${i}`).toBeLessThan(0.012));
   });
 
-  for (const chance of [0.8, 0.6, 0.4]) {
-    it(`statistics over ${N} rolls match ${chance * 100} % (with 5 % crits included)`, () => {
-      const c = rollMany(chance, true);
-      const success = (c.success + c.crit) / N;
-      expect(Math.abs(success - chance)).toBeLessThan(0.015);
-      expect(Math.abs(c.crit / N - FORGE.critChance)).toBeLessThan(0.008);
-      expect(c.fail / N).toBeCloseTo(1 - success, 5);
-    });
-  }
-
-  it('a starred tower never crits again (its crits become plain successes)', () => {
-    const c = rollMany(0.6, false, 7);
-    expect(c.crit).toBe(0);
-    expect(Math.abs(c.success / N - 0.6)).toBeLessThan(0.015);
+  it(`${N} rolls follow the displayed odds with 2 luck points`, () => {
+    const odds = tierOdds({ luck: 2, minTier: 0 });
+    expect(odds[2]! + odds[3]! + odds[4]!).toBeGreaterThan(0.22 * 1.5);
+    const freq = histogram(2, 0, 7);
+    freq.forEach((f, i) => expect(Math.abs(f - odds[i]!), `tier ${i}`).toBeLessThan(0.012));
   });
 
-  it('a protection stone turns failures into "protected"', () => {
-    const rng = new RandomStream(3);
-    let protectedCount = 0;
-    for (let i = 0; i < 1000; i++) {
-      const o = rollForge(0.4, rng, true, true);
-      expect(o).not.toBe('fail');
-      if (o === 'protected') protectedCount++;
-    }
-    expect(protectedCount).toBeGreaterThan(500);
+  it('a minimum tier removes the lower tiers', () => {
+    const odds = tierOdds({ luck: 0, minTier: 2 });
+    expect(odds[0]).toBe(0);
+    expect(odds[1]).toBe(0);
+    expect(odds.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
+    expect(histogram(0, 2).slice(0, 2)).toEqual([0, 0]);
+  });
+
+  it('roll prices start at 30 % of the tower and grow x1.5 per roll', () => {
+    expect(rollCost(100, 0)).toBe(30);
+    expect(rollCost(100, 1)).toBe(45);
+    expect(rollCost(100, 2)).toBe(70); // 67.5 rounded to 5
+    expect(rollCost(250, 0)).toBe(75);
   });
 });
 
-function setup(seed = 1) {
-  const run = new Run(seed, { expansion: 'none' });
+function setup(seed = 1, waves?: WaveDef[]) {
+  const run = new Run(seed, { expansion: 'none', ...(waves ? { waves } : {}) });
   run.gold = 100_000;
-  const spot = bestCells(run)[0]!;
+  const spot = bestCells(run).find((c) => run.checkPlacement('crossbow', c.x, c.z) === null)!;
   const tower = run.placeTower('crossbow', spot.x, spot.z);
   if (typeof tower === 'string') throw new Error(tower);
   return { run, tower };
 }
 
 describe('forge in a run', () => {
-  it('costs half the normal upgrade price', () => {
+  it('a roll costs gold, waits for keep/discard, and blocks other rolls meanwhile', () => {
     const { run, tower } = setup();
-    expect(run.forgeCost(tower, 0)).toBe(Math.round(upgradeCost('crossbow', 1) / 2));
     const gold = run.gold;
-    run.forge(tower.id, 0);
-    expect(run.gold).toBe(gold - run.forgeCost({ ...tower, levels: [0, 0] }, 0));
+    const roll = run.rollForge(tower.id, 'damage');
+    if (typeof roll === 'string') throw new Error(roll);
+    expect(run.gold).toBe(gold - rollCost(TOWERS.crossbow.cost, 0));
+    expect(run.pendingRoll).toBe(roll);
+    expect(run.rollForge(tower.id, 'range')).toBe('pending');
+    expect(tower.forge.damage.tier).toBeNull();
+    run.resolveForgeRoll(true);
+    expect(tower.forge.damage.tier).toBe(roll.tier);
+    expect(run.pendingRoll).toBeNull();
   });
 
-  it('success gains the level and resets pity; failure loses a level and adds pity', () => {
+  it('discarding keeps the previous tier', () => {
     const { run, tower } = setup();
-    run.debugForgeOutcome = 'success';
-    run.forge(tower.id, 0);
-    run.forge(tower.id, 0);
-    expect(tower.levels).toEqual([2, 0]);
-    run.debugForgeOutcome = 'fail';
-    run.forge(tower.id, 0);
-    expect(tower.levels).toEqual([1, 0]);
-    expect(tower.pity).toBe(1);
-    expect(run.forgeChanceFor(tower, 0).total).toBeCloseTo(0.6 + 0.1);
-    run.debugForgeOutcome = 'success';
-    run.forge(tower.id, 0);
-    expect(tower.pity).toBe(0);
+    run.debugForgeTier = 3;
+    run.rollForge(tower.id, 'damage');
+    run.resolveForgeRoll(true);
+    run.debugForgeTier = 0;
+    run.rollForge(tower.id, 'damage');
+    run.resolveForgeRoll(false);
+    expect(tower.forge.damage.tier).toBe(3);
   });
 
-  it('failing at level 0 only loses the gold', () => {
+  it('the price of a slot grows with its own rolls only', () => {
     const { run, tower } = setup();
-    run.debugForgeOutcome = 'fail';
-    const result = run.forge(tower.id, 1);
-    expect(typeof result === 'object' && result.levelAfter).toBe(0);
-    expect(tower.levels).toEqual([0, 0]);
-  });
-
-  it('a critical makes the tower "Forgée ★" (+15 % damage) once', () => {
-    const { run, tower } = setup();
-    run.debugForgeOutcome = 'crit';
-    run.forge(tower.id, 0);
-    expect(tower.starred).toBe(true);
-    expect(tower.levels[0]).toBe(1);
-    const plain = computeStats('crossbow', [1, 0]);
-    expect(run.statsOf(tower).damage).toBeCloseTo(plain.damage * (1 + FORGE.starDamageBonus));
-    // The real roll can't crit a second time.
-    run.debugForgeOutcome = null;
-    for (let i = 0; i < 200 && tower.levels[0] < 3; i++) run.forge(tower.id, 0);
-    expect(run.stats.forges.crits).toBe(1);
-  });
-
-  it('a protection stone saves the level once, then is consumed', () => {
-    const { run, tower } = setup();
-    run.debugAddForgeItems(1);
-    run.debugForgeOutcome = 'success';
-    run.forge(tower.id, 0);
-    expect(run.equipProtection(tower.id)).toBe(true);
-    expect(run.protectionStones).toBe(0);
-    // Real failing roll with the stone on: forced via a 0 % context is not possible,
-    // so roll until a failure happens.
-    run.debugForgeOutcome = null;
-    let saved = false;
-    for (let i = 0; i < 100 && !saved; i++) {
-      const r = run.forge(tower.id, 0);
-      if (typeof r === 'object' && r.outcome === 'protected') saved = true;
-      if (typeof r === 'object' && r.outcome === 'fail') throw new Error('stone ignored');
+    for (let i = 0; i < 3; i++) {
+      run.rollForge(tower.id, 'damage');
+      run.resolveForgeRoll(false);
     }
-    expect(saved).toBe(true);
-    expect(tower.protected).toBe(false);
+    expect(run.forgeRollCost(tower, 'damage')).toBe(rollCost(TOWERS.crossbow.cost, 3));
+    expect(run.forgeRollCost(tower, 'range')).toBe(rollCost(TOWERS.crossbow.cost, 0));
   });
 
-  it('forge tokens pay instead of gold', () => {
+  it('bonuses change the stats (damage, fire rate, range, crit)', () => {
+    const { run, tower } = setup();
+    const base = computeStats('crossbow', [0, 0], tower.h);
+    run.debugForgeTier = 4;
+    for (const stat of ['damage', 'fireRate', 'crit', 'range'] as const) {
+      run.rollForge(tower.id, stat);
+      run.resolveForgeRoll(true);
+    }
+    const s = run.statsOf(tower);
+    expect(s.damage).toBeCloseTo(base.damage * (1 + FORGE_STAT_DEFS.damage.values[4]));
+    expect(s.fireRate).toBeCloseTo(base.fireRate * (1 + FORGE_STAT_DEFS.fireRate.values[4]));
+    expect(s.range).toBeCloseTo(base.range * (1 + FORGE_STAT_DEFS.range.values[4]));
+    expect(s.critChance).toBe(FORGE_STAT_DEFS.crit.values[4]);
+    expect(isStarred(tower)).toBe(true);
+  });
+
+  it('pity: after 5 rolls without Rare, the next one is at least Rare', () => {
+    const { run, tower } = setup();
+    run.debugForgeTier = 0;
+    for (let i = 0; i < FORGE.pityAfter; i++) {
+      run.rollForge(tower.id, 'damage');
+      run.resolveForgeRoll(false);
+    }
+    expect(tower.forgePity).toBe(FORGE.pityAfter);
+    expect(run.forgeOdds(tower).slice(0, 2)).toEqual([0, 0]);
+    run.debugForgeTier = null;
+    const roll = run.rollForge(tower.id, 'damage');
+    if (typeof roll === 'string') throw new Error(roll);
+    expect(roll.tier).toBeGreaterThanOrEqual(2);
+    expect(tower.forgePity).toBe(0);
+  });
+
+  it('forge tokens pay instead of gold without raising the price', () => {
     const { run, tower } = setup();
     run.debugAddForgeItems(1);
     const gold = run.gold;
-    run.forge(tower.id, 0, 'token');
+    run.rollForge(tower.id, 'damage', 'token');
+    run.resolveForgeRoll(false);
     expect(run.gold).toBe(gold);
-    expect(run.forgeTokens).toBe(0);
-    expect(run.forge(tower.id, 0, 'token')).toBe('noToken');
+    expect(tower.forge.damage.rolls).toBe(0);
+    expect(run.rollForge(tower.id, 'damage', 'token')).toBe('noToken');
   });
 
-  it('respects the path lock and max level like a normal upgrade', () => {
-    const { run, tower } = setup();
-    tower.levels = [2, 1];
-    expect(run.forge(tower.id, 1)).toBe('locked');
-    tower.levels = [3, 0];
-    expect(run.forge(tower.id, 0)).toBe('max');
+  it('a fortune stone guarantees at least Rare', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { run, tower } = setup(seed);
+      run.debugAddForgeItems(1);
+      const roll = run.rollForge(tower.id, 'crit', 'gold', true);
+      if (typeof roll === 'string') throw new Error(roll);
+      expect(roll.tier).toBeGreaterThanOrEqual(2);
+      expect(run.fortuneStones).toBe(0);
+    }
   });
 
-  it('works during a wave', () => {
-    const { run, tower } = setup();
-    run.startWave();
-    for (let i = 0; i < 120; i++) run.tick(1 / 60);
-    expect(run.phase).toBe('wave');
-    expect(typeof run.forge(tower.id, 0)).toBe('object');
-  });
-
-  it('a forge altar nearby adds 10 %', () => {
+  it('a forge altar nearby gives +1 luck', () => {
     const run = new Run(5, { expansion: 'none' });
     run.gold = 10_000;
     run.map.placeOnExit(
@@ -177,20 +169,46 @@ describe('forge in a run', () => {
     )!;
     const tower = run.placeTower('crossbow', spot.x, spot.z);
     if (typeof tower === 'string') throw new Error(tower);
-    expect(run.isNearAltar(tower)).toBe(true);
-    expect(run.forgeChanceFor(tower, 0).total).toBeCloseTo(0.9);
+    expect(run.forgeLuck(tower).total).toBe(1);
+    expect(run.forgeOdds(tower)[4]).toBeGreaterThan(tierOdds({ luck: 0, minTier: 0 })[4]!);
   });
 
-  it('the forge uses the gamble RNG stream: same seed, same results', () => {
+  it('works during a wave', () => {
+    const { run, tower } = setup();
+    run.startWave();
+    for (let i = 0; i < 120; i++) run.tick(1 / 60);
+    expect(run.phase).toBe('wave');
+    expect(typeof run.rollForge(tower.id, 'damage')).toBe('object');
+  });
+
+  it('critical hits deal double damage, on the combat RNG stream', () => {
+    const waves: WaveDef[] = [{ groups: [{ enemy: 'troll', count: 1, interval: 1 }] }];
+    const play = () => {
+      const { run, tower } = setup(3, waves);
+      run.debugForgeTier = 4;
+      run.rollForge(tower.id, 'crit');
+      run.resolveForgeRoll(true);
+      let crits = 0;
+      run.events.on('criticalHit', () => crits++);
+      run.startWave();
+      runWave(run, 60);
+      return crits;
+    };
+    const a = play();
+    expect(a).toBeGreaterThan(0);
+    expect(play()).toBe(a);
+  });
+
+  it('the same seed and choices give the same rolls', () => {
     const play = () => {
       const { run, tower } = setup(9);
-      const outcomes: string[] = [];
+      const tiers: number[] = [];
       for (let i = 0; i < 20; i++) {
-        tower.levels = [0, 0];
-        const r = run.forge(tower.id, 0);
-        if (typeof r === 'object') outcomes.push(r.outcome);
+        const r = run.rollForge(tower.id, 'damage');
+        if (typeof r === 'object') tiers.push(r.tier);
+        run.resolveForgeRoll(false);
       }
-      return outcomes.join(',');
+      return tiers.join(',');
     };
     expect(play()).toBe(play());
   });

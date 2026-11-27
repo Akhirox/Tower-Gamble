@@ -8,7 +8,7 @@ import type { TowerId } from '../data/towers';
 import type { CardId } from '../data/cards';
 import type { TileOffer } from './map/tileDeck';
 import type { TileMeta } from './map/worldMap';
-import type { ForgeResult } from './runState';
+import type { ForgeRoll } from './runState';
 import type { ActiveBet, BetOffer } from './bets';
 
 export type GameOverResult = 'victory' | 'defeat';
@@ -38,7 +38,9 @@ export interface GameEvents {
   cardsOffered: { cards: CardId[] };
   cardTaken: { id: CardId };
   mineBuilt: { x: number; z: number };
-  forgeResult: ForgeResult;
+  forgeRolled: ForgeRoll;
+  forgeResolved: { roll: ForgeRoll; kept: boolean };
+  criticalHit: { x: number; z: number; towerId: number };
   betsOffered: { offers: BetOffer[] };
   betPlaced: { bet: ActiveBet };
   /** A bet was decided before the end of the wave (e.g. a leak loses "Sans fuite"). */

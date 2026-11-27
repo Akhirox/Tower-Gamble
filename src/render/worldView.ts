@@ -12,7 +12,6 @@ import { PathArrows } from './pathArrows';
 import { TreeFellFx } from './treeFellFx';
 import { CurseViews, MineViews } from './mapExtras';
 import { ExpansionPreview } from './expansionPreview';
-import { ANVIL } from '../data/forge';
 import { MAP } from '../data/map';
 import { computeStats, type Tower } from '../core/towers';
 import { CellHighlight } from './picking';
@@ -39,8 +38,6 @@ export class WorldView {
   private readonly offTile: () => void;
   private readonly offDecor: () => void;
   private readonly offForge: () => void;
-  private readonly pendingForges: { towerId: number; outcome: string; at: number }[] = [];
-  private readonly hiddenStars = new Set<number>();
   private readonly treeFell: TreeFellFx;
   private readonly mines: MineViews;
   private readonly curses: CurseViews;
@@ -75,10 +72,10 @@ export class WorldView {
     this.mines = new MineViews(this.space, heightAt);
     this.curses = new CurseViews(this.space);
     this.expansion = new ExpansionPreview(this.space);
-    // The 3D burst and the star wait for the anvil's verdict, so they don't spoil it.
-    this.offForge = run.events.on('forgeResult', ({ towerId, outcome }) => {
-      this.pendingForges.push({ towerId, outcome, at: this.time + ANVIL.resultAt });
-      if (outcome === 'crit') this.hiddenStars.add(towerId);
+    // Burst of the tier's colour when a forge roll is kept (the star follows by itself).
+    this.offForge = run.events.on('forgeResolved', ({ roll, kept }) => {
+      const t = run.towerById(roll.towerId);
+      if (t && kept) this.fx.spawnForgeBurst(t.x, t.z, t.h, roll.tier);
     });
     this.offDecor = run.events.on('decorCleared', ({ x, z }) => {
       const cell = map.getCell(x, z);
@@ -149,15 +146,7 @@ export class WorldView {
     this.treeFell.update(dt);
     this.cameraPosition.copy(camera.position);
     for (const p of this.portals) p.update(this.time);
-    for (let i = this.pendingForges.length - 1; i >= 0; i--) {
-      const f = this.pendingForges[i] as { towerId: number; outcome: string; at: number };
-      if (this.time < f.at) continue;
-      this.pendingForges.splice(i, 1);
-      this.hiddenStars.delete(f.towerId);
-      const t = this.run.towerById(f.towerId);
-      if (t) this.fx.spawnForgeBurst(t.x, t.z, t.h, f.outcome);
-    }
-    this.towers.sync(this.run.towers, dt, this.hiddenStars);
+    this.towers.sync(this.run.towers, dt);
     this.mines.sync(this.run.mines);
     this.curses.update(dt);
     this.expansion.update(dt);

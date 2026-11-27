@@ -5,10 +5,11 @@ import {
   type TargetMode,
   type TowerId,
 } from '../data/towers';
-import { FORGE } from '../data/forge';
+import { FORGE, type ForgeStat } from '../data/forge';
 import { MAP } from '../data/map';
 import type { DamageType } from '../data/enemies';
 import type { TowerBonus } from './cards';
+import { emptyForgeSlots, forgeBonuses, type ForgeSlots } from './forge';
 import { remainingDistance, type Enemy } from './enemies';
 
 export type PathIndex = 0 | 1;
@@ -31,12 +32,10 @@ export interface Tower {
   targetMode: TargetMode;
   /** Height level of the cell the tower stands on (range bonus). */
   readonly h: number;
-  /** "Forgée ★": permanent damage bonus after a critical forge (once per tower). */
-  starred: boolean;
-  /** Forge failures in a row (each adds FORGE.pityPerFail to the next attempt). */
-  pity: number;
-  /** A protection stone is equipped: the next failed forge keeps the level. */
-  protected: boolean;
+  /** The 4 forge bonus slots (damage, fire rate, crit, range). */
+  forge: ForgeSlots;
+  /** Forge rolls in a row without Rare or better (pity). */
+  forgePity: number;
 }
 
 /** Final stats of a tower once its upgrades are applied. */
@@ -58,6 +57,8 @@ export interface TowerStats {
   readonly chainRange: number;
   readonly stunChance: number;
   readonly globalRange: boolean;
+  /** Chance (0..1) that a hit deals FORGE.critMultiplier times the damage. */
+  readonly critChance: number;
 }
 
 export function createTower(id: number, type: TowerId, x: number, z: number, h = 0): Tower {
@@ -73,9 +74,8 @@ export function createTower(id: number, type: TowerId, x: number, z: number, h =
     invested: TOWERS[type].cost,
     levels: [0, 0],
     h,
-    starred: false,
-    pity: 0,
-    protected: false,
+    forge: emptyForgeSlots(),
+    forgePity: 0,
     targetMode: 'first',
   };
 }
@@ -86,7 +86,7 @@ export function computeStats(
   levels: readonly [number, number],
   h = 0,
   bonus?: TowerBonus,
-  starred = false,
+  forge?: Readonly<Record<ForgeStat, number>>,
 ): TowerStats {
   const def = TOWERS[type];
   let damage = def.damage;
@@ -120,9 +120,15 @@ export function computeStats(
     globalRange ||= m.globalRange ?? false;
   });
   return {
-    damage: damage * (bonus?.damageMult ?? 1) * (starred ? 1 + FORGE.starDamageBonus : 1),
-    fireRate: def.fireRate * fireRateMult * (bonus?.fireRateMult ?? 1),
-    range: range * (1 + MAP.rangeBonusPerHeight * h) * (bonus?.rangeMult ?? 1),
+    damage: damage * (bonus?.damageMult ?? 1) * (1 + (forge?.damage ?? 0)),
+    fireRate:
+      def.fireRate * fireRateMult * (bonus?.fireRateMult ?? 1) * (1 + (forge?.fireRate ?? 0)),
+    range:
+      range *
+      (1 + MAP.rangeBonusPerHeight * h) *
+      (bonus?.rangeMult ?? 1) *
+      (1 + (forge?.range ?? 0)),
+    critChance: forge?.crit ?? 0,
 
     damageType: def.damageType,
     attack: def.attack,
@@ -143,7 +149,12 @@ export function computeStats(
 }
 
 export function towerStats(tower: Tower, bonus?: TowerBonus): TowerStats {
-  return computeStats(tower.type, tower.levels, tower.h, bonus, tower.starred);
+  return computeStats(tower.type, tower.levels, tower.h, bonus, forgeBonuses(tower.forge));
+}
+
+/** "Forgée ★": at least one forge slot reached the legendary tier. */
+export function isStarred(tower: Tower): boolean {
+  return Object.values(tower.forge).some((slot) => slot.tier === FORGE.starTier);
 }
 
 /** Price of the next level on a path (level = the level being bought, 1..3). */

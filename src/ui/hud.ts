@@ -43,13 +43,7 @@ export interface EndStats {
   goldEarned: number;
   tilesPlaced: number;
   cards: number;
-  forges: {
-    attempts: number;
-    successes: number;
-    crits: number;
-    fails: number;
-    protectedSaves: number;
-  };
+  forges: { rolls: number; kept: number; legendaries: number };
   bets: readonly BetRecord[];
 }
 
@@ -124,7 +118,7 @@ export class Hud {
     top.append(stat('❤️', 'Points de vie du château', this.hp));
     top.append(stat('🪙', 'Or', this.gold));
     top.append(stat('⚔️', 'Vague', this.wave));
-    this.forgeItems = stat('🔨', 'Jetons de forge · Pierres de protection', this.forgeItemsValue);
+    this.forgeItems = stat('🔨', 'Jetons de forge · Pierres de fortune', this.forgeItemsValue);
     top.append(this.forgeItems);
 
     const controls = el('div', 'hud__controls');
@@ -240,7 +234,7 @@ export class Hud {
           <li><span>Or gagné</span><b>${s.goldEarned} 🪙</b></li>
           <li><span>Tuiles posées</span><b>${s.tilesPlaced}</b></li>
           <li><span>Cartes choisies</span><b>${s.cards}</b></li>
-          <li><span>Forges : réussites / tentatives</span><b>${s.forges.successes} / ${s.forges.attempts}${s.forges.crits ? ` · ${s.forges.crits} ★` : ''}</b></li>
+          <li><span>Forge : rolls · gardés</span><b>${s.forges.rolls} · ${s.forges.kept}${s.forges.legendaries ? ` · ${s.forges.legendaries} ★` : ''}</b></li>
           <li><span>Paris gagnés</span><b>${s.bets.filter((b) => b.status === 'won').length} / ${s.bets.length}${s.bets.length ? ` · bilan ${betBalance(s.bets)}` : ''}</b></li>
           <li class="end__soon"><span>Machine à sous</span><b>bientôt</b></li>
         </ul>
@@ -273,8 +267,8 @@ export class Hud {
       run.lockedGold > 0 ? `${run.gold} · 🔒 ${run.lockedGold}` : `${run.gold}`,
     );
     this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
-    this.setText(this.forgeItemsValue, `${run.forgeTokens} · 🛡️ ${run.protectionStones}`);
-    if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.protectionStones === 0;
+    this.setText(this.forgeItemsValue, `${run.forgeTokens} · 💎 ${run.fortuneStones}`);
+    if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.fortuneStones === 0;
     this.setText(this.pauseBtn, s.paused ? '▶ Reprendre' : '⏸ Pause');
     this.setText(this.speedBtn, `⏩ ×${s.speed}`);
     this.speedBtn.classList.toggle('is-active', s.speed > 1);

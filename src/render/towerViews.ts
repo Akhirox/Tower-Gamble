@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Tower } from '../core/towers';
+import { isStarred, type Tower } from '../core/towers';
 import { COLORS, ENTITY_VIEW } from '../data/render';
 import type { TowerId } from '../data/towers';
 import type { GridSpace } from './coords';
@@ -156,8 +156,7 @@ export class TowerViews {
     private readonly heightAt: (x: number, z: number) => number,
   ) {}
 
-  /** `hiddenStars`: towers whose new "Forgée ★" star must not show yet. */
-  sync(towers: readonly Tower[], dt: number, hiddenStars?: ReadonlySet<number>): void {
+  sync(towers: readonly Tower[], dt: number): void {
     this.time += dt;
     const seen = new Set<number>();
     for (const t of towers) {
@@ -179,7 +178,7 @@ export class TowerViews {
       t.levels.forEach((level, path) => {
         mesh.pips[path as 0 | 1].forEach((pip, i) => (pip.visible = i < level));
       });
-      if (t.starred && !mesh.star && !hiddenStars?.has(t.id)) this.addStar(mesh);
+      if (isStarred(t) && !mesh.star) this.addStar(mesh);
       if (mesh.star) {
         mesh.star.rotation.y = this.time * 2;
         mesh.star.position.y = STAR_HEIGHT + Math.sin(this.time * 3 + t.id) * 0.05;

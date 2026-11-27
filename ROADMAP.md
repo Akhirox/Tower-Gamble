@@ -226,23 +226,32 @@ tests/
 - Or gagné sur chaque ennemi tué (voir tableau), plus un bonus de fin de vague de **50 + 10 × numéro de vague**.
 - Deuxième ressource : les **Jetons de forge** (rares, obtenus via le loot et la machine à sous).
 
-### 3.6 🎲 FORGE RISQUÉE (gambling n°1)
-À côté du bouton « Améliorer » classique (prix plein, réussite garantie), chaque tour propose un bouton **« Forger »** :
+### 3.6 🎲 FORGE DE BONUS (gambling n°1)
+> Version révisée après playtest (Phase 4b). L'ancienne forge (« améliorer à moitié prix avec un risque ») n'offrait pas de vraie décision : c'était juste une réduction. La forge est maintenant un système **à part**, à côté des améliorations classiques.
 
-| Niveau visé | Coût de la forge | Chance de réussite |
-|---|---|---|
-| 1 | 50 % du prix normal | 80 % |
-| 2 | 50 % du prix normal | 60 % |
-| 3 | 50 % du prix normal | 40 % |
+- **Améliorations classiques** (inchangées, §3.4) : 2 voies × 3 niveaux, prix fixe, réussite garantie. Elles donnent aux tours leurs capacités (perçage, brûlure, rebonds…). C'est l'option sûre.
+- **Forge** : chaque tour a **4 emplacements de bonus**, que l'on « roll » indépendamment les uns des autres :
 
-- **Réussite** : la tour gagne le niveau.
-- **Échec** : la tour **perd un niveau** dans cette voie (si elle était au niveau 0, seul l'or est perdu).
-- **Réussite critique** (5 %, comprise dans la réussite) : la tour gagne le niveau **et** devient « Forgée ★ » (+15 % de dégâts permanents, une seule fois par tour, contour doré).
-- **Pitié** : chaque échec sur une tour ajoute **+10 %** à sa prochaine tentative. Le compteur revient à zéro après une réussite et il est affiché.
-- **Jeton de forge** : on peut en dépenser un à la place de l'or pour une tentative de forge.
-- **Pierre de protection** (objet de loot) : si elle est équipée sur une tour, un échec ne fait pas perdre de niveau (elle se consomme).
-- La forge est possible **à tout moment**, y compris pendant une vague (c'est voulu, pour le stress).
-- **UI** : le pourcentage est affiché en grand, puis une animation d'enclume dure environ 1,2 s : 3 coups de marteau avec des étincelles et un suspense, puis le résultat (le marteau éclate en lumière dorée en cas de réussite, l'enclume se fissure en cas d'échec).
+| Palier | Chance de base | Dégâts | Cadence | Critique | Portée |
+|---|---|---|---|---|---|
+| Commun | 50 % | +5 % | +5 % | 3 % | +5 % |
+| Peu commun | 28 % | +10 % | +8 % | 6 % | +10 % |
+| Rare | 15 % | +16 % | +12 % | 10 % | +15 % |
+| Épique | 6 % | +24 % | +18 % | 15 % | +20 % |
+| Légendaire | 1 % | +35 % | +25 % | 20 % | +30 % |
+
+- **Critique** : chaque coup a cette chance d'infliger **double dégâts**. C'est un bonus uniquement : une tour ne rate toujours jamais.
+- **Garder ou jeter** : après un roll, le joueur voit le nouveau palier à côté de l'actuel et choisit. On ne perd jamais un bon bonus, seulement de l'or. Il faut décider avant de relancer cette tour.
+- **Coût** : un roll coûte **30 % du prix de la tour**, puis **×1,5 à chaque nouveau roll sur le même emplacement** (arrondi à 5). Viser le Légendaire partout reste possible, mais coûte cher.
+- **Chance** : chaque point de chance multiplie par 1,5 les poids des paliers Rare, Épique et Légendaire. Le tableau des probabilités affiché tient compte de la chance. Sources de chance :
+  - **Autel de forge** (caractéristique de tuile) : +1 pour une tour à 2 cases ou moins ;
+  - **Fer à cheval** (relique) : +1 pour toutes les tours.
+- **Pitié** : après 5 rolls sur une tour sans obtenir Rare ou mieux, le roll suivant est au moins Rare. Le compteur est affiché.
+- **Jeton de forge** : paie un roll à la place de l'or (le prix suivant n'augmente pas).
+- **Pierre de fortune** (remplace la Pierre de protection) : utilisée sur un roll, elle garantit au moins le palier Rare.
+- **Légendaire** : une tour qui obtient un palier Légendaire devient « Forgée ★ » (étoile dorée au-dessus d'elle).
+- La forge est possible **à tout moment**, y compris pendant une vague.
+- **UI** : un panneau « Forge » dans la fiche de la tour montre les 4 emplacements (palier actuel, prix du prochain roll). Un roll lance une courte roulette (environ 1,2 s) qui défile sur les paliers et s'arrête sur le résultat, avec son et éclat de la couleur du palier, puis les boutons « Garder » / « Jeter ».
 
 ### 3.7 💰 TRÉSORIER GOBELIN (ennemi rare)
 - À chaque vague dès la vague 2, il a **8 %** de chances d'apparaître (modifiable par les reliques), à un moment aléatoire de la vague.
@@ -254,7 +263,7 @@ tests/
 |---|---|
 | Or : 100 + 20 × numéro de vague | 45 % |
 | 2 Jetons de forge | 25 % |
-| Pierre de protection | 12 % |
+| Pierre de fortune | 12 % |
 | Relique aléatoire | 15 % |
 | **JACKPOT** : or × 5 + relique | 3 % |
 
@@ -301,20 +310,20 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 - Une relique.
 - +150 or.
 - +3 PV au château.
-- +1 Jeton de forge et 1 Pierre de protection.
+- +1 Jeton de forge et 1 Pierre de fortune.
 - Une amélioration globale : par ex. « Toutes les Arbalètes +10 % de portée ».
 
 ### 3.11 Reliques (pour manipuler la chance)
 | Relique | Effet |
 |---|---|
-| Fer à cheval | +10 % de chances de réussite à la forge |
+| Fer à cheval | +1 point de chance sur toutes les forges (meilleurs paliers plus fréquents) |
 | Dé pipé | +0,25 à toutes les cotes de paris |
 | Trèfle à 4 feuilles | Chance d'apparition du Trésorier × 2 |
 | Boussole du cartographe | Les tuiles proposées ont +1 niveau de chance de rareté, et la première relance de tuiles est gratuite |
 | Bourse percée | La première mise perdue de chaque vague est remboursée à 50 % |
 | Œil du Chaman | Une relance gratuite d'un rouleau par préparation |
 | Double mise | Permet de prendre 2 paris par vague |
-| Enclume naine | Les échecs de forge ne font jamais perdre plus que le niveau 1 |
+| Enclume naine | Les rolls de forge ne donnent jamais le palier Commun |
 
 ---
 
@@ -410,12 +419,21 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 
 **Terminé quand :** on peut forger une tour pendant une vague, que les trois issues sont lisibles en moins de 2 s, et que les tests statistiques passent.
 
-> **Notes de la Phase 4**
+> **Notes de la Phase 4** (forge remplacée par la Phase 4b ci-dessous)
 > - Le pourcentage affiché détaille la base, la pitié et l'Autel de forge (bonus de +10 % pour une tour à 2 cases ou moins d'un autel). Les reliques viendront s'y ajouter en Phase 6.
 > - Jetons et Pierres de protection existent déjà. On les obtient pour l'instant avec la carte « Trousse du forgeron » (+1 de chaque), et plus tard via le loot (Phase 6) et la machine à sous (Phase 7). Une pierre s'équipe sur une tour depuis son panneau.
 > - Pendant l'animation de l'enclume (environ 1,9 s, verdict à 1,05 s), le panneau de la tour se masque, et l'éclat 3D et l'étoile n'apparaissent qu'au verdict, pour garder le suspense.
 > - Les sons sont synthétisés en direct (WebAudio), sans fichier.
 > - Debug (F1) : `J` = +3 jetons et pierres, `O` = forcer la prochaine forge (réussite, critique ou échec).
+
+### Phase 4b — 🎲 Forge de bonus (refonte après playtest)
+- [x] Réécrire `core/forge.ts` selon §3.6 révisé : 4 emplacements (Dégâts, Cadence, Critique, Portée), 5 paliers pondérés, chance (autel, relique), pitié, coût croissant par emplacement, garder ou jeter. Retirer l'ancienne forge (perte de niveau).
+- [x] Coups critiques dans le combat (flux RNG `combat`), y compris pour les éclairs et les boulets.
+- [x] Jetons de forge (roll gratuit) et Pierres de fortune (au moins Rare).
+- [x] Panneau Forge dans la fiche de la tour, tableau des probabilités affiché, roulette des paliers avec son, garder/jeter, étoile « Forgée ★ » sur Légendaire.
+- [x] Tests : distribution des paliers sur 10 000 rolls (avec et sans chance), pitié, coûts, garder/jeter, critiques.
+
+**Terminé quand :** on peut roll chaque bonus d'une tour, même pendant une vague, que le résultat est lisible en moins de 2 s, et que les tests statistiques passent.
 
 ### Phase 5 — 🎯 Paris de performance
 - [x] `core/bets.ts` : pool de paris, tirage de 3, mise bloquée, suivi des conditions pendant la vague, résolution.
@@ -439,6 +457,8 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 - [ ] Apparition rare du Trésorier, avec son comportement de fuite, sa mise en scène (aura, annonce, son) et la chance modifiable.
 - [ ] Coffre cliquable et table de loot (§3.7) avec une animation de roulette.
 - [ ] Système de reliques (§3.11) : inventaire visible, effets branchés sur la forge, les paris, la machine à sous et le Trésorier.
+- [ ] Coffres des Ruines (caractéristique de tuile) : ouverts une seule fois, même table de loot.
+- [ ] Carte « relique » ajoutée au tirage des cartes (§3.10). Pari « Chasseur de primes » activé.
 
 **Terminé quand :** le mode debug permet de forcer le Trésorier, que le coffre donne bien les récompenses de la table, et que chaque relique a un effet vérifiable.
 
@@ -470,6 +490,7 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 ---
 
 ## 5. Backlog après le prototype (idées à garder)
+- **Sanctuaires de fortune** : bâtiments rares à construire (ou à trouver sur des tuiles) qui donnent des points de chance de forge aux tours proches, comme l'Autel de forge. Variantes possibles : un sanctuaire par stat (+chance seulement sur les rolls de Dégâts, etc.).
 - Méta-progression entre les runs (débloquer de nouvelles tours et reliques de départ avec des « Crânes d'or »).
 - Nouvelles tours : Tour Dé (dégâts d6/d20), Tour Pile ou Face (buff ou debuff des voisines), Tour Jackpot (cagnotte qui explose), Hutte du Gobelin marchand (ferme d'or à forte variance).
 - **Contrats du Diable** : accepter un malus en échange de récompenses ×3.
