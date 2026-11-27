@@ -84,7 +84,9 @@ class EnemyMesh {
     else if (e.burnLeft > 0)
       em.setHex(COLORS.burn).multiplyScalar(0.35 + 0.25 * Math.sin(time * 25));
     else if (e.enraged) em.setHex(COLORS.enrage).multiplyScalar(0.3 + 0.15 * Math.sin(time * 8));
-    else if (e.magicShield > 0) {
+    else if (e.speedBuff > 1) {
+      em.setHex(COLORS.speedBuff).multiplyScalar(0.25 + 0.1 * Math.sin(time * 10));
+    } else if (e.magicShield > 0) {
       em.setHex(COLORS.magicShield).multiplyScalar(0.3 + 0.1 * Math.sin(time * 5));
     } else em.setHex(0x000000);
 

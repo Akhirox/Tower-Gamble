@@ -344,6 +344,11 @@ export class Hud {
       );
     }
     if (def.splitInto) traits.push(`💥 Se divise en ${def.splitInto.count} à sa mort`);
+    if (def.speedAura) {
+      traits.push(`🥁 Accélère ses voisins (+${Math.round((def.speedAura.mult - 1) * 100)} %)`);
+    }
+    if (def.reinforcements) traits.push('📯 Appelle des renforts à mi-vie');
+    if (e.speedBuff > 1) traits.push('🥁 Accéléré par un Tambour');
     if (e.magicShield > 0) traits.push('🔮 Protégé de la magie par une Sorcière');
     if (e.burnLeft > 0) traits.push(`🔥 Brûle (${e.burnDps}/s)`);
     if (e.stunLeft > 0) traits.push('⚡ Étourdi');

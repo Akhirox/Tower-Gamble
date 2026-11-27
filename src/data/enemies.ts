@@ -11,7 +11,11 @@ export type EnemyId =
   | 'toad'
   | 'witch'
   | 'swampTroll'
-  | 'trollKing';
+  | 'trollKing'
+  | 'shieldOrc'
+  | 'ram'
+  | 'drummer'
+  | 'overlord';
 
 export type DamageType = 'physical' | 'magic';
 
@@ -47,6 +51,13 @@ export interface EnemyDef {
   readonly regenBlockedByBurn?: boolean;
   /** Neighbours within `radius` cells take `magicResist` less magic damage. */
   readonly magicShield?: { readonly radius: number; readonly magicResist: number };
+  /** Speeds up the other enemies within `radius` cells (speed x `mult`). */
+  readonly speedAura?: { readonly radius: number; readonly mult: number };
+  /** When it enrages, calls these enemies, `spacing` cells behind it on the path. */
+  readonly reinforcements?: {
+    readonly enemies: readonly { readonly enemy: EnemyId; readonly count: number }[];
+    readonly spacing: number;
+  };
   /** On death, splits into these enemies, `spacing` cells apart on the path. */
   readonly splitInto?: {
     readonly enemy: EnemyId;
@@ -186,6 +197,61 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     stunImmune: true,
     heavy: true,
     splitInto: { enemy: 'swampTroll', count: 2, spacing: 0.4 },
+  },
+  // --- Forteresse orque (ROADMAP 3.13) ---
+  shieldOrc: {
+    name: 'Orc à bouclier',
+    hp: 150,
+    speed: 0.8,
+    armor: 7,
+    castleDamage: 2,
+    gold: 8,
+    cost: 4,
+    fromWave: 6,
+  },
+  drummer: {
+    name: 'Tambour de guerre',
+    hp: 110,
+    speed: 0.85,
+    armor: 2,
+    castleDamage: 2,
+    gold: 9,
+    cost: 5,
+    fromWave: 7,
+    speedAura: { radius: 2, mult: 1.35 },
+  },
+  ram: {
+    name: 'Bélier',
+    hp: 800,
+    speed: 0.45,
+    armor: 6,
+    castleDamage: 5,
+    gold: 22,
+    cost: 10,
+    fromWave: 9,
+    stunImmune: true,
+    heavy: true,
+  },
+  overlord: {
+    name: 'Seigneur de guerre orc',
+    hp: 1300,
+    speed: 0.32,
+    armor: 7,
+    castleDamage: 10,
+    gold: 150,
+    cost: 0,
+    fromWave: 20,
+    enrage: { belowHpFraction: 0.5, speedMult: 1.4 },
+    reinforcements: {
+      enemies: [
+        { enemy: 'shieldOrc', count: 3 },
+        { enemy: 'drummer', count: 1 },
+      ],
+      spacing: 0.5,
+    },
+    boss: true,
+    stunImmune: true,
+    heavy: true,
   },
 };
 

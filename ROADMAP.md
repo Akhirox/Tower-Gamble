@@ -586,11 +586,13 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > Notes : les tuiles spéciales du Marais sont des décors de case tirés par biome (Tourbière bloquante, Îlot ×1,15 de portée, Brume ×0,85, Roseaux décoratifs), ce qui garde le tirage des tuiles identique. Après simulation (IA gloutonne, 20 parties) : Plaine M0 9 victoires, Marais M0 4 victoires ; valeurs du Marais adoucies par rapport au §3.13 (bouclier de la Sorcière −25 % au lieu de −35 %, Troll des marais 280 PV, régénération 2,5 %/s, dès la vague 9, Chef de guerre ×1,05). Les niveaux de Menace sont exigeants pour l'IA (M1 : 2 victoires) : à revoir en Phase 9. Sauvegarde passée en version 2 (les anciennes sont reprises sans perte).
 
 ### Phase 8c — 🏰 Forteresse orque
-- [ ] Ambiance 3D, tuiles Rempart / Coulée de lave / Forge orque.
-- [ ] Orc à bouclier, Bélier, Tambour de guerre, boss Seigneur de guerre orc (2 phases, renforts).
-- [ ] Tests des nouveaux ennemis et tuiles.
+- [x] Ambiance 3D, tuiles Rempart / Coulée de lave / Forge orque.
+- [x] Orc à bouclier, Bélier, Tambour de guerre, boss Seigneur de guerre orc (2 phases, renforts).
+- [x] Tests des nouveaux ennemis et tuiles.
 
 **Terminé quand :** les 3 biomes et leurs 6 niveaux de Menace sont jouables et débloquables.
+
+> Notes : comme pour le Marais, les tuiles spéciales sont des décors de case du biome. Rempart : +10 % de portée (équivaut à +1 niveau de hauteur). Lave : brûlure de 3 dégâts/s aux ennemis sur une case voisine (6 rendait le biome trivial). Forge orque : +1 chance de forge pour la tour posée dessus. Valeurs après simulation : Orc à bouclier 150 PV / armure 7 dès la vague 6, Tambour ×1,35 de vitesse (rayon 2) dès la vague 7, Bélier 650 PV dès la vague 9, Seigneur de guerre 1 300 PV qui appelle 3 Orcs à bouclier et 1 Tambour en s'enrageant ; biome : vagues +20 % d'ennemis, boss ×1,2. IA gloutonne (20 parties, Menace 0) : Plaine 9 victoires, Marais 4, Forteresse 7. La Forteresse est très « tout ou rien » (avoir des Sorciers tôt change tout) : à reprendre en Phase 9.
 
 ### Phase 9 — Équilibrage et simulation
 - [ ] **Simulateur headless** (`npm run sim`) qui utilise `src/core/` sans Three.js : il joue N runs avec une IA simple (par ex. une stratégie gloutonne) et exporte un CSV (vague atteinte, or, résultats des paris, des forges et de la machine à sous).

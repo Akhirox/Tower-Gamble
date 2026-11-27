@@ -79,7 +79,7 @@ export function generateTileTerrain(
 }
 
 /** Decor that can sit on a rock cell (the rest only grows on grass). */
-const ROCK_DECOR: ReadonlySet<DecorId> = new Set(['boulder', 'grave', 'mist']);
+const ROCK_DECOR: ReadonlySet<DecorId> = new Set(['boulder', 'grave', 'mist', 'lava']);
 
 /** One roll in [0,1) mapped onto the decor chances of the biome. */
 function pickDecor(roll: number, kind: CellKind, table: DecorTable): DecorId | undefined {

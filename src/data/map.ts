@@ -3,7 +3,18 @@
 export type TileType = 'castle' | 'straight' | 'turn' | 'serpent' | 'fork' | 'crossroads';
 
 /** Decor placed on terrain cells. Blocking decor prevents building a tower. */
-export type DecorId = 'tree' | 'boulder' | 'grave' | 'flowers' | 'bog' | 'islet' | 'mist' | 'reeds';
+export type DecorId =
+  | 'tree'
+  | 'boulder'
+  | 'grave'
+  | 'flowers'
+  | 'bog'
+  | 'islet'
+  | 'mist'
+  | 'reeds'
+  | 'lava'
+  | 'rampart'
+  | 'orcForge';
 
 export const MAP = {
   /** A tile is tileSize x tileSize cells. Must be odd (entries/exits sit in the middle). */
@@ -40,6 +51,10 @@ export interface DecorDef {
   readonly rangeMult?: number;
   /** Explanation for the cell panel / tooltips. */
   readonly description?: string;
+  /** Forge luck of a tower built on this cell (orc forge). */
+  readonly forgeLuck?: number;
+  /** Burns enemies walking on a neighbouring cell (lava): damage per second. */
+  readonly burnDps?: number;
 }
 
 export const DECOR: Record<DecorId, DecorDef> = {
@@ -68,7 +83,32 @@ export const DECOR: Record<DecorId, DecorDef> = {
     description: 'Une tour posée dans la brume perd 15 % de portée.',
   },
   reeds: { name: 'Roseaux', chance: 0, blocking: false },
+  lava: {
+    name: 'Coulée de lave',
+    chance: 0,
+    blocking: true,
+    burnDps: 3,
+    description:
+      'Brûle les ennemis qui passent à côté (3 dégâts/s). Impossible de construire dessus.',
+  },
+  rampart: {
+    name: 'Rempart',
+    chance: 0,
+    blocking: false,
+    rangeMult: 1.1,
+    description: 'Une tour posée sur le rempart est surélevée : +10 % de portée.',
+  },
+  orcForge: {
+    name: 'Forge orque',
+    chance: 0,
+    blocking: false,
+    forgeLuck: 1,
+    description: 'Une tour posée sur la forge orque gagne +1 point de chance de forge.',
+  },
 };
+
+/** Seconds of burn given by lava each time an enemy passes next to it. */
+export const LAVA_BURN_SECONDS = 1;
 
 /** Plains decor order (each biome has its own list in data/biomes). */
 export const DECOR_ORDER: readonly DecorId[] = ['tree', 'boulder', 'grave', 'flowers'];

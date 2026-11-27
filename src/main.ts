@@ -319,9 +319,14 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
       if (bet.status === 'won') sfx.success();
       else if (bet.status === 'lost') sfx.fail();
     }),
+    events.on('reinforcementsCalled', () => {
+      hud.banner('📯 Le Seigneur de guerre appelle des renforts !');
+      cameraController.shake(JUICE.shakeBoss);
+      sfx.roar();
+    }),
     events.on('enemySpawned', ({ type }) => {
       if (!ENEMIES[type].boss) return;
-      hud.banner('👑 Le Chef de guerre arrive !');
+      hud.banner(`👑 ${ENEMIES[type].name} arrive !`);
       cameraController.shake(JUICE.shakeBoss);
       sfx.roar();
     }),

@@ -21,7 +21,7 @@ import { NO_PERKS, type RunPerks, type RunSummary } from './meta';
 import { evaluateSpin, rollSymbol, spinCost, type SlotOutcome } from './slots';
 import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './loot';
 import { rollCost, rollTier, tierOdds } from './forge';
-import { DECOR, type DecorId } from '../data/map';
+import { DECOR, type DecorId, LAVA_BURN_SECONDS } from '../data/map';
 import { CURSE, MINE, TILE_DECK } from '../data/tiles';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
 import { stepProjectile, type HitPayload, type Projectile } from './combat/projectiles';
@@ -695,6 +695,12 @@ export class Run {
       total += FORGE.altarLuck;
       sources.push('Autel de forge');
     }
+    const decor = this.map.getCell(tower.x, tower.z)?.decor;
+    const cellLuck = decor ? (DECOR[decor].forgeLuck ?? 0) : 0;
+    if (cellLuck > 0 && decor) {
+      total += cellLuck;
+      sources.push(DECOR[decor].name);
+    }
     if (this.hasRelic('horseshoe')) {
       total += RELIC_RULES.horseshoeLuck;
       sources.push(RELICS.horseshoe.name);
@@ -1014,6 +1020,8 @@ export class Run {
       this.spawnDue();
     }
     updateEnemyAbilities(this.enemies, dt);
+    this.callReinforcements();
+    this.applyLava();
     this.applyBurns(dt);
     this.moveEnemies(dt);
     if (this.isOver) return;
@@ -1036,7 +1044,8 @@ export class Run {
       generateWave(n, this.spawnPoints().length, this.rng.waves, {
         enemies: biome.enemies,
         bosses: biome.bosses,
-        budgetMult: n === this.totalWaves ? this.threat.lastWaveBudgetMult : 1,
+        budgetMult:
+          biome.waveBudgetMult * (n === this.totalWaves ? this.threat.lastWaveBudgetMult : 1),
       });
     this.prepareBets();
   }
@@ -1509,6 +1518,66 @@ export class Run {
         (boss ? BIOMES[this.biome].bossHpMult * this.threat.bossHpMult : 1),
       speedMult: this.threat.enemySpeedMult,
     };
+  }
+
+  /** An enraged boss with reinforcements (Orc Overlord) calls them once, behind it. */
+  private callReinforcements(): void {
+    for (const boss of [...this.enemies]) {
+      const call = ENEMIES[boss.type].reinforcements;
+      if (!call || !boss.alive || !boss.enraged || boss.reinforced) continue;
+      boss.reinforced = true;
+      let n = 0;
+      for (const { enemy, count } of call.enemies) {
+        for (let i = 0; i < count; i++) {
+          n++;
+          const e = createEnemy(
+            this.nextId++,
+            enemy,
+            this.wave,
+            boss.route,
+            boss.goldMult,
+            this.enemyMods(enemy),
+          );
+          setProgress(e, boss.progress - n * call.spacing);
+          this.enemies.push(e);
+          this.events.emit('enemySpawned', { id: e.id, type: e.type });
+        }
+      }
+      this.events.emit('reinforcementsCalled', { id: boss.id, type: boss.type });
+    }
+  }
+
+  /** Cells next to lava, with their burn (rebuilt when the map grows). */
+  private lavaCells = new Map<string, number>();
+  private lavaCellCount = -1;
+
+  /** Lava burns enemies walking next to it (refreshes a short burn). */
+  private applyLava(): void {
+    const cells = this.map.cellList;
+    if (cells.length !== this.lavaCellCount) {
+      this.lavaCellCount = cells.length;
+      this.lavaCells.clear();
+      for (const c of cells) {
+        const dps = c.decor ? DECOR[c.decor].burnDps : undefined;
+        if (!dps) continue;
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const key = `${c.x + dx},${c.z + dz}`;
+            this.lavaCells.set(key, Math.max(this.lavaCells.get(key) ?? 0, dps));
+          }
+        }
+      }
+    }
+    if (this.lavaCells.size === 0) return;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dps = this.lavaCells.get(`${Math.round(e.x)},${Math.round(e.z)}`);
+      if (!dps) continue;
+      if (e.burnDps <= dps) {
+        e.burnDps = dps;
+        e.burnLeft = Math.max(e.burnLeft, LAVA_BURN_SECONDS);
+      }
+    }
   }
 
   /** A dying enemy that splits (Troll King) leaves its children on the same spot. */

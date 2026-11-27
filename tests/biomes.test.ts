@@ -222,9 +222,9 @@ describe('biome progression', () => {
     expect(isBiomeUnlocked(s, 'swamp')).toBe(true);
     expect(maxThreatUnlocked(s, 'plains')).toBe(1);
     expect(maxThreatUnlocked(s, 'swamp')).toBe(0);
-    // The fortress is not built yet.
-    recordBiomeResult(s, summary({ biome: 'swamp' }), 20);
     expect(isBiomeUnlocked(s, 'fortress')).toBe(false);
+    expect(recordBiomeResult(s, summary({ biome: 'swamp' }), 20).biome).toBe('fortress');
+    expect(isBiomeUnlocked(s, 'fortress')).toBe(true);
   });
 
   it('harder biomes and Threat levels give more skulls', () => {

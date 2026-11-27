@@ -237,7 +237,64 @@ function trollKing(skin: THREE.MeshLambertMaterial): THREE.Group {
   return g;
 }
 
+/** Shield orc: an orc hiding behind a big metal shield. */
+function shieldOrc(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = orc(skin);
+  part(g, box(0.56, 0.62, 0.06), mat(COLORS.shield), 0, 0.4, 0.3);
+  part(g, box(0.12, 0.12, 0.04), mat(COLORS.shieldBoss), 0, 0.42, 0.34);
+  part(g, cone(0.2, 0.18, 4), mat(COLORS.orcArmor), 0, 0.96, 0.02);
+  return g;
+}
+
+/** War drummer: an orc with a big drum on its belly. */
+function drummer(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = orc(skin);
+  const drum = part(g, cyl(0.2, 0.22, 10), mat(COLORS.drum), 0, 0.36, 0.3);
+  drum.rotation.x = Math.PI / 2;
+  const top = part(g, cyl(0.19, 0.01, 10), mat(COLORS.drumSkin), 0, 0.36, 0.42);
+  top.rotation.x = Math.PI / 2;
+  for (const side of [-1, 1]) {
+    const stick = part(g, cyl(0.015, 0.3), mat(COLORS.staff), side * 0.18, 0.58, 0.36);
+    stick.rotation.x = 0.8;
+  }
+  return g;
+}
+
+/** Battering ram: a heavy log with an iron head on a wheeled frame. */
+function ram(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = new THREE.Group();
+  const log = part(g, cyl(0.16, 1.0, 8), skin, 0, 0.38, 0);
+  log.rotation.x = Math.PI / 2;
+  const head = part(g, cone(0.2, 0.26, 6), mat(COLORS.ramHead), 0, 0.38, 0.6);
+  head.rotation.x = Math.PI / 2;
+  part(g, box(0.46, 0.08, 0.8), mat(COLORS.ramWood), 0, 0.18, 0);
+  part(g, cone(0.36, 0.3, 4), mat(COLORS.ramWood), 0, 0.72, -0.05);
+  for (const side of [-1, 1]) {
+    for (const z of [-0.28, 0.28]) {
+      const wheel = part(g, cyl(0.13, 0.06, 8), mat(COLORS.ramHead), side * 0.26, 0.13, z);
+      wheel.rotation.z = Math.PI / 2;
+    }
+  }
+  return g;
+}
+
+/** Orc Overlord: a huge armored orc with spikes, a red cape and a crown. */
+function overlord(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = warlord(skin);
+  part(g, box(0.62, 0.7, 0.04), mat(COLORS.cape), 0, 0.5, -0.27);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      part(g, cone(0.035, 0.14), mat(COLORS.shieldBoss), side * 0.44, 0.78, -0.08 + i * 0.08);
+    }
+  }
+  return g;
+}
+
 const BUILDERS: Record<EnemyId, (skin: THREE.MeshLambertMaterial) => THREE.Group> = {
+  shieldOrc,
+  drummer,
+  ram,
+  overlord,
   toad,
   witch,
   swampTroll,
@@ -263,6 +320,10 @@ const SKIN_COLORS: Record<EnemyId, number> = {
   witch: COLORS.witchSkin,
   swampTroll: COLORS.swampTroll,
   trollKing: COLORS.trollKing,
+  shieldOrc: COLORS.shieldOrc,
+  drummer: COLORS.orc,
+  ram: COLORS.ramWood,
+  overlord: COLORS.overlord,
 };
 
 export function createEnemyModel(type: EnemyId): EnemyModel {

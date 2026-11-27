@@ -18,7 +18,7 @@ export class MainMenu {
           <span>Seed (facultatif)</span>
           <input type="text" maxlength="24" placeholder="aléatoire" spellcheck="false" />
         </label>
-        <p class="menu__hint">Prototype · Phase 8b</p>
+        <p class="menu__hint">Prototype · Phase 8c</p>
       </div>`;
     this.seedInput = this.element.querySelector('input') as HTMLInputElement;
     this.campBtn = this.element.querySelector('[data-action="camp"]') as HTMLButtonElement;

@@ -107,6 +107,14 @@ export class TerrainView {
   /** Cell key -> animation start time (seconds, may be in the future for the wave effect). */
   private readonly anim = new Map<string, number>();
   private time = 0;
+  private readonly lavaMaterial = new THREE.MeshLambertMaterial({
+    color: COLORS.lava,
+    emissive: COLORS.lava,
+  });
+  private readonly forgeGlowMaterial = new THREE.MeshLambertMaterial({
+    color: COLORS.forgeGlow,
+    emissive: COLORS.forgeGlow,
+  });
   private readonly cells: GridCell[] = [];
   private readonly tmp = new THREE.Matrix4();
 
@@ -179,6 +187,10 @@ export class TerrainView {
   update(dt: number): void {
     this.time += dt;
     swayTime.value = this.time;
+    // Lava and orc forges glow and pulse.
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.2);
+    this.lavaMaterial.emissiveIntensity = 0.7 + 0.4 * pulse;
+    this.forgeGlowMaterial.emissiveIntensity = 0.6 + 0.6 * pulse;
     if (this.anim.size === 0) return;
     for (const batch of this.batches.values()) {
       const mesh = batch.mesh;
@@ -312,6 +324,43 @@ export class TerrainView {
       'flowers',
       new THREE.BoxGeometry(0.07, 0.1, 0.07).translate(0, 0.05, 0),
       lambert(0xffffff),
+      false,
+    );
+    // Fortress decor (ROADMAP 3.13).
+    this.addBatch(
+      'lava',
+      new THREE.BoxGeometry(0.94, 0.05, 0.94).translate(0, 0.01, 0),
+      this.lavaMaterial,
+      false,
+    );
+    this.addBatch(
+      'lava:crust',
+      new THREE.BoxGeometry(0.2, 0.06, 0.16).translate(0, 0.03, 0),
+      lambert(COLORS.lavaCrust),
+      false,
+    );
+    this.addBatch(
+      'rampart:wall',
+      new THREE.BoxGeometry(0.92, 0.22, 0.06).translate(0, 0.11, 0.43),
+      lambert(COLORS.rampartWood),
+      true,
+    );
+    this.addBatch(
+      'rampart:stake',
+      new THREE.ConeGeometry(0.04, 0.16, 4).translate(0, 0.3, 0.43),
+      lambert(COLORS.rampartWood),
+      true,
+    );
+    this.addBatch(
+      'orcForge',
+      new THREE.BoxGeometry(0.5, 0.16, 0.5).translate(0, 0.08, 0),
+      lambert(COLORS.orcForge),
+      true,
+    );
+    this.addBatch(
+      'orcForge:glow',
+      new THREE.BoxGeometry(0.3, 0.04, 0.3).translate(0, 0.17, 0),
+      this.forgeGlowMaterial,
       false,
     );
     // Swamp decor (ROADMAP 3.13).
@@ -459,6 +508,31 @@ export class TerrainView {
       case 'islet':
         this.placeRaw('islet', key, wx, top, wz);
         break;
+      case 'lava':
+        this.placeRaw('lava', key, wx, top, wz);
+        for (let i = 0; i < 3; i++) {
+          place(
+            'lava:crust',
+            undefined,
+            (hash(c.x, c.z, 90 + i) - 0.5) * 0.6,
+            (hash(c.x, c.z, 95 + i) - 0.5) * 0.6,
+            1,
+          );
+        }
+        break;
+      case 'rampart':
+        // A low palisade on the 4 edges of the cell: the tower stands inside.
+        for (let side = 0; side < 4; side++) {
+          this.placeRaw('rampart:wall', key, wx, top, wz, (side * Math.PI) / 2);
+          for (const dx of [-0.32, 0, 0.32]) {
+            this.placeRaw('rampart:stake', key, wx, top, wz, (side * Math.PI) / 2, dx);
+          }
+        }
+        break;
+      case 'orcForge':
+        this.placeRaw('orcForge', key, wx, top, wz);
+        this.placeRaw('orcForge:glow', key, wx, top, wz);
+        break;
       case 'mist':
         place('mist', undefined, 0, 0, 1.2);
         break;
@@ -487,9 +561,20 @@ export class TerrainView {
   }
 
   /** One decor instance centered on the cell, without the random offset / rotation. */
-  private placeRaw(name: string, key: string, wx: number, top: number, wz: number): void {
+  private placeRaw(
+    name: string,
+    key: string,
+    wx: number,
+    top: number,
+    wz: number,
+    rotY = 0,
+    localX = 0,
+  ): void {
     const b = this.batches.get(name) as Batch;
-    b.instances.push({ key, base: new THREE.Matrix4().setPosition(wx, top, wz) });
+    // Rotated around the cell centre, then shifted sideways along the rotated X axis.
+    const m = new THREE.Matrix4().makeRotationY(rotY);
+    m.setPosition(wx + Math.cos(rotY) * localX, top, wz - Math.sin(rotY) * localX);
+    b.instances.push({ key, base: m });
     b.colors.push(new THREE.Color(0xffffff));
   }
 

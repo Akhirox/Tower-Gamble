@@ -33,6 +33,10 @@ export interface Enemy {
   jumpLeft: number;
   /** Fraction of magic damage blocked by a nearby Swamp Witch (0 = none), set each tick. */
   magicShield: number;
+  /** Speed multiplier from a nearby War Drummer (1 = none), set each tick. */
+  speedBuff: number;
+  /** The boss already called its reinforcements. */
+  reinforced: boolean;
 }
 
 /** Changes applied when an enemy is created (Threat level, biome boss). */
@@ -82,6 +86,8 @@ export function createEnemy(
     jumpTimer: 0,
     jumpLeft: 0,
     magicShield: 0,
+    speedBuff: 1,
+    reinforced: false,
   };
 }
 
@@ -107,7 +113,8 @@ export function remainingDistance(enemy: Enemy): number {
 export function currentSpeed(enemy: Enemy): number {
   if (enemy.stunLeft > 0) return 0;
   const enrage = ENEMIES[enemy.type].enrage;
-  return enemy.enraged && enrage ? enemy.baseSpeed * enrage.speedMult : enemy.baseSpeed;
+  const base = enemy.enraged && enrage ? enemy.baseSpeed * enrage.speedMult : enemy.baseSpeed;
+  return base * enemy.speedBuff;
 }
 
 /** Moves the enemy along its route. Returns true when it reached the castle. */
@@ -164,7 +171,10 @@ export function isBoss(enemy: Enemy): boolean {
 
 /** Heals from shamans, troll regeneration, witch shields, stun countdown, enrage trigger. */
 export function updateEnemyAbilities(enemies: readonly Enemy[], dt: number): void {
-  for (const e of enemies) e.magicShield = 0;
+  for (const e of enemies) {
+    e.magicShield = 0;
+    e.speedBuff = 1;
+  }
   for (const e of enemies) {
     if (!e.alive) continue;
     const def = ENEMIES[e.type];
@@ -172,6 +182,15 @@ export function updateEnemyAbilities(enemies: readonly Enemy[], dt: number): voi
     const regenBlocked = def.regenBlockedByBurn === true && e.burnLeft > 0;
     if (def.regenPerSecond && !regenBlocked) {
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp * def.regenPerSecond * dt);
+    }
+    if (def.speedAura) {
+      const { radius, mult } = def.speedAura;
+      for (const other of enemies) {
+        if (other === e || !other.alive) continue;
+        if ((other.x - e.x) ** 2 + (other.z - e.z) ** 2 <= radius * radius) {
+          other.speedBuff = Math.max(other.speedBuff, mult);
+        }
+      }
     }
     if (def.magicShield) {
       const { radius, magicResist } = def.magicShield;

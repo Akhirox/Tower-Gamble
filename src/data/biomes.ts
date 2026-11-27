@@ -16,6 +16,8 @@ export interface BiomeDef {
   readonly bosses: Readonly<Record<number, EnemyId>>;
   /** HP multiplier of the bosses in this biome (the mid-run Warlord gets tougher). */
   readonly bossHpMult: number;
+  /** Wave budget multiplier (more enemies per wave). */
+  readonly waveBudgetMult: number;
   /** Decor chance per terrain cell, checked in this order (first hit wins). */
   readonly decor: readonly { readonly id: DecorId; readonly chance: number }[];
   /** Crânes d'or multiplier at the end of a run. */
@@ -33,6 +35,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     enemies: ['goblin', 'wolf', 'orc', 'shaman', 'troll'],
     bosses: { 10: 'warlord', 20: 'warlord' },
     bossHpMult: 1,
+    waveBudgetMult: 1,
     decor: [
       { id: 'tree', chance: 0.09 },
       { id: 'boulder', chance: 0.035 },
@@ -50,6 +53,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     enemies: ['goblin', 'toad', 'orc', 'witch', 'swampTroll'],
     bosses: { 10: 'warlord', 20: 'trollKing' },
     bossHpMult: 1.05,
+    waveBudgetMult: 1,
     decor: [
       { id: 'bog', chance: 0.1 },
       { id: 'tree', chance: 0.05 },
@@ -69,14 +73,27 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
   fortress: {
     name: 'Forteresse orque',
     icon: '🏰',
-    description: 'Roche noire, lave et palissades.',
-    playable: false,
-    enemies: ['goblin', 'wolf', 'orc', 'shaman', 'troll'],
-    bosses: { 10: 'warlord', 20: 'warlord' },
-    bossHpMult: 1.3,
-    decor: [{ id: 'boulder', chance: 0.08 }],
+    description: 'Roche noire, lave et palissades. Des orcs blindés et organisés.',
+    playable: true,
+    enemies: ['goblin', 'wolf', 'orc', 'shieldOrc', 'drummer', 'ram'],
+    bosses: { 10: 'warlord', 20: 'overlord' },
+    bossHpMult: 1.2,
+    waveBudgetMult: 1.2,
+    decor: [
+      { id: 'boulder', chance: 0.05 },
+      { id: 'lava', chance: 0.04 },
+      { id: 'rampart', chance: 0.05 },
+      { id: 'orcForge', chance: 0.012 },
+      { id: 'grave', chance: 0.02 },
+    ],
     skullMult: 1.5,
-    features: ['Bientôt disponible (Phase 8c)'],
+    features: [
+      'Rempart : +10 % de portée pour la tour posée dessus',
+      'Coulée de lave : brûle les ennemis qui passent à côté',
+      'Forge orque : +1 point de chance de forge pour la tour posée dessus',
+      'Orcs à bouclier très blindés (la magie ignore l’armure), Tambours qui accélèrent leurs voisins, Béliers qui enlèvent 5 PV au château',
+      'Boss : le Seigneur de guerre orc, qui appelle des renforts à mi-vie',
+    ],
   },
 };
 

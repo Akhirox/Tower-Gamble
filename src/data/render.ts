@@ -88,6 +88,23 @@ export const COLORS = {
   reedTip: 0x6a4a2a,
   /** Emissive tint of an enemy protected from magic by a Swamp Witch. */
   magicShield: 0x8a3cff,
+  // Orc fortress (ROADMAP 3.13)
+  shieldOrc: 0x4f7a3a,
+  shield: 0x5a5f6a,
+  shieldBoss: 0xb0b4bc,
+  drum: 0x8a4a2a,
+  drumSkin: 0xe0d0a8,
+  ramWood: 0x6a4a2a,
+  ramHead: 0x3a3a40,
+  overlord: 0x2a4a22,
+  cape: 0x9a1a1a,
+  lava: 0xff5a1a,
+  lavaCrust: 0x2a1a16,
+  rampartWood: 0x7a5a32,
+  orcForge: 0x3a3436,
+  forgeGlow: 0xff3a10,
+  /** Emissive tint of an enemy sped up by a War Drummer. */
+  speedBuff: 0xff6a00,
 } as const;
 
 /** Colours of each biome (terrain, sky, trees). */
@@ -164,6 +181,10 @@ export const ENTITY_VIEW = {
     witch: 1,
     swampTroll: 1.1,
     trollKing: 1.6,
+    shieldOrc: 1.05,
+    drummer: 1,
+    ram: 1.2,
+    overlord: 1.65,
   },
   /** Height of the health bar above the ground, per enemy type (before scale). */
   hpBarHeightByType: {
@@ -178,6 +199,10 @@ export const ENTITY_VIEW = {
     witch: 1.05,
     swampTroll: 1.25,
     trollKing: 1.35,
+    shieldOrc: 0.95,
+    drummer: 0.95,
+    ram: 0.8,
+    overlord: 1.5,
   },
   /** Height of a leap (toads), world units. */
   jumpHeight: 0.55,
@@ -250,6 +275,10 @@ export const JUICE = {
     witch: 0x2e4a3a,
     swampTroll: 0x5a7a5a,
     trollKing: 0x4a6a5a,
+    shieldOrc: 0x5a5f6a,
+    drummer: 0x8a4a2a,
+    ram: 0x6a4a2a,
+    overlord: 0x9a1a1a,
   },
   /** Floating damage numbers. */
   numberLife: 0.8,
