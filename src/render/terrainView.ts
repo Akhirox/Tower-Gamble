@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CellKind, Grid, GridCell } from '../core/map/grid';
+import type { CellKind, GridCell } from '../core/map/grid';
 import { COLORS, WORLD } from '../data/render';
 import type { GridSpace } from './coords';
 
@@ -7,6 +7,7 @@ const KIND_COLORS: Record<CellKind, number> = {
   grass: COLORS.grass,
   path: COLORS.path,
   rock: COLORS.rock,
+  castle: COLORS.path,
 };
 
 /** Cheap deterministic hash of a cell, used only for visual colour jitter. */
@@ -26,7 +27,7 @@ export class TerrainView {
   private readonly geometry: THREE.BoxGeometry;
 
   constructor(
-    private readonly grid: Grid,
+    private readonly cells: readonly GridCell[],
     private readonly space: GridSpace,
   ) {
     this.geometry = new THREE.BoxGeometry(WORLD.cellSize, 1, WORLD.cellSize);
@@ -56,7 +57,7 @@ export class TerrainView {
 
   private build(): void {
     const byKind = new Map<CellKind, GridCell[]>();
-    for (const cell of this.grid.cells) {
+    for (const cell of this.cells) {
       const list = byKind.get(cell.kind) ?? [];
       list.push(cell);
       byKind.set(cell.kind, list);

@@ -2,11 +2,25 @@
  * Typed event bus. Core logic emits, UI / audio / render listen.
  * Add new events to {@link GameEvents} as phases introduce them.
  */
+import type { EnemyId } from '../data/enemies';
+import type { TowerId } from '../data/towers';
+
+export type GameOverResult = 'victory' | 'defeat';
 
 export interface GameEvents {
   runStarted: { seed: number };
   pausedChanged: { paused: boolean };
   speedChanged: { speed: number };
+  goldChanged: { gold: number; delta: number };
+  castleDamaged: { hp: number; damage: number };
+  waveStarted: { wave: number; total: number };
+  waveCompleted: { wave: number; bonus: number };
+  enemySpawned: { id: number; type: EnemyId };
+  enemyKilled: { id: number; type: EnemyId; gold: number; x: number; z: number; towerId: number };
+  enemyLeaked: { id: number; type: EnemyId; damage: number };
+  towerPlaced: { id: number; type: TowerId; x: number; z: number };
+  projectileFired: { id: number; towerId: number };
+  gameOver: { result: GameOverResult; wave: number };
 }
 
 type Handler<P> = (payload: P) => void;

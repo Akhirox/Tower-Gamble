@@ -333,12 +333,12 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 **Terminé quand :** `npm run dev` affiche le menu puis une scène 3D fluide (60 FPS) où l'on navigue avec la caméra et où la case sous la souris est surlignée, et `npm test` passe.
 
 ### Phase 1 — Cœur du Tower Defense
-- [ ] Une **map fixe** faite de 3 tuiles codées en dur (Château, Ligne droite, Virage), en utilisant déjà le format de tuile 7 × 7 de §3.1, pour ne pas avoir à le refaire.
-- [ ] Les ennemis (Gobelin seulement, un cube vert avec des yeux) suivent la chaîne de cases jusqu'au château, en douceur. Le château perd des PV quand ils arrivent. Barres de vie au-dessus des ennemis.
-- [ ] Tour Arbalète posable (fantôme, cercle de portée au sol, cases valides en vert et invalides en rouge), qui cible le « Premier » ennemi, avec des projectiles.
-- [ ] Or (gains par kill, coût des tours), affichage des PV, de l'or et du numéro de vague.
-- [ ] 5 vagues simples, écrans de victoire et de défaite.
-- [ ] Vitesse ×1 / ×2, pause.
+- [x] Une **map fixe** faite de 3 tuiles codées en dur (Château, Ligne droite, Virage), en utilisant déjà le format de tuile 7 × 7 de §3.1, pour ne pas avoir à le refaire.
+- [x] Les ennemis (Gobelin seulement, un cube vert avec des yeux) suivent la chaîne de cases jusqu'au château, en douceur. Le château perd des PV quand ils arrivent. Barres de vie au-dessus des ennemis.
+- [x] Tour Arbalète posable (fantôme, cercle de portée au sol, cases valides en vert et invalides en rouge), qui cible le « Premier » ennemi, avec des projectiles.
+- [x] Or (gains par kill, coût des tours), affichage des PV, de l'or et du numéro de vague.
+- [x] 5 vagues simples, écrans de victoire et de défaite.
+- [x] Vitesse ×1 / ×2, pause.
 
 **Terminé quand :** on peut gagner ou perdre une partie de 5 vagues avec des Arbalètes.
 

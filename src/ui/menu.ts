@@ -10,7 +10,7 @@ export class MainMenu {
         <h1 class="menu__title">Tour de Chance</h1>
         <p class="menu__subtitle">Défendez le château. Pariez. Forgez. Risquez.</p>
         <button type="button" class="btn btn--primary" data-action="new-game">Nouvelle partie</button>
-        <p class="menu__hint">Prototype · Phase 0</p>
+        <p class="menu__hint">Prototype · Phase 1</p>
       </div>`;
     const button = this.element.querySelector<HTMLButtonElement>('[data-action="new-game"]');
     button?.addEventListener('click', () => onNewGame());

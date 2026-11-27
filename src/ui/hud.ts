@@ -1,45 +1,156 @@
+import type { GameOverResult } from '../core/events';
 import type { GridCell } from '../core/map/grid';
+import type { Run } from '../core/runState';
+import { AVAILABLE_TOWERS, TOWERS, type TowerId } from '../data/towers';
 
 const KIND_LABELS: Record<GridCell['kind'], string> = {
   grass: 'Herbe',
-  path: 'Chemin',
   rock: 'Roche',
+  path: 'Chemin',
+  castle: 'Château',
 };
 
-/** Controls reminder + F1 debug panel (seed, FPS, hovered cell). */
+export interface HudCallbacks {
+  onStartWave(): void;
+  onTogglePause(): void;
+  onCycleSpeed(): void;
+  onSelectTower(type: TowerId): void;
+  onRestart(): void;
+  onMenu(): void;
+}
+
+export interface HudState {
+  run: Run;
+  paused: boolean;
+  speed: number;
+  building: TowerId | null;
+  cell: GridCell | undefined;
+  zoom: number;
+}
+
+export interface EndStats {
+  wave: number;
+  totalWaves: number;
+  kills: number;
+  towers: number;
+  castleHp: number;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  html = '',
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  e.className = className;
+  if (html) e.innerHTML = html;
+  return e;
+}
+
+/** In-game interface: resources, wave controls, build bar, messages, end screen, debug. */
 export class Hud {
-  private readonly root: HTMLDivElement;
-  private readonly debug: HTMLDivElement;
+  private readonly root = el('div', 'hud');
+  private readonly hp = el('span', 'stat__value');
+  private readonly gold = el('span', 'stat__value');
+  private readonly wave = el('span', 'stat__value');
+  private readonly startBtn = el('button', 'btn btn--primary hud__start');
+  private readonly waveInfo = el('div', 'hud__wave-info');
+  private readonly pauseBtn = el('button', 'btn btn--small');
+  private readonly speedBtn = el('button', 'btn btn--small');
+  private readonly towerBtns = new Map<TowerId, HTMLButtonElement>();
+  private readonly pauseOverlay = el('div', 'hud__paused', 'PAUSE');
+  private readonly toastBox = el('div', 'hud__toast');
+  private readonly bannerBox = el('div', 'hud__banner');
+  private readonly debug = el('div', 'hud__debug');
+  private readonly end = el('div', 'end');
   private debugVisible = false;
+  private toastTimer = 0;
+  private bannerTimer = 0;
   private frames = 0;
   private fpsTime = 0;
   private fps = 0;
+  private lastText = new Map<HTMLElement, string>();
 
-  constructor(parent: HTMLElement) {
-    this.root = document.createElement('div');
-    this.root.className = 'hud';
-    this.root.innerHTML = `
-      <div class="hud__help">
-        <kbd>ZQSD</kbd>/<kbd>WASD</kbd> ou glisser : déplacer ·
-        <kbd>Molette</kbd> : zoom ·
-        <kbd>A</kbd>/<kbd>E</kbd> (<kbd>Q</kbd>/<kbd>E</kbd> en QWERTY) : rotation ·
-        <kbd>C</kbd> : château ·
-        <kbd>F1</kbd> : debug
-      </div>`;
-    this.debug = document.createElement('div');
-    this.debug.className = 'hud__debug';
+  constructor(
+    parent: HTMLElement,
+    private readonly cb: HudCallbacks,
+  ) {
+    const top = el('div', 'hud__top');
+    const stat = (icon: string, label: string, value: HTMLElement) => {
+      const s = el('div', 'stat', `<span class="stat__icon">${icon}</span>`);
+      s.title = label;
+      s.appendChild(value);
+      return s;
+    };
+    top.append(stat('❤️', 'Points de vie du château', this.hp));
+    top.append(stat('🪙', 'Or', this.gold));
+    top.append(stat('⚔️', 'Vague', this.wave));
+
+    const controls = el('div', 'hud__controls');
+    this.pauseBtn.title = 'Pause (Espace)';
+    this.speedBtn.title = 'Vitesse (F)';
+    this.pauseBtn.addEventListener('click', () => cb.onTogglePause());
+    this.speedBtn.addEventListener('click', () => cb.onCycleSpeed());
+    controls.append(this.pauseBtn, this.speedBtn);
+
+    const waveBox = el('div', 'hud__wave');
+    this.startBtn.addEventListener('click', () => cb.onStartWave());
+    this.startBtn.title = 'Lancer la vague (Entrée)';
+    waveBox.append(this.waveInfo, this.startBtn);
+
+    const build = el('div', 'hud__build');
+    AVAILABLE_TOWERS.forEach((id, i) => {
+      const def = TOWERS[id];
+      const btn = el(
+        'button',
+        'tower-card',
+        `<span class="tower-card__key">${i + 1}</span>
+         <span class="tower-card__name">${def.name}</span>
+         <span class="tower-card__cost">🪙 ${def.cost}</span>`,
+      );
+      btn.title = `${def.name} : ${def.damage} dégâts, ${def.fireRate} tirs/s, portée ${def.range} cases`;
+      btn.addEventListener('click', () => cb.onSelectTower(id));
+      this.towerBtns.set(id, btn);
+      build.append(btn);
+    });
+
+    const help = el(
+      'div',
+      'hud__help',
+      `<kbd>ZQSD</kbd> ou glisser : déplacer · <kbd>Molette</kbd> : zoom ·
+       <kbd>A</kbd>/<kbd>E</kbd> : rotation · <kbd>C</kbd> : château ·
+       <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler · <kbd>F1</kbd> : debug`,
+    );
+
     this.debug.hidden = true;
-    this.root.appendChild(this.debug);
-    parent.appendChild(this.root);
+    this.end.hidden = true;
+    this.root.append(
+      top,
+      controls,
+      waveBox,
+      build,
+      help,
+      this.pauseOverlay,
+      this.toastBox,
+      this.bannerBox,
+      this.debug,
+    );
+    parent.append(this.root, this.end);
     this.hide();
   }
 
   show(): void {
     this.root.hidden = false;
+    this.end.hidden = true;
   }
 
   hide(): void {
     this.root.hidden = true;
+    this.end.hidden = true;
+  }
+
+  get isDebugVisible(): boolean {
+    return this.debugVisible;
   }
 
   toggleDebug(): void {
@@ -47,8 +158,89 @@ export class Hud {
     this.debug.hidden = !this.debugVisible;
   }
 
+  toast(message: string): void {
+    this.toastBox.textContent = message;
+    this.toastBox.classList.add('is-visible');
+    this.toastTimer = 1.8;
+  }
+
+  banner(message: string): void {
+    this.bannerBox.textContent = message;
+    this.bannerBox.classList.remove('is-visible');
+    void this.bannerBox.offsetWidth; // restart the CSS animation
+    this.bannerBox.classList.add('is-visible');
+    this.bannerTimer = 2.2;
+  }
+
+  showEnd(result: GameOverResult, stats: EndStats): void {
+    const win = result === 'victory';
+    this.end.className = `end ${win ? 'end--win' : 'end--lose'}`;
+    this.end.innerHTML = `
+      <div class="end__panel">
+        <h2 class="end__title">${win ? 'Victoire !' : 'Défaite…'}</h2>
+        <p class="end__subtitle">${
+          win
+            ? 'Le château tient bon. Les orcs rentrent bredouilles.'
+            : 'Les gobelins ont envahi le château.'
+        }</p>
+        <ul class="end__stats">
+          <li><span>Vague atteinte</span><b>${stats.wave} / ${stats.totalWaves}</b></li>
+          <li><span>Ennemis tués</span><b>${stats.kills}</b></li>
+          <li><span>Tours construites</span><b>${stats.towers}</b></li>
+          <li><span>PV du château</span><b>${stats.castleHp}</b></li>
+        </ul>
+        <div class="end__actions">
+          <button type="button" class="btn btn--primary" data-action="restart">Rejouer</button>
+          <button type="button" class="btn btn--ghost" data-action="menu">Menu</button>
+        </div>
+      </div>`;
+    this.end
+      .querySelector('[data-action="restart"]')
+      ?.addEventListener('click', () => this.cb.onRestart());
+    this.end
+      .querySelector('[data-action="menu"]')
+      ?.addEventListener('click', () => this.cb.onMenu());
+    this.end.hidden = false;
+  }
+
   /** Call every frame with real elapsed seconds. */
-  update(dt: number, info: { seed: number; cell: GridCell | undefined; zoom: number }): void {
+  update(dt: number, s: HudState): void {
+    const { run } = s;
+    this.setText(this.hp, `${run.castleHp}`);
+    this.setText(this.gold, `${run.gold}`);
+    this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
+    this.setText(this.pauseBtn, s.paused ? '▶ Reprendre' : '⏸ Pause');
+    this.setText(this.speedBtn, `⏩ ×${s.speed}`);
+    this.speedBtn.classList.toggle('is-active', s.speed > 1);
+
+    const prep = run.phase === 'prep';
+    this.startBtn.hidden = !prep;
+    this.setText(this.startBtn, `Lancer la vague ${run.wave + 1} ▶`);
+    const alive = run.enemies.length;
+    this.setText(
+      this.waveInfo,
+      run.phase === 'wave'
+        ? `Vague ${run.wave} en cours · ${alive} ennemi${alive > 1 ? 's' : ''} sur le terrain`
+        : prep
+          ? 'Préparez vos défenses'
+          : '',
+    );
+
+    for (const [id, btn] of this.towerBtns) {
+      btn.classList.toggle('is-selected', s.building === id);
+      btn.classList.toggle('is-disabled', run.gold < TOWERS[id].cost);
+    }
+    this.pauseOverlay.hidden = !s.paused || run.isOver;
+
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.toastBox.classList.remove('is-visible');
+    }
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) this.bannerBox.classList.remove('is-visible');
+    }
+
     this.frames++;
     this.fpsTime += dt;
     if (this.fpsTime >= 0.5) {
@@ -57,8 +249,19 @@ export class Hud {
       this.fpsTime = 0;
     }
     if (!this.debugVisible) return;
-    const c = info.cell;
+    const c = s.cell;
     const cell = c ? `(${c.x}, ${c.z}) h=${c.h} · ${KIND_LABELS[c.kind]}` : '—';
-    this.debug.textContent = `Seed : ${info.seed}\nFPS : ${this.fps}\nCase : ${cell}\nZoom : ${info.zoom.toFixed(1)}`;
+    this.setText(
+      this.debug,
+      `Seed : ${run.seed}\nFPS : ${this.fps}\nCase : ${cell}\nZoom : ${s.zoom.toFixed(1)}\n` +
+        `Ennemis : ${run.enemies.length} · Projectiles : ${run.projectiles.length}\n\n` +
+        `[G] +500 or   [K] tuer tous les ennemis`,
+    );
+  }
+
+  private setText(e: HTMLElement, text: string): void {
+    if (this.lastText.get(e) === text) return;
+    this.lastText.set(e, text);
+    e.textContent = text;
   }
 }

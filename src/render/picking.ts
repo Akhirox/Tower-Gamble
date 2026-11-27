@@ -80,7 +80,9 @@ export class CellHighlight {
     this.object.renderOrder = 10;
   }
 
-  show(cell: GridCell | undefined, dt: number): void {
+  show(cell: GridCell | undefined, dt: number, color: number = COLORS.highlight): void {
+    this.fill.material.color.setHex(color);
+    this.outline.material.color.setHex(color);
     if (!cell) {
       this.object.visible = false;
       return;

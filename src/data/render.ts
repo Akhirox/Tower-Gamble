@@ -21,6 +21,38 @@ export const COLORS = {
   castleScale: 1.5,
   /** Per-instance brightness jitter (+/-) to break up flat colour. */
   tintJitter: 0.06,
+  valid: 0x4ade80,
+  invalid: 0xf05252,
+  goblin: 0x5fae3a,
+  eyeWhite: 0xffffff,
+  eyePupil: 0x1a1a1a,
+  hpBack: 0x2a1a1a,
+  hpHigh: 0x4ade80,
+  hpLow: 0xf05252,
+  towerStone: 0x9a968e,
+  towerWood: 0x8a5a2b,
+  crossbow: 0x5a3a1c,
+  bowString: 0xd8d0c0,
+  bolt: 0x3b2a1a,
+  portalStone: 0x4a4550,
+  portalGlow: 0xb23cff,
+} as const;
+
+/** Entity look & feel (world units unless noted). */
+export const ENTITY_VIEW = {
+  goblinSize: 0.42,
+  /** Walk bobbing amplitude and frequency (Hz). */
+  bobAmplitude: 0.04,
+  bobFrequency: 3,
+  hpBarWidth: 0.6,
+  hpBarHeight: 0.08,
+  hpBarOffsetY: 0.75,
+  /** Height above the tower cell where bolts leave the crossbow. */
+  boltLaunchHeight: 0.95,
+  /** Height (above ground) where bolts hit goblins. */
+  boltHitHeight: 0.25,
+  /** Ghost tower opacity while placing. */
+  ghostOpacity: 0.55,
 } as const;
 
 export const CAMERA = {

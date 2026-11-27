@@ -2,28 +2,30 @@ import { WORLD } from '../data/render';
 
 /**
  * The only place that converts grid coordinates to world space.
- * Grid cell (x, z) is centred at world (x * cellSize - offsetX, ?, z * cellSize - offsetZ),
- * where the offset centres the map on the origin.
+ * Grid cell (x, z) is centred at world ((x - originX) * cellSize, ?, (z - originZ) * cellSize),
+ * so the origin cell (the castle) sits at the world origin.
  */
 export class GridSpace {
-  readonly offsetX: number;
-  readonly offsetZ: number;
-
-  constructor(width: number, depth: number) {
-    this.offsetX = ((width - 1) * WORLD.cellSize) / 2;
-    this.offsetZ = ((depth - 1) * WORLD.cellSize) / 2;
-  }
+  constructor(
+    readonly originX = 0,
+    readonly originZ = 0,
+  ) {}
 
   toWorldX(x: number): number {
-    return x * WORLD.cellSize - this.offsetX;
+    return (x - this.originX) * WORLD.cellSize;
   }
 
   toWorldZ(z: number): number {
-    return z * WORLD.cellSize - this.offsetZ;
+    return (z - this.originZ) * WORLD.cellSize;
   }
 
   /** Height (world Y) of the top face of a column of level h. */
   topY(h: number): number {
     return WORLD.baseHeight + h * WORLD.levelHeight;
+  }
+
+  /** World length of a distance expressed in cells. */
+  toWorldLength(cells: number): number {
+    return cells * WORLD.cellSize;
   }
 }

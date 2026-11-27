@@ -40,6 +40,8 @@ export class IsoCameraController {
 
   /** Called on a press/release that did not turn into a drag. */
   onClick: ((event: PointerEvent) => void) | null = null;
+  /** Called on a right-button press/release that did not turn into a drag. */
+  onRightClick: ((event: PointerEvent) => void) | null = null;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -186,7 +188,9 @@ export class IsoCameraController {
     this.pointer = null;
     this.dom.style.cursor = '';
     if (this.dom.hasPointerCapture(e.pointerId)) this.dom.releasePointerCapture(e.pointerId);
-    if (!p.dragging && e.button === 0) this.onClick?.(e);
+    if (p.dragging) return;
+    if (e.button === 0) this.onClick?.(e);
+    else if (e.button === 2) this.onRightClick?.(e);
   }
 
   /** Moves the goal target along the ground, relative to the goal yaw. */
