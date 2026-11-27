@@ -4,7 +4,7 @@ import { DIR_VECTORS } from '../core/map/tile';
 import type { Run } from '../core/runState';
 import type { TowerId } from '../data/towers';
 import { BIOME_LOOK, COLORS } from '../data/render';
-import { createCastleMesh } from './castleView';
+import { animateCastle, createCastleMesh } from './castleView';
 import { GridSpace } from './coords';
 import { EnemyViews } from './enemyViews';
 import { FxView } from './fx';
@@ -72,6 +72,17 @@ export class WorldView {
       this.space.topY(0),
       this.space.toWorldZ(map.castle.z),
     );
+    // The gate (+Z of the model) faces the path leaving the castle.
+    const exit = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ].find(
+      ([dx, dz]) =>
+        map.getCell(map.castle.x + (dx ?? 0), map.castle.z + (dz ?? 0))?.kind === 'path',
+    );
+    if (exit) this.castle.rotation.y = Math.atan2(exit[0] ?? 0, exit[1] ?? 0);
     this.towers = new TowerViews(this.space, heightAt);
     this.enemies = new EnemyViews(this.space);
     this.projectiles = new ProjectileViews(this.space, heightAt);
@@ -178,6 +189,7 @@ export class WorldView {
     this.treeFell.update(dt);
     this.cameraPosition.copy(camera.position);
     for (const p of this.portals) p.update(this.time);
+    animateCastle(this.castle, this.time);
     this.towers.sync(this.run.towers, dt);
     this.mines.sync(this.run.mines);
     this.chests.sync(this.run.chests, dt);

@@ -1,3 +1,4 @@
+import { FLOWER_LOOK } from '../data/castleLook';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cellKey, type CellKind, type GridCell } from '../core/map/grid';
@@ -248,6 +249,44 @@ interface Batch {
   instances: Instance[];
   colors: THREE.Color[];
   mesh: THREE.InstancedMesh | null;
+}
+
+/** Height of a flower head above the ground (before the per-flower scale). */
+const FLOWER_HEAD_Y = 0.14;
+
+/** A thin stem with one small leaf. */
+function createFlowerStemGeometry(): THREE.BufferGeometry {
+  const stem = new THREE.CylinderGeometry(0.008, 0.01, FLOWER_HEAD_Y, 4).translate(
+    0,
+    FLOWER_HEAD_Y / 2,
+    0,
+  );
+  const leaf = new THREE.BoxGeometry(0.05, 0.008, 0.022)
+    .rotateZ(0.5)
+    .translate(0.025, FLOWER_HEAD_Y * 0.45, 0);
+  const merged = mergeGeometries([stem.toNonIndexed(), leaf.toNonIndexed()]);
+  stem.dispose();
+  leaf.dispose();
+  return merged ?? new THREE.BufferGeometry();
+}
+
+/** Five round petals around the centre, slightly cupped. */
+function createFlowerHeadGeometry(): THREE.BufferGeometry {
+  const petals: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const petal = new THREE.SphereGeometry(0.028, 6, 4)
+      .scale(1, 0.35, 0.7)
+      .rotateZ(0.25)
+      .translate(0.03, 0, 0)
+      .rotateY(a)
+      .translate(0, FLOWER_HEAD_Y, 0);
+    petals.push(petal.toNonIndexed());
+    petal.dispose();
+  }
+  const merged = mergeGeometries(petals);
+  for (const p of petals) p.dispose();
+  return merged ?? new THREE.BufferGeometry();
 }
 
 /** Shared clock of the swaying trees (one uniform for every leaves material). */
@@ -521,10 +560,12 @@ export class TerrainView {
       texturedMaterial('stone', COLORS.grave),
       true,
     );
+    this.addBatch('flowers:stem', createFlowerStemGeometry(), lambert(FLOWER_LOOK.stem), false);
+    this.addBatch('flowers', createFlowerHeadGeometry(), lambert(0xffffff), false);
     this.addBatch(
-      'flowers',
-      new THREE.BoxGeometry(0.07, 0.1, 0.07).translate(0, 0.05, 0),
-      lambert(0xffffff),
+      'flowers:heart',
+      new THREE.SphereGeometry(0.018, 6, 4).translate(0, FLOWER_HEAD_Y + 0.012, 0),
+      lambert(FLOWER_LOOK.heart),
       false,
     );
     // Ground details: grass tufts and pebbles (instance colour = biome colour).
@@ -756,15 +797,14 @@ export class TerrainView {
         }
         break;
       case 'flowers':
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < FLOWER_LOOK.count; i++) {
           const pickIndex = Math.floor(hash(c.x, c.z, 10 + i) * COLORS.flowerColors.length);
-          place(
-            'flowers',
-            new THREE.Color(COLORS.flowerColors[pickIndex] ?? 0xffffff),
-            (hash(c.x, c.z, 20 + i) - 0.5) * 0.6,
-            (hash(c.x, c.z, 30 + i) - 0.5) * 0.6,
-            1,
-          );
+          const dx = (hash(c.x, c.z, 20 + i) - 0.5) * 0.62;
+          const dz = (hash(c.x, c.z, 30 + i) - 0.5) * 0.62;
+          const s = 0.8 + hash(c.x, c.z, 40 + i) * 0.45;
+          place('flowers:stem', undefined, dx, dz, s);
+          place('flowers', new THREE.Color(COLORS.flowerColors[pickIndex] ?? 0xffffff), dx, dz, s);
+          place('flowers:heart', undefined, dx, dz, s);
         }
         break;
     }
