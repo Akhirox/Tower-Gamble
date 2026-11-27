@@ -4,6 +4,7 @@ import { parseTemplate } from '../core/map/tile';
 import { TEMPLATES_BY_TYPE } from '../core/map/tileTemplates';
 import type { Run } from '../core/runState';
 import { FEATURES, RARITIES, type ExpansionType } from '../data/tiles';
+import { markEntering } from './fx';
 
 export const TILE_TYPE_INFO: Record<ExpansionType, { name: string; hint: string }> = {
   straight: { name: 'Ligne droite', hint: 'Allonge le chemin.' },
@@ -51,6 +52,8 @@ export class ExpansionPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
   private readonly isPressed: () => boolean;
+  /** Rerolls count and selection last rendered: a change deals the cards again. */
+  private dealtKey = '';
 
   constructor(
     parent: HTMLElement,
@@ -78,6 +81,9 @@ export class ExpansionPanel {
       this.renderedKey = '';
       return;
     }
+    const dealKey = `${choice.rerolls}|${selected}`;
+    if (this.element.hidden || dealKey !== this.dealtKey) markEntering(this.element);
+    this.dealtKey = dealKey;
     this.element.hidden = false;
     const key = `${choice.rerolls}|${selected}|${run.gold}|${layoutCount}|${choice.offers.length}`;
     if (key === this.renderedKey || this.isPressed()) return;
@@ -121,7 +127,7 @@ export class ExpansionPanel {
         const border = o.mystery ? '#a070e0' : o.cursed ? '#9a3fd0' : rarity.color;
         return `
           <button type="button" class="tile-card ${o.cursed && !o.mystery ? 'is-cursed' : ''} ${o.mystery ? 'is-mystery' : ''}"
-            style="--rarity:${border}" data-action="pick" data-index="${i}">
+            style="--rarity:${border};--i:${i}" data-action="pick" data-index="${i}">
             <canvas class="tile-card__mini" width="70" height="70" data-index="${i}"></canvas>
             <span class="tile-card__rarity">${o.mystery ? '???' : rarity.name}</span>
             <span class="tile-card__name">${title}</span>

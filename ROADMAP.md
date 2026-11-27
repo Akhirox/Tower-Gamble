@@ -1,4 +1,4 @@
-# ROADMAP — "Tour de Chance" (titre provisoire)
+# ROADMAP — « Tower Gambler »
 
 > Tower Defense roguelite en **3D low-poly** dans un univers fantasy (orcs, trolls, gobelins), inspiré de **Rogue Tower** (map procédurale à base de tuiles qui s'étend, relief, boucle roguelite) et de **Bloons TD 6** (profondeur des tours, chemins d'upgrade), avec une **couche de gambling** au cœur du gameplay.
 > Aucun argent réel, aucune microtransaction : le gambling est 100 % in-game.
@@ -275,15 +275,15 @@ tests/
 
 | Pari | Condition | Cote |
 |---|---|---|
-| Sans fuite | Aucun ennemi n'atteint le château | ×1,5 |
-| Blitz | La vague est terminée en moins de X secondes (X est calculé et affiché) | ×2,0 |
-| Bâtisseur paresseux | Aucune construction ni amélioration pendant la vague | ×1,8 |
+| Sans fuite | Aucun ennemi n'atteint le château | ×1,35 |
+| Blitz | La vague est terminée en moins de X secondes (X est calculé et affiché) | ×1,6 |
+| Bâtisseur paresseux | Aucune construction ni amélioration pendant la vague | ×1,12 |
 | Artilleur | Plus de 50 % des kills sont faits par des Canons | ×2,2 |
-| Massacre | Tuer 10 ennemis en moins de 3 secondes | ×2,5 |
-| Coup de grâce | Le Troll ou le boss est achevé par une Tour de Sorcier | ×2,5 |
-| Chasseur de primes | Tuer le Trésorier gobelin s'il apparaît (pari annulé et remboursé s'il n'apparaît pas) | ×4,0 |
+| Massacre | Tuer 6 ennemis en moins de 3 secondes | ×2,7 |
+| Coup de grâce | Le Troll ou le boss est achevé par une Tour de Sorcier | ×3,0 |
+| Chasseur de primes | Tuer le Trésorier gobelin s'il apparaît (pari annulé et remboursé s'il n'apparaît pas) | ×2,5 |
 
-- Les cotes sont stockées dans `data/bets.ts`. À terme, elles pourront être ajustées selon la difficulté réelle mesurée (voir Phase 9).
+- Les cotes sont stockées dans `data/bets.ts`. Elles ont été ajustées avec le simulateur en Phase 9 (valeurs ci-dessus ; l'ancienne version était ×1,5 / ×2 / ×1,8 / ×2,2 / ×2,5 (10 kills) / ×2,5 / ×4).
 - **UI** : pendant la vague, une jauge en haut de l'écran montre la progression du pari (par exemple le chrono pour Blitz). La résolution se fait avec un tampon « GAGNÉ » ou « PERDU » et une pluie de pièces.
 
 ### 3.9 🎰 MACHINE À SOUS FACULTATIVE (gambling n°3)
@@ -376,11 +376,11 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 | Menace | Ce qui s'ajoute (cumulatif) | Crânes d'or gagnés |
 |---|---|---|
 | 0 · Normal | — | ×1 |
-| 1 | Ennemis +15 % de PV | ×1,25 |
-| 2 | Tours et améliorations +10 % plus chères | ×1,5 |
-| 3 | Ennemis +10 % de vitesse | ×1,75 |
-| 4 | Château à 15 PV au lieu de 20 | ×2 |
-| 5 | Les boss ont +50 % de PV et la vague 20 est une vague d'élite | ×2,5 |
+| 1 | Ennemis +5 % de PV | ×1,25 |
+| 2 | Ennemis +5 % de vitesse | ×1,5 |
+| 3 | Château à 16 PV au lieu de 20 | ×1,75 |
+| 4 | Tours et améliorations +5 % plus chères | ×2 |
+| 5 | Ennemis encore +5 % de PV, boss +25 % de PV, et la vague 20 est une vague d'élite (+50 % d'ennemis) | ×2,5 |
 
 - Les malus de Menace sont toujours affichés avant de lancer la partie. La Menace ne touche jamais aux probabilités du gambling (garde-fou : les cotes affichées restent vraies).
 - Bonus de biome sur les Crânes d'or : Plaine ×1, Marais ×1,25, Forteresse ×1,5 (cumulé avec la Menace).
@@ -512,7 +512,7 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > **Notes de la Phase 5**
 > - La mise quitte l'or dès que le pari est pris : elle est donc réellement impossible à dépenser. Si le pari est gagné, on récupère mise × cote. On peut annuler un pari tant que la vague n'a pas commencé.
 > - Le pari se prend après le choix de la tuile et de la carte. Une défaite perd les paris en cours.
-> - Blitz : la limite vaut l'heure de la dernière apparition + 55 % du temps de marche d'un ennemi moyen sur le chemin le plus court, arrondie à la seconde supérieure (`BET_RULES.blitzWalkFraction`).
+> - Blitz : la limite vaut l'heure de la dernière apparition + 65 % du temps de marche (55 % avant la Phase 9) d'un ennemi moyen sur le chemin le plus court, arrondie à la seconde supérieure (`BET_RULES.blitzWalkFraction`).
 > - Coup de grâce n'est proposé que si la vague contient un Troll ou le boss et que la Tour de Sorcier est débloquée ; il est gagné dès qu'un de ces ennemis est achevé par un Sorcier. Artilleur demande que le Canon soit débloqué.
 > - « Chasseur de primes » est prêt (remboursé si le Trésorier ne vient pas), mais il ne sera proposé qu'à partir de la Phase 6, quand le Trésorier gobelin existera.
 > - Bâtisseur paresseux : poser une tour, améliorer, forger ou construire une Mine pendant la vague fait perdre le pari (vendre ou abattre un arbre non).
@@ -606,12 +606,31 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > Notes : ennemis rigés (bassin, torse, tête, bras et jambes sur pivots) avec cycle de marche calé sur la distance réellement parcourue, loup à 4 pattes, crapaud qui s'accroupit avant de bondir, bélier aux roues qui tournent (`render/enemyModels.ts`, réglages dans `data/enemyLook.ts`). Tours reconstruites avec un recul au tir et des pièces visibles par niveau d'amélioration (`data/towerLook.ts`). 13 textures pixel art 16×16 générées au lancement (`render/textures.ts`), teintées par la couleur du biome ; la bande herbeuse des côtés ne s'étire pas avec la hauteur. Icônes : 55 icônes pixel art dessinées en texte dans `data/icons.ts` ; les textes utilisent des jetons `:coin:` remplacés automatiquement à l'affichage (`ui/icons.ts`, `watchIcons`). Il reste ★ ✕ ✔ ✖ comme simples caractères.
 
 ### Phase 9 — Équilibrage et simulation
-- [ ] **Simulateur headless** (`npm run sim`) qui utilise `src/core/` sans Three.js : il joue N runs avec une IA simple (par ex. une stratégie gloutonne) et exporte un CSV (vague atteinte, or, résultats des paris, des forges et de la machine à sous).
-- [ ] Ajuster les cotes des paris pour que l'espérance soit d'environ +5 à +15 % pour un joueur compétent (le skill doit payer).
-- [ ] Ajuster la difficulté pour qu'un joueur novice atteigne en moyenne les vagues 10 à 14 dans la Plaine en Menace 0, et que chaque biome et chaque Menace soient un cran au-dessus du précédent.
+- [x] **Simulateur headless** (`npm run sim`) qui utilise `src/core/` sans Three.js : il joue N runs avec une IA simple (par ex. une stratégie gloutonne) et exporte un CSV (vague atteinte, or, résultats des paris, des forges et de la machine à sous).
+- [x] Ajuster les cotes des paris pour que l'espérance soit d'environ +5 à +15 % pour un joueur compétent (le skill doit payer).
+- [x] Ajuster la difficulté pour qu'un joueur novice atteigne en moyenne les vagues 10 à 14 dans la Plaine en Menace 0, et que chaque biome et chaque Menace soient un cran au-dessus du précédent.
 - [ ] Session de playtest : noter les moments « wow » et les moments « injuste ».
 
 **Terminé quand :** le prototype est envoyé à 3 personnes et que leurs retours sont notés dans `PLAYTEST.md`.
+
+> Notes (simulation, 100 parties par case, seeds 1 à 100 ; « victoires · vague médiane », avant → après) :
+> - **Simulateur** : `npm run sim` (`scripts/sim.ts`, lancé avec `tsx`, plusieurs processus en parallèle, ~3 min pour 5 400 parties). IA dans `src/sim/ai.ts` (réglages dans `data/sim.ts`), partagée avec les tests. 3 stratégies : `greedy` (construit et améliore, n'ouvre pas les coffres, ne joue jamais), `cautious` (+ ouvre coffres et ruines, utilise ses jetons et pierres), `gambler` (+ forge avec l'or en trop, paris qu'elle pense gagner, Roue tous les 3 vagues). CSV dans `sim-results/` (une ligne par partie, plus un CSV de **tous** les paris possibles à chaque vague, joués « à blanc » pour mesurer leurs vraies chances).
+> - **Paris** : « Bâtisseur paresseux » à ×1,8 était de l'or gratuit (gagné 94 % du temps : on ne le perd qu'en perdant la partie) et faisait passer l'IA joueuse de 64 % à 82 % de victoires. Massacre (10 kills en 3 s) n'était jamais gagné (0,2 %), Blitz presque jamais (7 %). Nouvelles valeurs : Sans fuite ×1,35 · Blitz ×1,6 avec une limite plus large (65 % du temps de marche au lieu de 55 %) · Bâtisseur paresseux ×1,12 · Massacre **6** kills en 3 s ×2,7 · Coup de grâce ×3 · Chasseur de primes ×2,5 · Artilleur inchangé ×2,2 (l'IA ne fait pas de build Canon, pas mesurable). Espérance mesurée par pari (1 = rentrer dans ses frais) : pari pris à l'aveugle 0,2 à 0,4 pour Blitz / Massacre / Coup de grâce, ~1,04 pour Sans fuite / Paresseux / Primes ; pari choisi par un joueur qui regarde la vague précédente : Sans fuite 1,06-1,10, Blitz 1,03-1,12, Paresseux 1,04, Massacre 0,9-1,2, Coup de grâce 0,95-1,13, Primes 1,11. L'IA joueuse gagne au total +19 % sur ses mises (elle choisit le meilleur des 3 paris). La Roue du Chaman rend −16 % de l'or misé (cible −15 %, inchangée).
+> - **Difficulté** : la Plaine M0 n'a pas bougé. Forteresse adoucie au début et durcie à la fin (moins « tout ou rien ») : Orc à bouclier 180 PV / armure 5 (au lieu de 150 / 7, les Arbalètes servent à nouveau), Bélier 1 100 PV dès la vague 11 (au lieu de 800 dès la 9). Menaces refaites en petits crans, car l'IA s'écroule au moindre malus (+15 % de PV divisait ses victoires par 3) : M1 ennemis +5 % PV, M2 +5 % vitesse, M3 château 16 PV, M4 prix +5 %, M5 encore +5 % PV, boss +25 % PV et vague 20 d'élite (+50 %). Un boss ×2 faisait un mur à la vague 10 ; le « Château à 15 PV » aussi (le Chef de guerre enlève 10 PV).
+>
+> | IA gloutonne | M0 | M1 | M2 | M3 | M4 | M5 |
+> |---|---|---|---|---|---|---|
+> | Plaine | 48 % · 17,5 → 48 % · 17,5 | 17 % · 12 → 34 % · 15 | 3 % · 10 → 25 % · 14 | 0 % · 9 → 21 % · 13 | 0 % · 9 → 17 % · 11 | 0 % · 9 → 7 % · 10 |
+> | Marais | 22 % · 14 → 22 % · 14 | 6 % · 12 → 15 % · 14 | 1 % · 11 → 10 % · 13 | 0 % · 11 → 9 % · 12 | 0 % · 10 → 2 % · 12 | 0 % · 10 → 0 % · 11,5 |
+> | Forteresse | 33 % · 13 → 17 % · 13 | 6 % · 9 → 8 % · 12 | 0 % · 9 → 4 % · 11 | 0 % · 8 → 3 % · 11 | 0 % · 8 → 0 % · 9 | 0 % · 8 → 0 % · 8 |
+>
+> | IA joueuse | M0 | M1 | M2 | M3 | M4 | M5 |
+> |---|---|---|---|---|---|---|
+> | Plaine | 68 % · 20 → 57 % · 20 | 42 % · 15,5 → 44 % · 16 | 14 % · 11 → 34 % · 14 | 9 % · 9 → 34 % · 13,5 | 5 % · 8,5 → 18 % · 10 | 5 % · 8,5 → 11 % · 9 |
+> | Marais | 46 % · 20 → 31 % · 15 | 15 % · 13 → 24 % · 14 | 8 % · 12 → 18 % · 13,5 | 5 % · 11 → 12 % · 13 | 3 % · 10 → 15 % · 12 | 2 % · 10 → 5 % · 11 |
+> | Forteresse | 47 % · 15 → 23 % · 12,5 | 28 % · 10 → 15 % · 12 | 7 % · 8 → 11 % · 11 | 6 % · 8 → 9 % · 10 | 1 % · 7 → 3 % · 9 | 1 % · 7 → 0 % · 9 |
+>
+> L'IA « prudente » (coffres sans jamais miser) fait Plaine 64 / Marais 37 / Forteresse 28 % en M0 : jouer les paris n'est plus obligatoire pour gagner. L'IA gloutonne atteint en moyenne la vague 16,6 en Plaine M0 (au-dessus de la cible 10-14), gardé tel quel car le ressenti du playtest est bon. Les M4-M5 du Marais et de la Forteresse restent très durs pour l'IA : à confirmer avec de vrais joueurs.
 
 ---
 

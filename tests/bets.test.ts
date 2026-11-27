@@ -61,12 +61,14 @@ describe('each bet can be won and lost', () => {
     expect(evaluateBet(offer('artillery'), t, 5, true)).toBe('won');
   });
 
-  it('Massacre (10 kills within 3 s)', () => {
+  it('Massacre (N kills within the time window)', () => {
+    const n = BET_RULES.massacreKills;
+    const gap = BET_RULES.massacreWindow / (n - 1);
     const slow = newWaveTracker();
-    for (let i = 0; i < 10; i++) trackKill(slow, 'goblin', 'crossbow', i * 0.5);
+    for (let i = 0; i < n; i++) trackKill(slow, 'goblin', 'crossbow', i * gap * 1.2);
     expect(evaluateBet(offer('massacre'), slow, 10, true)).toBe('lost');
     const fast = newWaveTracker();
-    for (let i = 0; i < 10; i++) trackKill(fast, 'goblin', 'cannon', 5 + i * 0.25);
+    for (let i = 0; i < n; i++) trackKill(fast, 'goblin', 'cannon', 5 + i * gap * 0.5);
     expect(evaluateBet(offer('massacre'), fast, 10, false)).toBe('won');
   });
 

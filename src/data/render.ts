@@ -215,7 +215,7 @@ export const CAMERA = {
   fov: 40,
   /** Pitch from the horizontal, in degrees. */
   pitchDeg: 50,
-  /** Initial yaw (degrees); rotation then happens in 90 degree steps. */
+  /** Initial yaw (degrees). A / E turn by 90 degrees, a right-button drag turns freely. */
   initialYawDeg: 45,
   minDistance: 8,
   maxDistance: 45,
@@ -226,6 +226,8 @@ export const CAMERA = {
   panSpeedPerDistance: 0.9,
   /** Exponential smoothing rate (higher = snappier). */
   smoothing: 10,
+  /** Camera rotation per pixel of right-button drag (degrees). */
+  rotateDegPerPixel: 0.35,
   /** Pixels the pointer must travel before a press becomes a drag. */
   dragThresholdPx: 5,
   /** Home zoom: camera distance per world unit of map size, to fit the whole map. */
@@ -303,6 +305,15 @@ export const JUICE = {
   minCoins: 5,
   maxCoins: 18,
   coinFlight: 0.75,
+} as const;
+
+/** Grimoire portraits of the 3D models. */
+export const PORTRAIT = {
+  /** Picture size in pixels (square). */
+  size: 192,
+  fov: 30,
+  /** Extra room around the model (1 = touching the edges). */
+  margin: 1.15,
 } as const;
 
 /** Tree-felling effect. */

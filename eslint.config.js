@@ -4,15 +4,20 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules'] },
+  { ignores: ['dist', 'node_modules', 'sim-results'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
     languageOptions: { globals: { ...globals.browser } },
   },
   {
+    // Node scripts (headless simulator).
+    files: ['scripts/**/*.ts'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
     // Architecture rule: core/ and data/ are pure logic, no Three.js or DOM.
-    files: ['src/core/**/*.ts', 'src/data/**/*.ts'],
+    files: ['src/core/**/*.ts', 'src/data/**/*.ts', 'src/sim/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',

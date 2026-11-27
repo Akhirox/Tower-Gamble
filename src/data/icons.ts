@@ -965,6 +965,23 @@ krrrrrrrrrrrrRk.
 ................
 ................
 ................`,
+  book: `
+................
+..kkkkkkkkkkkk..
+.kRrrrrrrrrrrrk.
+.kRrrrkoyokrrrk.
+.kRrrkoyyyokrrk.
+.kRrrkyokoykrrk.
+.kRrrkoyyyokrrk.
+.kRrrrkoyokrrrk.
+.kRrrrrrrrrrrrk.
+.kRrrrrrrrrrrrk.
+.kRkkkkkkkkkkkk.
+.kRwwwwwwwwwwsk.
+.kRsSsSsSsSsSsk.
+..kkkkkkkkkkkk..
+................
+................`,
 } as const;
 
 export type IconId = keyof typeof ART;

@@ -16,13 +16,14 @@ export interface ThreatLevelDef {
 
 export const THREAT_LEVELS: readonly ThreatLevelDef[] = [
   { label: 'Normal', skullMult: 1 },
-  { label: 'Ennemis +15 % de PV', enemyHpMult: 1.15, skullMult: 1.25 },
-  { label: 'Tours et améliorations +10 % plus chères', priceMult: 1.1, skullMult: 1.5 },
-  { label: 'Ennemis +10 % de vitesse', enemySpeedMult: 1.1, skullMult: 1.75 },
-  { label: 'Château à 15 PV au lieu de 20', castleHpDelta: -5, skullMult: 2 },
+  { label: 'Ennemis +5 % de PV', enemyHpMult: 1.05, skullMult: 1.25 },
+  { label: 'Ennemis +5 % de vitesse', enemySpeedMult: 1.05, skullMult: 1.5 },
+  { label: 'Château à 16 PV au lieu de 20', castleHpDelta: -4, skullMult: 1.75 },
+  { label: 'Tours et améliorations +5 % plus chères', priceMult: 1.05, skullMult: 2 },
   {
-    label: 'Boss +50 % de PV et dernière vague d’élite (+50 % d’ennemis)',
-    bossHpMult: 1.5,
+    label: 'Ennemis encore +5 % de PV, boss +25 % de PV, dernière vague d’élite (+50 % d’ennemis)',
+    enemyHpMult: 1.05,
+    bossHpMult: 1.25,
     lastWaveBudgetMult: 1.5,
     skullMult: 2.5,
   },

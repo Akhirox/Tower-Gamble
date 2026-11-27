@@ -1,3 +1,4 @@
+import { enemyAbilities } from './enemyTraits';
 import { BIOMES } from '../data/biomes';
 import { THREAT_LEVELS } from '../data/threat';
 import { HELP } from '../data/help';
@@ -13,6 +14,7 @@ import type { Run } from '../core/runState';
 import { waveComposition } from '../core/waves';
 import { ENEMIES } from '../data/enemies';
 import { ALL_TOWERS, TOWERS, type TowerId } from '../data/towers';
+import { countUp, pop, replayClass, shake } from './fx';
 
 const KIND_LABELS: Record<GridCell['kind'], string> = {
   grass: 'Herbe',
@@ -29,6 +31,7 @@ export interface HudCallbacks {
   onRestart(): void;
   onReplaySeed(): void;
   onMenu(): void;
+  onGrimoire(): void;
 }
 
 export interface HudState {
@@ -99,7 +102,7 @@ function skullBlock(k: {
   const rows = k.lines.map((l) => `<li><span>${l.label}</span><b>+${l.amount}</b></li>`).join('');
   const unlocks = (k.unlocks ?? []).map((u) => `<p class="end__unlock">${u}</p>`).join('');
   return `${unlocks}<div class="end__skulls">
-    <p class="end__skulls-total">+${k.total} :skull: Crânes d'or <small>(total : ${k.balance} · à dépenser au Camp)</small></p>
+    <p class="end__skulls-total">+${k.total} :skull: Crânes d'or <small>(total : ${k.balance} · à dépenser au Trésor)</small></p>
     ${rows ? `<ul>${rows}</ul>` : ''}
   </div>`;
 }
@@ -129,6 +132,13 @@ export class Hud {
   private readonly biomeBadge = el('div', 'stat biome-badge');
   private biomeKey = '';
   private readonly controls: HTMLElement;
+  private readonly hpStat: HTMLElement;
+  private readonly waveStat: HTMLElement;
+  /** Last real values seen, to animate gains / losses. */
+  private lastHp = -1;
+  private lastGold = -1;
+  private lastWave = -1;
+  private lastPopAt = 0;
   /** Gold shown by the counter: rolls up towards the real value instead of jumping. */
   private shownGold = 0;
   private shownRun: unknown = null;
@@ -146,15 +156,17 @@ export class Hud {
     private readonly cb: HudCallbacks,
   ) {
     const top = el('div', 'hud__top');
-    const stat = (icon: string, label: string, value: HTMLElement) => {
-      const s = el('div', 'stat', `<span class="stat__icon">${icon}</span>`);
+    const stat = (icon: string, label: string, value: HTMLElement, mod = '') => {
+      const s = el('div', `stat ${mod}`, `<span class="stat__icon">${icon}</span>`);
       s.title = label;
       s.appendChild(value);
       return s;
     };
-    top.append(stat(':heart:', 'Points de vie du château', this.hp));
-    top.append(stat(':coin:', HELP.gold, this.gold));
-    top.append(stat(':swords:', 'Vague', this.wave));
+    this.hpStat = stat(':heart:', 'Points de vie du château', this.hp, 'stat--hp');
+    this.waveStat = stat(':swords:', 'Vague', this.wave, 'stat--wave');
+    top.append(this.hpStat);
+    top.append(stat(':coin:', HELP.gold, this.gold, 'stat--gold'));
+    top.append(this.waveStat);
     top.append(this.biomeBadge);
     this.forgeItems = stat(':hammer:', HELP.forgeItems, this.forgeItemsValue);
     top.append(this.forgeItems);
@@ -165,7 +177,13 @@ export class Hud {
     this.speedBtn.title = 'Vitesse ×1 / ×2 / ×4 (F pendant une vague)';
     this.pauseBtn.addEventListener('click', () => cb.onTogglePause());
     this.speedBtn.addEventListener('click', () => cb.onCycleSpeed());
-    controls.append(this.pauseBtn, this.speedBtn);
+    const helpBtn = el('button', 'btn btn--small hud__help-btn', ':question: Commandes');
+    helpBtn.title = 'Afficher / cacher les commandes (H)';
+    helpBtn.addEventListener('click', () => this.toggleHelp());
+    const grimoireBtn = el('button', 'btn btn--small hud__grimoire-btn', ':book: Grimoire');
+    grimoireBtn.title = 'Grimoire : toutes les tours, ennemis et bonus (I)';
+    grimoireBtn.addEventListener('click', () => cb.onGrimoire());
+    controls.append(grimoireBtn, helpBtn, this.pauseBtn, this.speedBtn);
     this.controls = controls;
 
     const waveBox = el('div', 'hud__wave');
@@ -190,10 +208,11 @@ export class Hud {
     });
 
     const help = this.help;
-    help.innerHTML = `<kbd>ZQSD</kbd> ou glisser : déplacer · <kbd>Molette</kbd> : zoom ·
-       <kbd>A</kbd>/<kbd>E</kbd> : rotation · <kbd>C</kbd> : recentrer ·
-       Clic sur une tour : l’améliorer · Clic sur un arbre : l’abattre · <kbd>F</kbd> : lancer la vague / vitesse · <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler ·
-       <kbd>H</kbd> : cacher l’aide · <kbd>F1</kbd> : debug`;
+    help.innerHTML = `<kbd>Clic gauche</kbd> glissé ou <kbd>ZQSD</kbd> : déplacer · <kbd>Clic droit</kbd> glissé : tourner la caméra ·
+       <kbd>Molette</kbd> : zoom · <kbd>A</kbd>/<kbd>E</kbd> : quart de tour · <kbd>C</kbd> : recentrer ·
+       Clic sur une tour : l’améliorer · Clic sur un arbre : l’abattre · <kbd>F</kbd> : lancer la vague / vitesse ·
+       <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler · <kbd>H</kbd> : afficher / cacher les commandes · <kbd>F1</kbd> : debug`;
+    help.hidden = true;
 
     this.debug.hidden = true;
     this.end.hidden = true;
@@ -248,6 +267,7 @@ export class Hud {
   toast(message: string): void {
     this.toastBox.textContent = message;
     this.toastBox.classList.add('is-visible');
+    shake(this.toastBox, 5, 280);
     this.toastTimer = 1.8;
   }
 
@@ -281,6 +301,7 @@ export class Hud {
     this.end.className = `end ${win ? 'end--win' : 'end--lose'}`;
     this.end.innerHTML = `
       <div class="end__panel">
+        <span class="end__crest" aria-hidden="true">${win ? ':victory:' : ':skull:'}</span>
         <h2 class="end__title">${win ? 'Victoire !' : 'Défaite…'}</h2>
         <p class="end__subtitle">${
           win
@@ -318,7 +339,15 @@ export class Hud {
     this.end
       .querySelector('[data-action="menu"]')
       ?.addEventListener('click', () => this.cb.onMenu());
+    // Stat rows slide in one after the other, and their numbers count up.
+    this.end.querySelectorAll<HTMLElement>('.end__stats > li').forEach((li, i) => {
+      li.style.setProperty('--i', String(i));
+    });
     this.end.hidden = false;
+    const stats = this.end.querySelector('.end__stats');
+    if (stats) countUp(stats, 800, 450);
+    const total = this.end.querySelector('.end__skulls-total');
+    if (total) countUp(total, 700, 950);
   }
 
   /** Small card describing the enemy under the mouse (or hides it). */
@@ -328,27 +357,7 @@ export class Hud {
       return;
     }
     const def = ENEMIES[e.type];
-    const traits: string[] = [];
-    traits.push(def.armor > 0 ? `:shield: Armure ${def.armor}` : ':shield: Sans armure');
-    if (def.regenPerSecond)
-      traits.push(`:regen: Régénère ${Math.round(def.regenPerSecond * 100)} % PV/s`);
-    if (def.heal) traits.push(`:cross: Soigne ses voisins (${def.heal.perSecond} PV/s)`);
-    if (def.enrage) traits.push(':rage: Enrage à 50 % PV');
-    if (def.stunImmune) traits.push('Insensible à l’étourdissement');
-    if (def.treasurer) traits.push(':sack: Lâche un coffre');
-    if (def.jump)
-      traits.push(`:frog: Saute ${def.jump.cells} cases toutes les ${def.jump.every} s`);
-    if (def.regenBlockedByBurn) traits.push(':fire: La brûlure bloque sa régénération');
-    if (def.magicShield) {
-      traits.push(
-        `:orb: Protège ses voisins : −${Math.round(def.magicShield.magicResist * 100)} % de dégâts magiques`,
-      );
-    }
-    if (def.splitInto) traits.push(`:burst: Se divise en ${def.splitInto.count} à sa mort`);
-    if (def.speedAura) {
-      traits.push(`:drum: Accélère ses voisins (+${Math.round((def.speedAura.mult - 1) * 100)} %)`);
-    }
-    if (def.reinforcements) traits.push(':horn: Appelle des renforts à mi-vie');
+    const traits = enemyAbilities(def);
     if (e.speedBuff > 1) traits.push(':drum: Accéléré par un Tambour');
     if (e.magicShield > 0) traits.push(':orb: Protégé de la magie par une Sorcière');
     if (e.burnLeft > 0) traits.push(`:fire: Brûle (${e.burnDps}/s)`);
@@ -363,6 +372,7 @@ export class Hud {
   /** Call every frame with real elapsed seconds. */
   update(dt: number, s: HudState): void {
     const { run } = s;
+    this.animateStats(run);
     this.setText(this.hp, `${run.castleHp}`);
     if (this.shownRun !== run || run.gold < this.shownGold) {
       // New run, or gold spent: no rolling (spending must feel instant).
@@ -414,6 +424,7 @@ export class Hud {
     this.startBtn.hidden = !prep;
     this.startBtn.disabled = run.choicePending;
     this.startBtn.classList.toggle('is-disabled', run.choicePending);
+    this.startBtn.classList.toggle('is-ready', prep && !run.choicePending);
     this.setText(
       this.startBtn,
       run.relicChoice
@@ -485,6 +496,27 @@ export class Hud {
 [J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris
 [Y] Trésorier   [L] forcer le loot   [R] +1 relique   [M] forcer la Roue`,
     );
+  }
+
+  /** Pops the gold counter on gains, shakes the castle HP on damage, bumps the wave. */
+  private animateStats(run: Run): void {
+    const sameRun = this.shownRun === run;
+    if (sameRun && this.lastHp >= 0 && run.castleHp < this.lastHp) {
+      shake(this.hpStat, 5, 300);
+      replayClass(this.hpStat, 'is-hurt');
+    }
+    if (sameRun && this.lastGold >= 0 && run.gold > this.lastGold) {
+      const now = performance.now();
+      if (now - this.lastPopAt > 140) {
+        this.lastPopAt = now;
+        pop(this.gold, run.gold - this.lastGold >= 50 ? 1.35 : 1.18);
+      }
+    }
+    if (sameRun && this.lastWave >= 0 && run.displayWave !== this.lastWave)
+      pop(this.wave, 1.4, 360);
+    this.lastHp = run.castleHp;
+    this.lastGold = run.gold;
+    this.lastWave = run.displayWave;
   }
 
   private setText(e: HTMLElement, text: string): void {

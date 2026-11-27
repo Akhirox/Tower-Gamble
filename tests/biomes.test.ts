@@ -23,6 +23,7 @@ import { BIOMES } from '../src/data/biomes';
 import { ECONOMY } from '../src/data/economy';
 import { ENEMIES } from '../src/data/enemies';
 import { DECOR, type DecorId } from '../src/data/map';
+import { THREAT_LEVELS } from '../src/data/threat';
 import { TOWERS } from '../src/data/towers';
 import type { WaveDef } from '../src/data/waves';
 import { playGreedy, runWave } from './support/greedyAi';
@@ -33,21 +34,28 @@ const line = (n: number) => Array.from({ length: n }, (_, i) => ({ x: i, z: 0 })
 describe('Threat levels', () => {
   it('combine every level up to the chosen one', () => {
     expect(threatModifiers(0)).toMatchObject({ enemyHpMult: 1, priceMult: 1, skullMult: 1 });
+    // Every level's own change, combined: multipliers multiply, deltas add.
     const max = threatModifiers(5);
-    expect(max.enemyHpMult).toBeCloseTo(1.15);
-    expect(max.priceMult).toBeCloseTo(1.1);
-    expect(max.enemySpeedMult).toBeCloseTo(1.1);
-    expect(max.castleHpDelta).toBe(-5);
-    expect(max.bossHpMult).toBeCloseTo(1.5);
-    expect(max.lastWaveBudgetMult).toBeCloseTo(1.5);
-    expect(max.skullMult).toBe(2.5);
+    const product = (key: 'enemyHpMult' | 'priceMult' | 'enemySpeedMult' | 'bossHpMult') =>
+      THREAT_LEVELS.reduce((p, t) => p * (t[key] ?? 1), 1);
+    expect(max.enemyHpMult).toBeCloseTo(product('enemyHpMult'));
+    expect(max.enemyHpMult).toBeGreaterThan(1);
+    expect(max.priceMult).toBeCloseTo(product('priceMult'));
+    expect(max.enemySpeedMult).toBeCloseTo(product('enemySpeedMult'));
+    expect(max.castleHpDelta).toBe(THREAT_LEVELS.reduce((s, t) => s + (t.castleHpDelta ?? 0), 0));
+    expect(max.castleHpDelta).toBeLessThan(0);
+    expect(max.bossHpMult).toBeCloseTo(product('bossHpMult'));
+    expect(max.lastWaveBudgetMult).toBeGreaterThan(1);
+    expect(max.skullMult).toBe(THREAT_LEVELS[5]!.skullMult);
     expect(threatModifiers(99).level).toBe(5);
   });
 
   it('change the castle HP, the prices and the enemies', () => {
-    expect(new Run(1, { threat: 4 }).castleHp).toBe(ECONOMY.castleHp - 5);
-    const run = new Run(1, { threat: 3, expansion: 'none', cards: false });
-    const price = Math.round(TOWERS.crossbow.cost * 1.1);
+    const mods = threatModifiers(5);
+    expect(new Run(1, { threat: 5 }).castleHp).toBe(ECONOMY.castleHp + mods.castleHpDelta);
+    const run = new Run(1, { threat: 5, expansion: 'none', cards: false });
+    const price = Math.round(TOWERS.crossbow.cost * mods.priceMult);
+    expect(price).toBeGreaterThan(TOWERS.crossbow.cost);
     expect(run.towerPrice('crossbow')).toBe(price);
     const cell = run.map.cellList.find((c) => run.checkPlacement('crossbow', c.x, c.z) === null)!;
     const gold = run.gold;
@@ -58,8 +66,8 @@ describe('Threat levels', () => {
     run.startWave();
     for (let i = 0; i < 600 && run.enemies.length === 0; i++) run.tick(DT);
     const e = run.enemies[0]!;
-    expect(e.maxHp).toBe(Math.round(Math.round(ENEMIES[e.type].hp) * 1.15));
-    expect(e.baseSpeed).toBeCloseTo(ENEMIES[e.type].speed * 1.1);
+    expect(e.maxHp).toBe(Math.round(Math.round(ENEMIES[e.type].hp) * mods.enemyHpMult));
+    expect(e.baseSpeed).toBeCloseTo(ENEMIES[e.type].speed * mods.enemySpeedMult);
   });
 });
 

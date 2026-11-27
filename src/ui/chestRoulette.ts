@@ -2,6 +2,7 @@ import type { Sfx } from '../audio/sfx';
 import type { LootReward } from '../core/loot';
 import { CHEST_ANIM, LOOT_ORDER, LOOT_TABLE, type LootKind } from '../data/loot';
 import { RELICS } from '../data/relics';
+import { pop, shake } from './fx';
 
 /** Text of a reward, e.g. "+260 :coin:" or ":magnet: Fer à cheval". */
 export function rewardText(r: LootReward): string {
@@ -53,7 +54,11 @@ export class ChestRoulette {
     this.element.className = 'roller chest-roulette';
     this.element.innerHTML = `
       <div class="roller__title">${source === 'ruins' ? ':ruins: Coffre des Ruines' : ':sack: Coffre du Trésorier'}</div>
-      <div class="roller__reel"><span class="roller__tier chest-roulette__icon">:chest:</span></div>
+      <div class="roller__reel">
+        <div class="roller__rays"></div>
+        <span class="roller__tier chest-roulette__icon">:chest:</span>
+        <div class="roller__flash"></div>
+      </div>
       <div class="chest-roulette__odds">${odds}</div>
       <div class="chest-roulette__result"></div>`;
     this.element.hidden = false;
@@ -93,6 +98,9 @@ export class ChestRoulette {
     const jackpot = reward.kind === 'jackpot';
     this.element.classList.add('is-revealed', jackpot ? 'is-tier-4' : 'is-tier-2');
     this.element.style.setProperty('--tier', jackpot ? '#ffb020' : '#e2b53c');
+    const reel = this.element.querySelector('.roller__reel');
+    if (reel && jackpot) shake(reel, 8, 450);
+    else if (reel) pop(reel, 1.08, 300);
     if (jackpot) this.sfx.jackpot();
     else this.sfx.success();
     const box = this.element.querySelector('.chest-roulette__result');

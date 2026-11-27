@@ -1,0 +1,483 @@
+/**
+ * Simple AI players for tests and the headless simulator (`npm run sim`).
+ * Pure logic: only src/core and src/data, no Three.js, no DOM (same rule as core/).
+ *
+ * Strategies:
+ * - greedy: builds and upgrades, resolves tile / card choices. Never opens chests, never
+ *   touches the forge, the bets or the slot machine (the baseline used to tune difficulty).
+ * - cautious: greedy + opens chests and ruins, spends its free forge tokens and fortune
+ *   stones. Never risks gold.
+ * - gambler: cautious + forge rolls with spare gold, bets it thinks it can win, and a slot
+ *   spin when it has gold to spare.
+ */
+import { availableBets, evaluateBet, type BetOffer, type BetStatus } from '../core/bets';
+import { isPathKind } from '../core/map/grid';
+import type { Run } from '../core/runState';
+import { towerStats, upgradeBlock, type PathIndex, type Tower } from '../core/towers';
+import { buildSpawnSchedule, isBossWave } from '../core/waves';
+import { BET_RULES, BETS, type BetId } from '../data/bets';
+import type { CardId } from '../data/cards';
+import { ENEMIES } from '../data/enemies';
+import { FORGE_STATS, type ForgeStat } from '../data/forge';
+import { TREASURER } from '../data/loot';
+import { SIM_AI } from '../data/sim';
+import { CURSE, type ExpansionType } from '../data/tiles';
+import { TOWERS, type TowerId } from '../data/towers';
+
+const DT = 1 / 60;
+
+export type Strategy = 'greedy' | 'cautious' | 'gambler';
+export const STRATEGIES: readonly Strategy[] = ['greedy', 'cautious', 'gambler'];
+
+/** Preferred main upgrade path per tower. */
+const MAIN_PATH: Record<TowerId, PathIndex> = { crossbow: 0, cannon: 1, wizard: 0 };
+const BUILD_ORDER: readonly TowerId[] = [
+  'crossbow',
+  'crossbow',
+  'wizard',
+  'cannon',
+  'crossbow',
+  'wizard',
+];
+
+/** Buildable cells sorted by how many path cells they cover (best first). */
+export function bestCells(run: Run, range = 3.5): { x: number; z: number }[] {
+  // Every path cell, counted once (routes from several portals share their end).
+  const seen = new Set<string>();
+  const route: { x: number; z: number }[] = [];
+  for (const portal of run.spawnPoints()) {
+    for (const p of run.map.routeFrom(portal)) {
+      const k = `${p.x},${p.z}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        route.push(p);
+      }
+    }
+  }
+  return run.map.cellList
+    .filter((c) => !isPathKind(c.kind))
+    .map((c) => ({
+      c,
+      cover: route.filter((p) => (p.x - c.x) ** 2 + (p.z - c.z) ** 2 <= range * range).length,
+    }))
+    .sort((a, b) => b.cover - a.cover || a.c.x - b.c.x || a.c.z - b.c.z)
+    .map((e) => e.c);
+}
+
+/** Towers the AI wants before it starts upgrading (it saves gold for them). */
+function wantedTowers(run: Run): number {
+  return 2 + Math.floor(run.wave / 2);
+}
+
+/** True when the AI is saving its gold for the next tower (gold must not be gambled). */
+export function isSavingForTower(run: Run, maxTowers = SIM_AI.maxTowers): boolean {
+  return run.towers.length < Math.min(maxTowers, wantedTowers(run));
+}
+
+/** Spends gold: alternates new towers and the cheapest useful upgrade. */
+export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void {
+  for (let guard = 0; guard < 100; guard++) {
+    let nextType = BUILD_ORDER[run.towers.length % BUILD_ORDER.length] as TowerId;
+    if (!run.unlockedTowers.has(nextType)) nextType = 'crossbow';
+    // Can't afford the planned tower: a cheap crossbow now beats waiting.
+    if (run.gold < run.towerPrice(nextType) && run.towers.length < 2) nextType = 'crossbow';
+    const buildCost = run.towers.length < maxTowers ? run.towerPrice(nextType) : Infinity;
+
+    let bestUpgrade: { id: number; path: PathIndex; cost: number } | undefined;
+    for (const t of run.towers) {
+      for (const path of [MAIN_PATH[t.type], (1 - MAIN_PATH[t.type]) as PathIndex]) {
+        if (upgradeBlock(t, path)) continue;
+        if (path !== MAIN_PATH[t.type] && t.levels[path] >= 1) continue;
+        const cost = run.upgradePrice(t, path);
+        if (!bestUpgrade || cost < bestUpgrade.cost) bestUpgrade = { id: t.id, path, cost };
+      }
+    }
+
+    // Early on, more towers beat upgrades: below the target count, save for the next tower.
+    const needTower = run.towers.length < wantedTowers(run) && buildCost < Infinity;
+    if (needTower && run.gold < buildCost) break;
+    const upgradeCostValue = needTower ? Infinity : (bestUpgrade?.cost ?? Infinity);
+    if (buildCost <= upgradeCostValue && run.gold >= buildCost) {
+      const range = TOWERS[nextType].range;
+      const spot = bestCells(run, range).find(
+        (c) => run.checkPlacement(nextType, c.x, c.z) === null,
+      );
+      if (spot) {
+        run.placeTower(nextType, spot.x, spot.z);
+        continue;
+      }
+    }
+    if (bestUpgrade && run.gold >= bestUpgrade.cost) {
+      if (run.upgradeTower(bestUpgrade.id, bestUpgrade.path) === null) continue;
+    }
+    break;
+  }
+}
+
+/** Tile types the AI prefers (long single paths first, extra portals last). */
+const TILE_PREFERENCE: readonly ExpansionType[] = [
+  'serpent',
+  'turn',
+  'straight',
+  'fork',
+  'crossroads',
+];
+const CARD_PREFERENCE: readonly CardId[] = [
+  'unlockWizard',
+  'unlockCannon',
+  'allFireRate',
+  'wizardChain',
+  'cannonDamage',
+  'crossbowRange',
+  'castleHp',
+  'gold',
+];
+
+/** Picks a tile (safe and long paths first) and a card, so the next wave can start. */
+export function resolveChoices(run: Run): void {
+  if (run.relicChoice) run.takeStartingRelic(0);
+  if (run.tileChoice) {
+    const offers = run.tileChoice.offers;
+    const score = (i: number) => {
+      const o = offers[i]!;
+      return (o.cursed ? 100 : 0) + (o.mystery ? 50 : 0) + TILE_PREFERENCE.indexOf(o.type);
+    };
+    const best = offers.map((_, i) => i).sort((a, b) => score(a) - score(b))[0]!;
+    run.placeOffer(best, 0, 0);
+  }
+  if (run.cardChoice) {
+    const cards = run.cardChoice;
+    const best = cards
+      .map((id, i) => ({ i, rank: CARD_PREFERENCE.indexOf(id) }))
+      .sort((a, b) => a.rank - b.rank)[0]!;
+    run.takeCard(best.i);
+  }
+}
+
+/** Resolves pending choices, then starts the next wave. */
+export function nextWave(run: Run): boolean {
+  resolveChoices(run);
+  return run.startWave();
+}
+
+/** Plays the current wave to its end. Returns the simulated seconds. */
+export function runWave(run: Run, maxSeconds = 600): number {
+  let i = 0;
+  for (; i < maxSeconds * 60 && run.phase === 'wave'; i++) run.tick(DT);
+  return i * DT;
+}
+
+/** Plays a full run with the greedy strategy. */
+export function playGreedy(run: Run): void {
+  playRun(run, 'greedy');
+}
+
+/** Sum of the damage-per-second of all towers (rough strength indicator). */
+export function totalDps(run: Run): number {
+  return run.towers.reduce((sum, t) => {
+    const s = towerStats(t);
+    return sum + s.damage * s.fireRate * s.multiShot;
+  }, 0);
+}
+
+// --- cautious / gambler helpers ---------------------------------------------------
+
+/** Opens every chest on the map and every unopened ruins cell (free loot). */
+export function openLoot(run: Run): void {
+  for (const chest of [...run.chests]) run.openChest(chest.id);
+  for (const c of run.map.cellList) {
+    if (run.canOpenRuins(c.x, c.z)) run.openRuins(c.x, c.z);
+  }
+}
+
+/** The tower that deserves forge bonuses: the one with the most kills (then the priciest). */
+function forgeTarget(run: Run): Tower | undefined {
+  return [...run.towers].sort(
+    (a, b) => b.kills - a.kills || b.invested - a.invested || a.id - b.id,
+  )[0];
+}
+
+/** Slot to roll on a tower: the lowest tier first, in the order damage > rate > crit > range. */
+function forgeSlot(tower: Tower): ForgeStat {
+  let best: ForgeStat = FORGE_STATS[0] as ForgeStat;
+  let bestTier = Infinity;
+  for (const stat of FORGE_STATS) {
+    const tier = tower.forge[stat].tier ?? -1;
+    if (tier < bestTier) {
+      bestTier = tier;
+      best = stat;
+    }
+  }
+  return best;
+}
+
+/** Rolls once and applies the result at once (no reveal animation in the simulator). */
+function forgeOnce(run: Run, tower: Tower, pay: 'gold' | 'token', useStone: boolean): boolean {
+  const roll = run.rollForge(tower.id, forgeSlot(tower), pay, useStone);
+  if (typeof roll === 'string') return false;
+  run.resolveForgeRoll();
+  return true;
+}
+
+/** Spends the free forge items: tokens (with a fortune stone if there is one), then stones. */
+export function useForgeItems(run: Run): void {
+  for (let guard = 0; guard < 50 && run.forgeTokens > 0; guard++) {
+    const tower = forgeTarget(run);
+    if (!tower || !forgeOnce(run, tower, 'token', run.fortuneStones > 0)) break;
+  }
+}
+
+/** Gambler: forge rolls paid with gold the AI does not need for its next tower. */
+export function forgeWithGold(run: Run): void {
+  if (isSavingForTower(run)) return;
+  for (let i = 0; i < SIM_AI.goldForgeRollsPerPrep; i++) {
+    const tower = forgeTarget(run);
+    if (!tower) return;
+    const cost = run.forgeRollCost(tower, forgeSlot(tower));
+    if (run.gold - cost < SIM_AI.goldForgeReserve) return;
+    if (!forgeOnce(run, tower, 'gold', run.fortuneStones > 0)) return;
+  }
+}
+
+/**
+ * Gambler: one spin every few preparations (before spending, so it really risks its gold),
+ * or whenever gold is plentiful.
+ */
+export function maybeSpin(run: Run): void {
+  const due = (run.wave + 1) % SIM_AI.spinEveryWaves === 0;
+  const rich = run.gold >= run.spinPrice * SIM_AI.spinWhenGoldTimesPrice;
+  if (!due && !rich) return;
+  const spin = run.spinSlots();
+  if (typeof spin !== 'string' && !spin.collected) run.collectSpin();
+}
+
+/** What the AI remembers about the last wave, to judge the bets of the next one. */
+export interface WaveMemory {
+  /** Waves played. */
+  waves: number;
+  leaks: number;
+  /** Wave time / its Blitz limit (below 1 = the Blitz would have been won). */
+  blitzRatio: number;
+  bestBurst: number;
+  cannonShare: number;
+  heavyKilledByWizard: boolean;
+  /** The wave had a heavy enemy (Troll, boss...). */
+  hadHeavy: boolean;
+  treasurersSpawned: number;
+  treasurersKilled: number;
+}
+
+export function newWaveMemory(): WaveMemory {
+  return {
+    waves: 0,
+    leaks: 0,
+    blitzRatio: Infinity,
+    bestBurst: 0,
+    cannonShare: 0,
+    heavyKilledByWizard: false,
+    hadHeavy: false,
+    treasurersSpawned: 0,
+    treasurersKilled: 0,
+  };
+}
+
+/**
+ * Estimated chance to win a bet on the next wave, from what happened in the last one.
+ * This is the "competent player" judgement: it only uses what a player can see.
+ */
+export function betConfidence(run: Run, id: BetId, mem: WaveMemory): number {
+  const c = SIM_AI.confidence;
+  if (mem.waves === 0) return c.unknown;
+  const next = run.wave + 1;
+  const boss = isBossWave(next);
+  switch (id) {
+    case 'noLeak':
+      return mem.leaks === 0 && !boss ? c.likely : c.unlikely;
+    case 'blitz':
+      return mem.blitzRatio <= SIM_AI.blitzSafeRatio && !boss ? c.likely : c.unlikely;
+    case 'lazyBuilder':
+      // The AI never acts during a wave: only a defeat loses this bet.
+      return run.castleHp > run.maxCastleHp * SIM_AI.lazyMinCastleShare ? c.sure : c.likely;
+    case 'artillery':
+      return mem.cannonShare > SIM_AI.artilleryShare ? c.likely : c.unlikely;
+    case 'massacre':
+      return mem.bestBurst >= BET_RULES.massacreKills ? c.likely : c.unlikely;
+    case 'coupDeGrace':
+      return mem.hadHeavy && mem.heavyKilledByWizard ? c.likely : c.unlikely;
+    case 'bounty': {
+      // Refunded when he does not come: only the kill rate matters.
+      const killRate = (mem.treasurersKilled + 1) / (mem.treasurersSpawned + 2);
+      return killRate >= SIM_AI.bountyKillRate ? c.likely : c.unlikely;
+    }
+  }
+}
+
+/** Expected payout of a bet (stake = 1), counting the Bounty refund. */
+export function betValue(run: Run, offer: BetOffer, p: number): number {
+  if (offer.id !== 'bounty') return p * offer.odds;
+  const spawn = run.treasurerChance;
+  return 1 - spawn + spawn * p * offer.odds;
+}
+
+/** Gambler: takes the bet(s) it expects to win, with a stake sized by its confidence. */
+export function placeBets(run: Run, mem: WaveMemory): void {
+  for (let guard = 0; guard < 3; guard++) {
+    const offers = run.betOffers;
+    if (!offers || offers.length === 0 || run.activeBets.length >= run.maxBetsPerWave) return;
+    const scored = offers
+      .map((o, i) => {
+        const p = betConfidence(run, o.id, mem);
+        return { i, p, value: betValue(run, o, p) };
+      })
+      .sort((a, b) => b.value - a.value);
+    const best = scored[0];
+    if (!best || best.value < SIM_AI.minBetValue) return;
+    const stake =
+      best.p >= SIM_AI.confidence.sure ? 1 : best.p >= SIM_AI.confidence.likely ? 0.5 : 0.25;
+    if (run.placeBet(best.i, stake) !== null) return;
+  }
+}
+
+/** Learns from the wave that just ended (for the next bets). */
+export function rememberWave(
+  run: Run,
+  mem: WaveMemory,
+  blitzLimit: number,
+  hadHeavy: boolean,
+): void {
+  const t = run.waveTracker;
+  mem.waves++;
+  mem.leaks = t.leaks;
+  mem.blitzRatio = blitzLimit > 0 ? run.waveTime / blitzLimit : Infinity;
+  mem.bestBurst = t.bestBurst;
+  mem.cannonShare = t.kills > 0 ? t.cannonKills / t.kills : 0;
+  if (hadHeavy) mem.heavyKilledByWizard = t.heavyKilledByWizard;
+  mem.hadHeavy = mem.hadHeavy || hadHeavy;
+  if (t.treasurerSpawned) mem.treasurersSpawned++;
+  if (t.treasurerKilled) mem.treasurersKilled++;
+}
+
+// --- full runs ----------------------------------------------------------------------
+
+/** One bet as it would have gone on a wave (whether or not it was placed). */
+export interface VirtualBet {
+  wave: number;
+  id: BetId;
+  /** Offered to the player this wave. */
+  offered: boolean;
+  /** The AI's estimated chance to win, before the wave. */
+  confidence: number;
+  status: BetStatus;
+  /** What the bet measures, for tuning: Blitz = wave time / limit, Massacre = best burst,
+   * Artillery = Cannon share of the kills, Bounty = 1 if the Treasurer came. */
+  metric: number;
+}
+
+export interface RunReport {
+  strategy: Strategy;
+  towersBuilt: number;
+  /** Simulated seconds of waves. */
+  seconds: number;
+  /** Every bet available at each wave, judged at the end of the wave (bet odds study). */
+  virtualBets: VirtualBet[];
+}
+
+/** Bets that could be offered for the next wave (same rules as the game's draw). */
+function possibleBets(run: Run): BetId[] {
+  const nextWaveDef = run.nextWave;
+  if (!nextWaveDef || run.wave + 1 < BET_RULES.fromWave) return [];
+  return availableBets({
+    unlocked: run.unlockedTowers,
+    heavyEnemy: nextWaveDef.groups.some((g) => ENEMIES[g.enemy].heavy === true),
+    treasurer: run.wave + 1 >= TREASURER.fromWave,
+    blitzSeconds: 0,
+    oddsBonus: 0,
+  });
+}
+
+/**
+ * Blitz parts of the coming wave: its last spawn time and the walk time of an average enemy
+ * on the shortest route (same formula as Run.blitzLimit, kept apart to tune the fraction).
+ */
+function blitzParts(run: Run): { last: number; walk: number } {
+  if (!run.nextWave) return { last: 0, walk: 0 };
+  const portals = run.spawnPoints();
+  const schedule = buildSpawnSchedule(
+    run.nextWave,
+    portals.length,
+    run.cursedPortals(),
+    CURSE.enemyMultiplier,
+  );
+  const last = schedule.reduce((m, e) => Math.max(m, e.time), 0);
+  const shortest = Math.min(...portals.map((p) => run.map.routeFrom(p).length - 1));
+  const speed =
+    schedule.reduce((sum, e) => sum + ENEMIES[e.enemy].speed, 0) / Math.max(1, schedule.length);
+  return { last, walk: speed > 0 ? shortest / speed : 0 };
+}
+
+function betMetric(run: Run, id: BetId, blitz: { last: number; walk: number }): number {
+  const t = run.waveTracker;
+  switch (id) {
+    case 'blitz':
+      // Smallest walk fraction that would have won the Blitz.
+      return blitz.walk > 0 ? (run.waveTime - blitz.last) / blitz.walk : 0;
+    case 'massacre':
+      return t.bestBurst;
+    case 'artillery':
+      return t.kills > 0 ? t.cannonKills / t.kills : 0;
+    case 'bounty':
+      return t.treasurerSpawned ? 1 : 0;
+    default:
+      return t.leaks;
+  }
+}
+
+/** Plays a whole run with a strategy and reports what the simulator needs. */
+export function playRun(run: Run, strategy: Strategy): RunReport {
+  let towersBuilt = 0;
+  const off = run.events.on('towerPlaced', () => towersBuilt++);
+  const report: RunReport = { strategy, towersBuilt: 0, seconds: 0, virtualBets: [] };
+  const mem = newWaveMemory();
+  const usesLoot = strategy !== 'greedy';
+  const gambles = strategy === 'gambler';
+
+  for (let guard = 0; !run.isOver && guard < 100; guard++) {
+    if (usesLoot) openLoot(run);
+    if (gambles) maybeSpin(run);
+    spendGold(run);
+    resolveChoices(run);
+    if (usesLoot) useForgeItems(run);
+    // Bets as the game offers them, once the tile is placed (it redraws them).
+    const blitzLimit = run.blitzLimit();
+    const blitz = blitzParts(run);
+    const candidates = possibleBets(run).map((id) => ({
+      id,
+      confidence: betConfidence(run, id, mem),
+      offered: run.betOffers?.some((o) => o.id === id) ?? false,
+    }));
+    if (gambles) {
+      placeBets(run, mem);
+      forgeWithGold(run);
+    }
+    const hadHeavy = run.nextWave?.groups.some((g) => ENEMIES[g.enemy].heavy === true) ?? false;
+    if (!run.startWave()) break;
+    report.seconds += runWave(run);
+
+    const defeat = run.phase === 'defeat';
+    for (const c of candidates) {
+      const offer: BetOffer = { id: c.id, odds: BETS[c.id].odds, blitzSeconds: blitzLimit };
+      let status = evaluateBet(offer, run.waveTracker, run.waveTime, true);
+      if (defeat && status !== 'refunded') status = 'lost';
+      report.virtualBets.push({
+        wave: run.wave,
+        ...c,
+        status,
+        metric: betMetric(run, c.id, blitz),
+      });
+    }
+    rememberWave(run, mem, blitzLimit, hadHeavy);
+  }
+  off();
+  report.towersBuilt = towersBuilt;
+  return report;
+}

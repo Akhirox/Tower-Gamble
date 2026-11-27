@@ -201,9 +201,9 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   // --- Forteresse orque (ROADMAP 3.13) ---
   shieldOrc: {
     name: 'Orc à bouclier',
-    hp: 150,
+    hp: 180,
     speed: 0.8,
-    armor: 7,
+    armor: 5,
     castleDamage: 2,
     gold: 8,
     cost: 4,
@@ -222,13 +222,13 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   },
   ram: {
     name: 'Bélier',
-    hp: 800,
+    hp: 1100,
     speed: 0.45,
     armor: 6,
     castleDamage: 5,
     gold: 22,
     cost: 10,
-    fromWave: 9,
+    fromWave: 11,
     stunImmune: true,
     heavy: true,
   },

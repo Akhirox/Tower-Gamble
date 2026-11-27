@@ -1,0 +1,8 @@
+{
+  // Node scripts (headless simulator): same rules as the game, with Node types.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["./**/*.ts", "../src/core", "../src/data", "../src/sim"]
+}

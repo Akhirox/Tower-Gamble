@@ -7,8 +7,8 @@ const DEG = Math.PI / 180;
  * Isometric-style perspective camera with a fixed pitch.
  *
  * Controls use physical key codes, so they work on both QWERTY and AZERTY:
- * - pan: WASD (= ZQSD on AZERTY) or arrow keys, or drag with the mouse
- * - rotate by 90 degrees: Q / E (= A / E on AZERTY)
+ * - pan: WASD (= ZQSD on AZERTY) or arrow keys, or drag with the left mouse button
+ * - rotate freely: drag with the right mouse button; by 90 degrees: Q / E (= A / E on AZERTY)
  * - zoom: mouse wheel
  * - recenter on the castle: C
  */
@@ -41,6 +41,8 @@ export class IsoCameraController {
     lastX: number;
     lastY: number;
     dragging: boolean;
+    /** Mouse button that started the drag (0 = left: pan, 2 = right: rotate). */
+    button: number;
   } | null = null;
   private readonly cleanup: (() => void)[] = [];
 
@@ -188,6 +190,7 @@ export class IsoCameraController {
       lastX: e.clientX,
       lastY: e.clientY,
       dragging: false,
+      button: e.button,
     };
     this.dom.setPointerCapture(e.pointerId);
   }
@@ -198,13 +201,19 @@ export class IsoCameraController {
     if (!p.dragging) {
       if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) < CAMERA.dragThresholdPx) return;
       p.dragging = true;
-      this.dom.style.cursor = 'grabbing';
+      this.dom.style.cursor = p.button === 2 ? 'ew-resize' : 'grabbing';
     }
     const dx = e.clientX - p.lastX;
     const dy = e.clientY - p.lastY;
     p.lastX = e.clientX;
     p.lastY = e.clientY;
 
+    if (p.button === 2) {
+      // Right-button drag: turn around the target, any angle, 1:1 with the mouse.
+      this.goalYaw -= dx * CAMERA.rotateDegPerPixel * DEG;
+      this.yaw = this.goalYaw;
+      return;
+    }
     // World units per pixel at the target distance; vertical motion is foreshortened by the pitch.
     const height = Math.max(this.dom.clientHeight, 1);
     const perPixel = (2 * this.distance * Math.tan((this.camera.fov * DEG) / 2)) / height;

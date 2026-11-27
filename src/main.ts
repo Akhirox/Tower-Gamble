@@ -35,6 +35,11 @@ import { CoinRain } from './ui/coinRain';
 import { createVolumeControl } from './ui/volumeControl';
 import { installTooltips } from './ui/tooltip';
 import { watchIcons } from './ui/icons';
+import { createStatsConsent } from './ui/statsConsent';
+import { Grimoire } from './ui/grimoire';
+import { GAME_VERSION } from './telemetry/config';
+import { buildRunReport } from './telemetry/runReport';
+import { Telemetry } from './telemetry/telemetry';
 import { MysteryReveal } from './ui/reveal';
 import { ForgeRoller } from './ui/forgeRoller';
 import { ChestRoulette } from './ui/chestRoulette';
@@ -47,6 +52,35 @@ const uiEl = document.getElementById('ui');
 if (!appEl || !uiEl) throw new Error('Missing #app or #ui container');
 
 const meta = loadMeta();
+// Anonymous playtest statistics (one row per run, see docs/MISE_EN_LIGNE.md).
+const telemetry = new Telemetry();
+/** Time played in the current run (real seconds, unpaused) and at x2 / x4 speed. */
+let playTime = { real: 0, fast: 0 };
+
+/** Sends the statistics row of the current run. */
+function reportRun(run: Run, result: string, skulls: number, onUnload = false): void {
+  const row = buildRunReport(run, {
+    result,
+    realSeconds: playTime.real,
+    fastSeconds: playTime.fast,
+    skullsEarned: skulls,
+    campPerks: Object.entries(meta.perks)
+      .map(([id, level]) => `${id}:${level}`)
+      .join(' '),
+    playerId: telemetry.playerId,
+    sessionId: telemetry.sessionId,
+    version: GAME_VERSION,
+  });
+  if (onUnload) telemetry.sendNow(row);
+  else telemetry.send(row);
+}
+
+/** A run left before its end counts as abandoned (only once a wave was played). */
+function reportAbandon(onUnload = false): void {
+  const run = session?.run;
+  if (run && !run.isOver && run.wave > 0) reportRun(run, 'abandon', 0, onUnload);
+}
+window.addEventListener('pagehide', () => reportAbandon(true));
 const ctx = createRenderContext(appEl);
 installTooltips(uiEl);
 // Turns every :coin:-style token shown in the page into a pixel icon.
@@ -107,6 +141,7 @@ const hud = new Hud(uiEl, {
       startSession(run.seed, { biome: run.biome, threat: run.threat.level });
     }
   },
+  onGrimoire: () => openGrimoire(),
   onMenu: () => {
     endSession();
     hud.hide();
@@ -208,6 +243,19 @@ const slotMachine = new SlotMachine(uiEl, sfx, {
 });
 const betStamp = new BetStamp(uiEl);
 
+const grimoire = new Grimoire(uiEl);
+
+/** Opens the Grimoire; during a run the game is paused until it is closed. */
+function openGrimoire(): void {
+  if (grimoire.visible) return;
+  const loop = session?.loop;
+  const wasPaused = loop?.paused ?? true;
+  loop?.setPaused(true);
+  grimoire.show(() => {
+    if (!wasPaused) loop?.setPaused(false);
+  });
+}
+
 const floatingNumbers = new FloatingNumbers(uiEl);
 const coinRain = new CoinRain(
   uiEl,
@@ -252,7 +300,9 @@ const camp = new Camp(uiEl, meta, sfx, {
   },
 });
 menu.setSkulls(meta.skulls);
+menu.onGrimoire(() => grimoire.show());
 menu.addFooter(createVolumeControl(sfx));
+if (telemetry.configured) menu.addFooter(createStatsConsent(telemetry));
 // Dev-only handle on the Camp progress (e.g. `tdcMeta.skulls = 500`).
 if (import.meta.env.DEV) Object.assign(window, { tdcMeta: meta });
 
@@ -295,7 +345,6 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
   const cleanup = [
     events.on('waveStarted', ({ wave, total }) => {
       hud.banner(wave === total ? 'Dernière vague !' : `Vague ${wave}`);
-      if (wave === 1) hud.setHelpVisible(false);
     }),
     events.on('waveCompleted', ({ wave, bonus, mineGold }) => {
       if (wave >= run.totalWaves) return;
@@ -376,6 +425,7 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
       const summary = run.summary();
       const reward = skullsForRun(summary);
       addRunSkulls(meta, reward.total);
+      reportRun(run, result, reward.total);
       const unlocked = recordBiomeResult(meta, summary, run.wave);
       saveMeta(meta);
       const unlocks: string[] = [];
@@ -427,7 +477,7 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
     cleanup,
   };
   hud.show();
-  hud.setHelpVisible(true);
+  hud.setHelpVisible(false);
   // Dev-only handle for inspecting the run from the browser console.
   if (import.meta.env.DEV) {
     Object.assign(window, { tdc: session, tdcCamera: cameraController });
@@ -436,6 +486,8 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
 
 function endSession(): void {
   if (!session) return;
+  reportAbandon();
+  playTime = { real: 0, fast: 0 };
   for (const off of session.cleanup) off();
   session.view.dispose();
   session.picker.dispose();
@@ -610,6 +662,9 @@ window.addEventListener('keydown', (e) => {
     case 'KeyH':
       hud.toggleHelp();
       break;
+    case 'KeyI':
+      openGrimoire();
+      break;
     case 'KeyJ':
       if (hud.isDebugVisible) run.debugAddForgeItems(3);
       break;
@@ -694,6 +749,10 @@ function frame(now: number): void {
     const timeScale = slowMo > 0 ? JUICE.slowMoScale : 1;
     slowMo = Math.max(0, slowMo - dt);
     if (!run.isOver) loop.advance(dtMs * timeScale);
+    if (!run.isOver && !loop.paused) {
+      playTime.real += dt;
+      if (loop.speed > 1) playTime.fast += dt;
+    }
     cameraController.update(dt);
     lights.update(cameraController.target, cameraController.currentDistance);
     if (!run.tileChoice) s.placing = null;

@@ -1,0 +1,463 @@
+import { upgradeCost } from '../core/towers';
+import { BETS, type BetId } from '../data/bets';
+import { BIOME_ORDER, BIOMES, type BiomeId } from '../data/biomes';
+import { CARDS, type CardId } from '../data/cards';
+import { ENEMIES, type EnemyId } from '../data/enemies';
+import { FORGE, FORGE_STAT_DEFS, FORGE_TIERS, type ForgeStat } from '../data/forge';
+import { HELP } from '../data/help';
+import { LOOT_ORDER, LOOT_TABLE } from '../data/loot';
+import { DECOR, type DecorId } from '../data/map';
+import { META, META_RARITIES, PERK_ORDER, PERKS } from '../data/meta';
+import { RELICS, type RelicId } from '../data/relics';
+import { SLOT_SYMBOL_DEFS, SLOT_SYMBOLS, SLOTS } from '../data/slots';
+import { THREAT_LEVELS } from '../data/threat';
+import { FEATURES, type FeatureId } from '../data/tiles';
+import { ALL_TOWERS, TOWERS } from '../data/towers';
+import { enemyPortrait, towerPortrait } from '../render/portraits';
+import { enemyAbilities } from './enemyTraits';
+
+type TabId =
+  | 'towers'
+  | 'enemies'
+  | 'biomes'
+  | 'cells'
+  | 'forge'
+  | 'bets'
+  | 'slots'
+  | 'relics'
+  | 'cards'
+  | 'treasure'
+  | 'chests';
+
+const TABS: readonly { id: TabId; label: string }[] = [
+  { id: 'towers', label: ':castle: Tours' },
+  { id: 'enemies', label: ':skull: Ennemis' },
+  { id: 'biomes', label: ':map: Biomes et Menaces' },
+  { id: 'cells', label: ':mountain: Cases spéciales' },
+  { id: 'forge', label: ':hammer: Forge' },
+  { id: 'bets', label: ':target: Paris' },
+  { id: 'slots', label: ':slots: Roue du Chaman' },
+  { id: 'relics', label: ':urn: Reliques' },
+  { id: 'cards', label: ':pawn: Cartes' },
+  { id: 'treasure', label: ':chest: Trésor' },
+  { id: 'chests', label: ':sack: Coffres' },
+];
+
+/** Enemies in the order the player meets them, biome by biome. */
+const ENEMY_ORDER: readonly EnemyId[] = [
+  'goblin',
+  'wolf',
+  'orc',
+  'shaman',
+  'troll',
+  'warlord',
+  'treasurer',
+  'toad',
+  'witch',
+  'swampTroll',
+  'trollKing',
+  'shieldOrc',
+  'drummer',
+  'ram',
+  'overlord',
+];
+
+/** Special cells explained in the Grimoire (decor with an effect). */
+const SPECIAL_DECOR: readonly DecorId[] = [
+  'tree',
+  'bog',
+  'islet',
+  'mist',
+  'lava',
+  'rampart',
+  'orcForge',
+];
+
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+const num = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
+
+function stat(label: string, value: string | number): string {
+  return `<div class="codex-stat"><span>${label}</span><b>${value}</b></div>`;
+}
+
+function card(opts: {
+  title: string;
+  icon?: string;
+  portrait?: string;
+  tags?: readonly string[];
+  accent?: string | undefined;
+  body: string;
+}): string {
+  const visual = opts.portrait
+    ? `<img class="codex-card__portrait" src="${opts.portrait}" alt="" />`
+    : opts.icon
+      ? `<span class="codex-card__icon">${opts.icon}</span>`
+      : '';
+  const tags = (opts.tags ?? []).map((t) => `<span class="codex-tag">${t}</span>`).join('');
+  return `
+    <article class="codex-card" ${opts.accent ? `style="--accent-c:${opts.accent}"` : ''}>
+      <header class="codex-card__head">
+        ${visual}
+        <div>
+          <h3 class="codex-card__title">${opts.title}</h3>
+          <div class="codex-card__tags">${tags}</div>
+        </div>
+      </header>
+      <div class="codex-card__body">${opts.body}</div>
+    </article>`;
+}
+
+function biomesOf(id: EnemyId): string[] {
+  if (ENEMIES[id].treasurer) return ['Tous les biomes (rare)'];
+  return BIOME_ORDER.filter(
+    (b: BiomeId) =>
+      BIOMES[b].playable &&
+      (BIOMES[b].enemies.includes(id) || Object.values(BIOMES[b].bosses).includes(id)),
+  ).map((b) => `${BIOMES[b].icon} ${BIOMES[b].name}`);
+}
+
+function towersTab(): string {
+  return ALL_TOWERS.map((id) => {
+    const t = TOWERS[id];
+    const extras: string[] = [];
+    if (t.splashRadius) extras.push(stat('Zone', `${num(t.splashRadius)} case`));
+    if (t.chainTargets) extras.push(stat('Rebonds', `${t.chainTargets} cibles`));
+    const paths = t.paths
+      .map(
+        (p, pi) => `
+        <div class="codex-path codex-path--${pi === 0 ? 'a' : 'b'}">
+          <h4>Voie ${pi === 0 ? 'A' : 'B'} : ${p.name}</h4>
+          <ol>${p.levels
+            .map(
+              (l, li) =>
+                `<li><b>${l.name}</b> <span class="codex-cost">:coin: ${upgradeCost(id, li + 1)}</span><br />${l.description}</li>`,
+            )
+            .join('')}</ol>
+        </div>`,
+      )
+      .join('');
+    return card({
+      title: t.name,
+      portrait: towerPortrait(id),
+      tags: [t.damageType === 'magic' ? 'Magique (ignore l’armure)' : 'Physique'],
+      body: `
+        <p class="codex-desc">${t.description}</p>
+        <div class="codex-stats">
+          ${stat('Coût', `:coin: ${t.cost}`)}
+          ${stat('Dégâts', t.damage)}
+          ${stat('Tirs / s', num(t.fireRate))}
+          ${stat('Portée', `${num(t.range)} cases`)}
+          ${extras.join('')}
+        </div>
+        <div class="codex-paths">${paths}</div>
+        <p class="codex-note">Une seule voie peut dépasser le niveau 1 : l’autre se verrouille.</p>`,
+    });
+  }).join('');
+}
+
+function enemiesTab(): string {
+  return ENEMY_ORDER.map((id) => {
+    const e = ENEMIES[id];
+    const tags = [
+      ...(e.boss ? [':crown: Boss'] : []),
+      ...(e.treasurer ? [':sack: Rare'] : []),
+      ...biomesOf(id),
+    ];
+    return card({
+      title: e.name,
+      portrait: enemyPortrait(id),
+      tags,
+      accent: e.boss ? '#ffb020' : undefined,
+      body: `
+        <div class="codex-stats">
+          ${stat('PV (vague 1)', e.hp)}
+          ${stat('Vitesse', `${num(e.speed)} case/s`)}
+          ${stat('Armure', e.armor)}
+          ${stat('Dégâts au château', e.castleDamage)}
+          ${stat('Or', e.gold)}
+          ${stat('Arrive dès', `vague ${e.fromWave}`)}
+        </div>
+        <ul class="codex-list">${enemyAbilities(e)
+          .map((a) => `<li>${a}</li>`)
+          .join('')}</ul>`,
+    });
+  }).join('');
+}
+
+function biomesTab(): string {
+  const biomes = BIOME_ORDER.map((id) => {
+    const b = BIOMES[id];
+    return card({
+      title: `${b.icon} ${b.name}`,
+      tags: [`Crânes d’or ×${num(b.skullMult)}`],
+      body: `<p class="codex-desc">${b.description}</p>
+        <ul class="codex-list">${b.features.map((f) => `<li>${f}</li>`).join('')}</ul>`,
+    });
+  }).join('');
+  const threats = `
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:skull: Niveaux de Menace</h3>
+      <p class="codex-desc">Optionnels, dans chaque biome. Chaque niveau ajoute son malus à ceux d’avant et rapporte plus de Crânes d’or. Gagner un biome débloque le niveau suivant, et gagner en Menace 0 débloque le biome suivant.</p>
+      <table class="codex-table">
+        <tr><th>Menace</th><th>Ce qui s’ajoute</th><th>Crânes</th></tr>
+        ${THREAT_LEVELS.map((t, i) => `<tr><td>${i}</td><td>${t.label}</td><td>×${num(t.skullMult)}</td></tr>`).join('')}
+      </table>
+    </article>`;
+  return biomes + threats;
+}
+
+function cellsTab(): string {
+  const decor = SPECIAL_DECOR.map((id) => {
+    const d = DECOR[id];
+    const tags: string[] = [];
+    if (d.blocking) tags.push('Bloque la construction');
+    if (d.clearCost) tags.push(`Abattre : :coin: ${d.clearCost}`);
+    if (d.rangeMult) tags.push(`Portée ×${num(d.rangeMult)}`);
+    return card({
+      title: d.name,
+      tags,
+      body: `<p class="codex-desc">${d.description ?? 'Bloque la case. On peut l’abattre pour construire à la place.'}</p>`,
+    });
+  }).join('');
+  const features = (Object.keys(FEATURES) as FeatureId[])
+    .map((id) => {
+      const f = FEATURES[id];
+      return card({
+        title: f.name,
+        icon: f.icon,
+        tags: ['Tuile rare', ...(f.blocksTowers ? ['Bloque la construction'] : [])],
+        body: `<p class="codex-desc">${f.description}</p>`,
+      });
+    })
+    .join('');
+  return decor + features;
+}
+
+function forgeTab(): string {
+  const tiers = FORGE_TIERS.map(
+    (t) =>
+      `<tr style="--tier:${t.color}"><td><span class="codex-tier">${t.name}</span></td><td>${t.weight} %</td>${(
+        Object.keys(FORGE_STAT_DEFS) as ForgeStat[]
+      )
+        .map(
+          (s) =>
+            `<td>${s === 'crit' ? '' : '+'}${pct(FORGE_STAT_DEFS[s].values[FORGE_TIERS.indexOf(t)] ?? 0)}</td>`,
+        )
+        .join('')}</tr>`,
+  ).join('');
+  const head = (Object.keys(FORGE_STAT_DEFS) as ForgeStat[])
+    .map((s) => `<th>${FORGE_STAT_DEFS[s].icon} ${FORGE_STAT_DEFS[s].name}</th>`)
+    .join('');
+  return `
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:hammer: Forge de bonus</h3>
+      <p class="codex-desc">${HELP.forge}</p>
+      <table class="codex-table">
+        <tr><th>Palier</th><th>Chance</th>${head}</tr>
+        ${tiers}
+      </table>
+      <ul class="codex-list">
+        <li>${HELP.forgePity}</li>
+        <li>:clover: Chance : chaque point multiplie par ${num(FORGE.luckMultiplier)} les chances des paliers Rare, Épique et Légendaire (autel de forge, forge orque, Fer à cheval).</li>
+        <li>${HELP.forgeItems}</li>
+        <li>:burst: Un coup critique inflige ×2 dégâts. Un bonus Légendaire rend la tour « Forgée ★ ».</li>
+      </ul>
+    </article>`;
+}
+
+function betsTab(): string {
+  const intro = `<article class="codex-card codex-card--wide"><p class="codex-desc">${HELP.bets}</p></article>`;
+  return (
+    intro +
+    (Object.keys(BETS) as BetId[])
+      .map((id) => {
+        const b = BETS[id];
+        return card({
+          title: b.name,
+          icon: b.icon,
+          tags: [`Cote ×${num(b.odds)}`],
+          body: `<p class="codex-desc">${b.condition.replace('{X}', 'X')}</p>`,
+        });
+      })
+      .join('')
+  );
+}
+
+function slotsTab(): string {
+  const symbols = SLOT_SYMBOLS.map(
+    (s) =>
+      `<tr><td>${SLOT_SYMBOL_DEFS[s].icon} ${SLOT_SYMBOL_DEFS[s].name}</td><td>${SLOT_SYMBOL_DEFS[s].weight} %</td></tr>`,
+  ).join('');
+  return `
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:slots: Roue du Chaman</h3>
+      <p class="codex-desc">${HELP.slots}</p>
+      <div class="codex-cols">
+        <table class="codex-table">
+          <tr><th>Symbole</th><th>Par rouleau</th></tr>
+          ${symbols}
+        </table>
+        <table class="codex-table">
+          <tr><th>Combinaison</th><th>Gain</th></tr>
+          <tr><td>:coin::coin::coin:</td><td>Or ×${SLOTS.tripleCoinMult} la mise</td></tr>
+          <tr><td>:hammer::hammer::hammer:</td><td>${SLOTS.tripleHammerTokens} Jetons de forge</td></tr>
+          <tr><td>:bolt::bolt::bolt:</td><td>+${pct(SLOTS.boltFireRateMult - 1)} de cadence à la prochaine vague</td></tr>
+          <tr><td>:gem::gem::gem:</td><td>Une relique, mise rendue</td></tr>
+          <tr><td>:skull::skull::skull:</td><td>Malédiction : +${pct(SLOTS.curseEnemyMult - 1)} d’ennemis, or ×${SLOTS.curseGoldMult}</td></tr>
+          <tr><td>2 identiques</td><td>Mise ×${num(SLOTS.pairGoldMult)} (:hammer: : ${SLOTS.pairHammerTokens} Jeton)</td></tr>
+        </table>
+      </div>
+      <p class="codex-note">${SLOTS.maxSpinsPerPrep} tirages maximum par préparation.</p>
+    </article>`;
+}
+
+function relicsTab(): string {
+  return (Object.keys(RELICS) as RelicId[])
+    .filter((id) => RELICS[id].available)
+    .map((id) =>
+      card({
+        title: RELICS[id].name,
+        icon: RELICS[id].icon,
+        body: `<p class="codex-desc">${RELICS[id].description}</p>`,
+      }),
+    )
+    .join('');
+}
+
+function cardsTab(): string {
+  const intro = `<article class="codex-card codex-card--wide"><p class="codex-desc">Toutes les quelques vagues, choisissez 1 carte parmi 3. Les cartes qui débloquent une tour n’apparaissent que si elle est encore verrouillée.</p></article>`;
+  return (
+    intro +
+    (Object.keys(CARDS) as CardId[])
+      .map((id) => {
+        const c = CARDS[id];
+        return card({
+          title: c.name,
+          icon: c.icon,
+          tags: c.unlocks ? ['Nouvelle tour'] : [],
+          body: `<p class="codex-desc">${c.description}</p>`,
+        });
+      })
+      .join('')
+  );
+}
+
+function treasureTab(): string {
+  const intro = `<article class="codex-card codex-card--wide"><p class="codex-desc">${HELP.warChest} On peut aussi acheter directement le bonus de son choix (plus cher, sans hasard). Coffre de guerre : ${META.chestCost} :skull:.</p></article>`;
+  return (
+    intro +
+    PERK_ORDER.map((id) => {
+      const p = PERKS[id];
+      const r = META_RARITIES[p.rarity];
+      const levels = Array.from(
+        { length: p.maxLevel },
+        (_, i) => `<li>Niv. ${i + 1} : ${p.effect(i + 1)}</li>`,
+      ).join('');
+      return card({
+        title: p.name,
+        icon: p.icon,
+        tags: [r.name, `${p.maxLevel} niveau${p.maxLevel > 1 ? 'x' : ''}`],
+        accent: r.color,
+        body: `<ul class="codex-list">${levels}</ul>`,
+      });
+    }).join('')
+  );
+}
+
+function chestsTab(): string {
+  return `
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:sack: Coffres (Trésorier gobelin et Ruines)</h3>
+      <p class="codex-desc">Le Trésorier gobelin apparaît parfois pendant une vague : tuez-le avant qu’il ne s’enfuie pour qu’il lâche un coffre. Les Ruines d’une tuile rare cachent aussi un coffre, à ouvrir une seule fois.</p>
+      <table class="codex-table">
+        <tr><th>Contenu</th><th>Chance</th></tr>
+        ${LOOT_ORDER.map((k) => `<tr><td>${LOOT_TABLE[k].icon} ${LOOT_TABLE[k].name}</td><td>${LOOT_TABLE[k].weight} %</td></tr>`).join('')}
+      </table>
+    </article>`;
+}
+
+const RENDER: Record<TabId, () => string> = {
+  towers: towersTab,
+  enemies: enemiesTab,
+  biomes: biomesTab,
+  cells: cellsTab,
+  forge: forgeTab,
+  bets: betsTab,
+  slots: slotsTab,
+  relics: relicsTab,
+  cards: cardsTab,
+  treasure: treasureTab,
+  chests: chestsTab,
+};
+
+/** The Grimoire: an in-game encyclopedia of towers, enemies, biomes and every bonus. */
+export class Grimoire {
+  readonly element: HTMLDivElement;
+  private tab: TabId = 'towers';
+  private readonly content: HTMLElement;
+  private readonly tabsEl: HTMLElement;
+  private onClose: (() => void) | null = null;
+
+  constructor(parent: HTMLElement) {
+    this.element = document.createElement('div');
+    this.element.className = 'grimoire';
+    this.element.hidden = true;
+    this.element.innerHTML = `
+      <div class="grimoire__panel">
+        <header class="grimoire__head">
+          <h2 class="grimoire__title">:book: Grimoire</h2>
+          <button type="button" class="grimoire__close" data-action="close" title="Fermer (Échap)">✕</button>
+        </header>
+        <nav class="grimoire__tabs">${TABS.map((t) => `<button type="button" class="grimoire__tab" data-tab="${t.id}">${t.label}</button>`).join('')}</nav>
+        <div class="grimoire__content"></div>
+      </div>`;
+    this.content = this.element.querySelector('.grimoire__content') as HTMLElement;
+    this.tabsEl = this.element.querySelector('.grimoire__tabs') as HTMLElement;
+    this.element.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      if (target === this.element || target.closest('[data-action="close"]')) {
+        this.hide();
+        return;
+      }
+      const tab = target.closest<HTMLElement>('[data-tab]')?.dataset.tab as TabId | undefined;
+      if (tab && tab !== this.tab) {
+        this.tab = tab;
+        this.render();
+      }
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && !this.element.hidden) {
+        e.stopPropagation();
+        this.hide();
+      }
+    });
+    parent.appendChild(this.element);
+  }
+
+  get visible(): boolean {
+    return !this.element.hidden;
+  }
+
+  /** `onClose` runs when the player closes it (e.g. to resume the game). */
+  show(onClose?: () => void): void {
+    this.onClose = onClose ?? null;
+    this.element.hidden = false;
+    this.render();
+  }
+
+  hide(): void {
+    if (this.element.hidden) return;
+    this.element.hidden = true;
+    const cb = this.onClose;
+    this.onClose = null;
+    cb?.();
+  }
+
+  private render(): void {
+    for (const b of this.tabsEl.querySelectorAll<HTMLElement>('[data-tab]')) {
+      b.classList.toggle('is-active', b.dataset.tab === this.tab);
+    }
+    this.content.innerHTML = `<div class="codex-grid">${RENDER[this.tab]()}</div>`;
+    this.content.scrollTop = 0;
+  }
+}

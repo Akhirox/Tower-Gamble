@@ -3,6 +3,7 @@ import { pressGuard } from './pressGuard';
 import { betProgress, type ActiveBet, type BetOffer } from '../core/bets';
 import type { BetError, Run } from '../core/runState';
 import { BET_RULES, BETS } from '../data/bets';
+import { markEntering, shake } from './fx';
 
 export const BET_ERRORS: Record<BetError, string> = {
   gameOver: 'La partie est terminée',
@@ -25,6 +26,8 @@ export class BetPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
   private readonly isPressed: () => boolean;
+  /** Bets placed at the last update: placing or cancelling one replays the entrance. */
+  private placedCount = 0;
 
   constructor(
     parent: HTMLElement,
@@ -62,6 +65,10 @@ export class BetPanel {
       this.renderedKey = '';
       return;
     }
+    if (this.element.hidden || run.activeBets.length !== this.placedCount) {
+      markEntering(this.element);
+    }
+    this.placedCount = run.activeBets.length;
     this.element.hidden = false;
     const key = JSON.stringify([
       run.betOffers,
@@ -103,7 +110,7 @@ export class BetPanel {
           })
           .join('');
         return `
-          <div class="bet-card">
+          <div class="bet-card" style="--i:${i}">
             <div class="bet-card__title">${BETS[o.id].icon} ${BETS[o.id].name} <b>${fmtOdds(o.odds)}</b></div>
             <div class="bet-card__cond">${betCondition(o)}</div>
             <div class="bet-card__stakes">${stakes}</div>
@@ -192,6 +199,8 @@ export class BetStamp {
     this.element.hidden = false;
     void this.element.offsetWidth;
     this.element.classList.add('is-playing');
+    // The whole screen jolts when the stamp hits the paper.
+    window.setTimeout(() => shake(this.element, won ? 6 : 9, 280), 230);
     this.timer = 2.4;
   }
 

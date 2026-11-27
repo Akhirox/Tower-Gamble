@@ -1,6 +1,7 @@
 import type { Sfx } from '../audio/sfx';
 import type { ForgeRoll } from '../core/runState';
 import { FORGE_ROLL_ANIM, FORGE_STAT_DEFS, FORGE_TIERS, type ForgeTier } from '../data/forge';
+import { shake, tick } from './fx';
 import { statText, tierBadge } from './towerPanel';
 
 /**
@@ -47,7 +48,11 @@ export class ForgeRoller {
     this.element.className = 'roller';
     this.element.innerHTML = `
       <div class="roller__title">:dice: Forge · ${stat.icon} ${stat.name} <small>${towerName}</small></div>
-      <div class="roller__reel"><span class="roller__tier">…</span></div>
+      <div class="roller__reel">
+        <div class="roller__rays"></div>
+        <span class="roller__tier">…</span>
+        <div class="roller__flash"></div>
+      </div>
       <div class="roller__compare"></div>`;
     this.element.hidden = false;
   }
@@ -72,6 +77,8 @@ export class ForgeRoller {
         const t = this.time / FORGE_ROLL_ANIM.spin;
         this.nextTick = this.time + 0.05 + 0.25 * t * t;
         this.showReelTier(this.randomTier(roll.odds));
+        const el = this.element.querySelector('.roller__tier');
+        if (el) tick(el);
         this.sfx.clank(0.25);
       }
       return;
@@ -103,8 +110,11 @@ export class ForgeRoller {
     const def = FORGE_TIERS[roll.tier];
     this.element.style.setProperty('--tier', def?.color ?? '#fff');
     this.element.classList.add('is-revealed', `is-tier-${roll.tier}`);
-    if (roll.tier >= 4) this.sfx.crit();
-    else if (roll.tier >= 2) this.sfx.success();
+    if (roll.tier >= 4) {
+      this.sfx.crit();
+      const reel = this.element.querySelector('.roller__reel');
+      if (reel) shake(reel, 7, 420);
+    } else if (roll.tier >= 2) this.sfx.success();
     else this.sfx.protectedSave();
     const better = roll.previous === null || roll.tier > roll.previous;
     const same = roll.previous === roll.tier;

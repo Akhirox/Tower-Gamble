@@ -1,4 +1,4 @@
-# Tower Gamble — « Tour de Chance »
+# Tower Gamble — « Tower Gambler »
 
 Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
 **La spécification complète et les phases sont dans [ROADMAP.md](ROADMAP.md) : la lire avant toute tâche.**
@@ -13,6 +13,7 @@ Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
 
 - `npm run dev` : serveur de dev Vite
 - `npm test` : tests Vitest (logique pure, dans `tests/`)
+- `npm run sim` : simulateur headless (Phase 9, `scripts/sim.ts`, IA dans `src/sim/ai.ts`). Joue N parties avec des IA (`greedy`, `cautious`, `gambler`) et écrit un CSV dans `sim-results/` (ignoré par git) + un résumé. Ex. : `npm run sim -- --runs 40 --biome all --threat 0-5 --strategy greedy,gambler --seed-start 1`
 - `npm run typecheck` · `npm run lint` · `npm run format`
 - `npm run build` : typecheck + build de production
 

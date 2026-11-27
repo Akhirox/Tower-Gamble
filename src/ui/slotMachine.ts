@@ -3,6 +3,7 @@ import type { Sfx } from '../audio/sfx';
 import type { Run, SlotError, SlotSpin } from '../core/runState';
 import type { SlotOutcome } from '../core/slots';
 import { SLOT_ANIM, SLOT_SYMBOL_DEFS, SLOT_SYMBOLS, SLOTS, type SlotSymbol } from '../data/slots';
+import { pop, replayClass, shake } from './fx';
 
 export const SLOT_ERRORS: Record<SlotError, string> = {
   gameOver: 'La partie est terminée',
@@ -53,6 +54,19 @@ export class SlotMachine {
   private onlyReel: number | null = null;
   private resultShown = false;
   private lastKey = '';
+  private readonly cabinet: HTMLElement;
+  private readonly reels: {
+    root: HTMLElement;
+    window: HTMLElement;
+    sym: HTMLElement;
+    reroll: HTMLElement;
+  }[];
+  private readonly dyn: HTMLElement;
+  /** Symbol shown on each reel, and whether it was spinning at the last frame. */
+  private readonly shownSyms = ['', '', ''];
+  private readonly wasSpinning = [false, false, false];
+  /** Spinning symbols change 20 times per second, not every frame. */
+  private symFrame = -1;
 
   constructor(
     parent: HTMLElement,
@@ -77,6 +91,30 @@ export class SlotMachine {
     this.element = document.createElement('div');
     this.element.className = 'slots';
     this.element.hidden = true;
+    // Static frame (the reels keep their DOM so their animations run smoothly);
+    // only `.slots__dyn` and the reroll buttons are re-rendered.
+    const reel = `<div class="slots__reel">
+        <div class="slots__window"><span class="slots__sym"></span></div>
+        <div class="slots__reroll"></div>
+      </div>`;
+    this.element.innerHTML = `
+      <div class="slots__head">
+        <span>:slots: Roue du Chaman <small>(facultative)</small> <span class="help-tip" data-tip="${HELP.slots}">?</span></span>
+        <button type="button" class="tower-panel__close" data-action="close" title="Fermer">✕</button>
+      </div>
+      <div class="slots__cabinet">
+        <div class="slots__lights" aria-hidden="true"></div>
+        <div class="slots__reels">${reel}${reel}${reel}</div>
+      </div>
+      <div class="slots__dyn"></div>`;
+    this.cabinet = this.element.querySelector('.slots__cabinet') as HTMLElement;
+    this.dyn = this.element.querySelector('.slots__dyn') as HTMLElement;
+    this.reels = [...this.element.querySelectorAll<HTMLElement>('.slots__reel')].map((root) => ({
+      root,
+      window: root.querySelector('.slots__window') as HTMLElement,
+      sym: root.querySelector('.slots__sym') as HTMLElement,
+      reroll: root.querySelector('.slots__reroll') as HTMLElement,
+    }));
     this.element.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (!el || el.classList.contains('is-disabled')) return;
@@ -149,35 +187,73 @@ export class SlotMachine {
       if (spinning) this.sfx.reelTick();
       if (this.time >= Math.max(...this.stops) + 0.15) {
         this.time = -1;
-        if (!this.resultShown && this.spin?.outcome) this.playResultSound(this.spin.outcome);
+        if (!this.resultShown && this.spin?.outcome) this.playResult(this.spin.outcome);
         this.resultShown = true;
       }
     }
     this.render(run);
   }
 
-  private playResultSound(o: SlotOutcome): void {
+  private playResult(o: SlotOutcome): void {
     if (o.kind === 'tripleCoin') this.sfx.jackpot();
     else if (o.kind === 'tripleGem') this.sfx.crit();
     else if (o.kind === 'tripleSkull' || o.kind === 'nothing') this.sfx.fail();
     else this.sfx.success();
+    // The cabinet celebrates (lights racing, golden glow) or turns cursed purple.
+    if (o.kind === 'tripleCoin' || o.kind === 'tripleGem') {
+      replayClass(this.cabinet, 'is-jackpot');
+      shake(this.cabinet, 6, 400);
+    } else if (o.kind === 'tripleSkull') {
+      replayClass(this.cabinet, 'is-cursed');
+    }
   }
 
-  private reelSymbol(i: number): string {
-    const spin = this.spin;
-    if (!spin) return ':question:';
-    const stillSpinning = this.time >= 0 && this.time < (this.stops[i] ?? 0);
-    if (stillSpinning && (this.onlyReel === null || this.onlyReel === i)) {
-      return icon(SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)] ?? 'coin');
-    }
-    return icon(spin.reels[i] ?? 'coin');
+  /** True while reel `i` is still turning. */
+  private reelSpinning(i: number): boolean {
+    return (
+      this.time >= 0 &&
+      this.time < (this.stops[i] ?? 0) &&
+      (this.onlyReel === null || this.onlyReel === i)
+    );
+  }
+
+  private renderReels(spin: SlotSpin | null): void {
+    const frame = this.time >= 0 ? Math.floor(this.time * 20) : -1;
+    const newFrame = frame !== this.symFrame;
+    this.symFrame = frame;
+    const nearMiss =
+      this.time >= 0 &&
+      this.onlyReel === null &&
+      !!spin &&
+      spin.reels[0] === spin.reels[1] &&
+      this.time >= (this.stops[1] ?? 0);
+    this.cabinet.classList.toggle('is-spinning', this.time >= 0);
+    this.reels.forEach((r, i) => {
+      const spinning = !!spin && this.reelSpinning(i);
+      let sym: string;
+      if (!spin) sym = ':question:';
+      else if (!spinning) sym = icon(spin.reels[i] ?? 'coin');
+      else if (newFrame || !this.shownSyms[i]) {
+        sym = icon(SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)] ?? 'coin');
+      } else sym = this.shownSyms[i] ?? ':question:';
+      if (sym !== this.shownSyms[i]) {
+        this.shownSyms[i] = sym;
+        r.sym.textContent = sym;
+      }
+      r.root.classList.toggle('is-spinning', spinning);
+      r.root.classList.toggle('is-near', nearMiss && spinning && i === 2);
+      // The reel lands with a little bump.
+      if (this.wasSpinning[i] && !spinning) pop(r.window, 1.1, 240);
+      this.wasSpinning[i] = spinning;
+    });
   }
 
   private render(run: Run): void {
     const spinning = this.time >= 0;
     const spin = this.spin && run.slotSpin === this.spin ? this.spin : null;
+    this.renderReels(spin);
     const key = JSON.stringify([
-      spinning ? Math.floor(this.time * 20) : -1,
+      spinning,
       spin?.reels,
       spin?.collected,
       run.gold,
@@ -187,21 +263,12 @@ export class SlotMachine {
     if (key === this.lastKey) return;
     this.lastKey = key;
 
-    const nearMiss =
-      spinning &&
-      this.onlyReel === null &&
-      spin &&
-      spin.reels[0] === spin.reels[1] &&
-      this.time >= (this.stops[1] ?? 0);
-    const reels = [0, 1, 2]
-      .map((i) => {
-        const canReroll = !!spin && !spin.collected && !spinning && run.eyeAvailable;
-        return `<div class="slots__reel ${nearMiss && i === 2 ? 'is-near' : ''}">
-          <span>${spin ? this.reelSymbol(i) : ':question:'}</span>
-          ${canReroll ? `<button type="button" class="chip" data-action="reroll" data-reel="${i}" title="Œil du Chaman : relancer ce rouleau (1 fois par préparation)">:eye: Relancer</button>` : ''}
-        </div>`;
-      })
-      .join('');
+    const canReroll = !!spin && !spin.collected && !spinning && run.eyeAvailable;
+    this.reels.forEach((r, i) => {
+      r.reroll.innerHTML = canReroll
+        ? `<button type="button" class="chip" data-action="reroll" data-reel="${i}" title="Œil du Chaman : relancer ce rouleau (1 fois par préparation)">:eye: Relancer</button>`
+        : '';
+    });
 
     let result = '';
     if (spin && !spinning) {
@@ -228,12 +295,7 @@ export class SlotMachine {
       </table>
       <div class="slots__odds">${SLOT_SYMBOLS.map((s) => `${icon(s)} ${SLOT_SYMBOL_DEFS[s].weight} %`).join(' · ')} par rouleau</div>`;
 
-    this.element.innerHTML = `
-      <div class="slots__head">
-        <span>:slots: Roue du Chaman <small>(facultative)</small> <span class="help-tip" data-tip="${HELP.slots}">?</span></span>
-        <button type="button" class="tower-panel__close" data-action="close">✕</button>
-      </div>
-      <div class="slots__reels">${reels}</div>
+    this.dyn.innerHTML = `
       ${result}
       <button type="button" class="btn btn--primary slots__spin ${disabled ? 'is-disabled' : ''}" data-action="spin">
         Lancer · :coin: ${price} <small>(${left} / ${SLOTS.maxSpinsPerPrep})</small></button>

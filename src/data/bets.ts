@@ -1,4 +1,8 @@
-/** Performance bets (ROADMAP 3.8). Odds are the total payout multiplier of the stake. */
+/**
+ * Performance bets (ROADMAP 3.8). Odds are the total payout multiplier of the stake.
+ * Tuned with the simulator (Phase 9, `npm run sim`): a player who picks bets he can win
+ * expects about +5 to +15 % per bet, a blind bettor about break-even or less.
+ */
 
 export type BetId =
   'noLeak' | 'blitz' | 'lazyBuilder' | 'artillery' | 'massacre' | 'coupDeGrace' | 'bounty';
@@ -20,19 +24,19 @@ export const BETS: Record<BetId, BetDef> = {
     name: 'Sans fuite',
     icon: ':shield:',
     condition: 'Aucun ennemi n’atteint le château.',
-    odds: 1.5,
+    odds: 1.35,
   },
   blitz: {
     name: 'Blitz',
     icon: ':hourglass:',
     condition: 'La vague est terminée en moins de {X} s.',
-    odds: 2.0,
+    odds: 1.6,
   },
   lazyBuilder: {
     name: 'Bâtisseur paresseux',
     icon: ':sleep:',
     condition: 'Aucune construction, amélioration ni forge pendant la vague.',
-    odds: 1.8,
+    odds: 1.12,
   },
   artillery: {
     name: 'Artilleur',
@@ -44,21 +48,21 @@ export const BETS: Record<BetId, BetDef> = {
   massacre: {
     name: 'Massacre',
     icon: ':skull:',
-    condition: 'Tuer 10 ennemis en moins de 3 secondes.',
-    odds: 2.5,
+    condition: 'Tuer 6 ennemis en moins de 3 secondes.',
+    odds: 2.7,
   },
   coupDeGrace: {
     name: 'Coup de grâce',
     icon: ':bolt:',
     condition: 'Un Troll ou le Chef de guerre est achevé par une Tour de Sorcier.',
-    odds: 2.5,
+    odds: 3,
     requires: ['wizard', 'heavyEnemy'],
   },
   bounty: {
     name: 'Chasseur de primes',
     icon: ':sack:',
     condition: 'Tuer le Trésorier gobelin s’il apparaît (remboursé s’il ne vient pas).',
-    odds: 4.0,
+    odds: 2.5,
     // The Goblin Treasurer arrives in Phase 6: not offered before that.
     requires: ['treasurer'],
   },
@@ -74,7 +78,7 @@ export const BET_RULES = {
   /** Stake choices, as a fraction of the current gold. */
   stakes: [0.25, 0.5, 1] as readonly number[],
   /** Massacre: kills needed inside the time window (seconds). */
-  massacreKills: 10,
+  massacreKills: 6,
   massacreWindow: 3,
   /** Artillery: share of the kills that must come from Cannons (strictly more than). */
   artilleryShare: 0.5,
@@ -82,5 +86,5 @@ export const BET_RULES = {
    * Blitz time limit = last spawn time + this fraction of the time an average enemy of the
    * wave needs to walk the shortest route. Rounded up to a whole second.
    */
-  blitzWalkFraction: 0.55,
+  blitzWalkFraction: 0.65,
 } as const;

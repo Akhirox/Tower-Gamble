@@ -12,6 +12,7 @@ import {
 } from '../core/meta';
 import { randomSeed, RandomStream } from '../core/rng';
 import { META, META_RARITIES, META_RARITY_ORDER, PERK_ORDER, PERKS } from '../data/meta';
+import { markEntering, pop, shake } from './fx';
 
 const CAMP_ANIM = {
   /** Total duration of the chest roulette (ms). */
@@ -53,6 +54,7 @@ export class Camp {
   show(state: MetaState): void {
     this.state = state;
     this.element.hidden = false;
+    markEntering(this.element, 1200);
     this.render(null);
   }
 
@@ -87,6 +89,7 @@ export class Camp {
     this.rolling = true;
     this.render(null);
     const box = this.element.querySelector<HTMLElement>('.camp__reveal');
+    box?.classList.add('is-rolling');
     let step: number = CAMP_ANIM.firstStep;
     let elapsed = 0;
     let i = 0;
@@ -97,11 +100,15 @@ export class Camp {
         else if (result.rarity === 'epic') this.sfx.crit();
         else this.sfx.bell();
         this.render(resultText(result), result.rarity);
+        const reveal = this.element.querySelector('.camp__reveal');
+        if (reveal && result.rarity === 'legendary') shake(reveal, 8, 450);
+        else if (reveal) pop(reveal, 1.12, 300);
         return;
       }
       const r = META_RARITY_ORDER[i++ % META_RARITY_ORDER.length]!;
       if (box) {
         box.textContent = ':chest:';
+        pop(box, 1.06, 120);
         box.style.borderColor = META_RARITIES[r].color;
         box.style.boxShadow = `0 0 24px ${META_RARITIES[r].color}`;
       }
@@ -118,14 +125,14 @@ export class Camp {
     const pityLeft = Math.max(0, META.pityAfter - s.chestPity);
     const canChest = s.skulls >= META.chestCost && !this.rolling;
     const color = rarity ? META_RARITIES[rarity].color : 'rgba(255,255,255,0.2)';
-    const perks = PERK_ORDER.map((id) => {
+    const perks = PERK_ORDER.map((id, i) => {
       const p = PERKS[id];
       const level = perkLevel(s, id);
       const maxed = isMaxed(s, id);
       const price = directPrice(id);
       const rc = META_RARITIES[p.rarity];
       return `
-        <div class="perk ${level > 0 ? 'is-owned' : ''}" style="--rarity:${rc.color}">
+        <div class="perk ${level > 0 ? 'is-owned' : ''}" style="--rarity:${rc.color};--i:${i}">
           <span class="perk__icon">${p.icon}</span>
           <span class="perk__body">
             <span class="perk__name">${p.name} <small>${rc.name}</small></span>
@@ -140,10 +147,10 @@ export class Camp {
     }).join('');
     this.element.innerHTML = `
       <div class="camp__panel">
-        <h2 class="camp__title">:tent: Le Camp</h2>
+        <h2 class="camp__title">:chest: Le Trésor</h2>
         <p class="camp__skulls">:skull: <b>${s.skulls}</b> Crânes d'or</p>
         <div class="camp__chest">
-          <div class="camp__reveal" style="border-color:${color};box-shadow:0 0 24px ${rarity ? color : 'transparent'}">:chest:</div>
+          <div class="camp__reveal ${rarity ? `is-revealed is-${rarity}` : ''}" style="--rarity:${color};border-color:${color};box-shadow:0 0 24px ${rarity ? color : 'transparent'}">:chest:</div>
           <div class="camp__chest-info">
             <h3>Coffre de guerre · ${META.chestCost} :skull: <span class="help-tip" data-tip="${HELP.warChest}">?</span></h3>
             <p class="camp__odds">${META_RARITY_ORDER.map(
@@ -158,7 +165,7 @@ export class Camp {
             <button type="button" class="btn btn--primary" data-action="chest" ${canChest ? '' : 'disabled'}>Ouvrir un coffre</button>
           </div>
         </div>
-        <p class="camp__message">${message ?? 'Ou achetez directement le bonus de votre choix (plus cher, sans hasard).'}</p>
+        <p class="camp__message ${rarity ? 'is-result' : ''}" style="${rarity ? `--rarity:${color}` : ''}">${message ?? 'Ou achetez directement le bonus de votre choix (plus cher, sans hasard).'}</p>
         <div class="camp__perks">${perks}</div>
         <button type="button" class="btn btn--ghost" data-action="close">Retour</button>
       </div>`;

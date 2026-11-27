@@ -3,6 +3,7 @@ import { clampThreat, threatModifiers } from '../core/threat';
 import { BIOME_ORDER, BIOMES, type BiomeId } from '../data/biomes';
 import { PLAYTEST } from '../data/playtest';
 import { MAX_THREAT, THREAT_LEVELS } from '../data/threat';
+import { markEntering } from './fx';
 
 export interface BiomeChoice {
   readonly biome: BiomeId;
@@ -75,6 +76,7 @@ export class BiomeSelect {
       threat: Math.min(this.choice.threat, maxPickableThreat(state, this.choice.biome)),
     };
     this.element.hidden = false;
+    markEntering(this.element, 900);
     this.render();
   }
 
@@ -100,7 +102,7 @@ export class BiomeSelect {
         : 'Jamais joué';
       return `
         <button type="button" class="biome-card ${open ? '' : 'is-locked'} ${this.choice.biome === id ? 'is-selected' : ''}"
-          data-action="biome" data-biome="${id}" ${open ? '' : 'disabled'}>
+          data-action="biome" data-biome="${id}" style="--i:${i}" ${open ? '' : 'disabled'}>
           <span class="biome-card__icon">${b.icon}</span>
           <span class="biome-card__name">${b.name}</span>
           <span class="biome-card__desc">${b.description}</span>

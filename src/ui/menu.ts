@@ -8,12 +8,28 @@ export class MainMenu {
   constructor(parent: HTMLElement, onNewGame: (seed: string | null) => void, onCamp: () => void) {
     this.element = document.createElement('div');
     this.element.className = 'menu';
+    // Title letters animate one by one (drop-in, then a slow golden wave).
+    const title = [...'Tower Gambler']
+      .map((ch, i) => (ch === ' ' ? ' ' : `<span style="--i:${i}" aria-hidden="true">${ch}</span>`))
+      .join('');
+    // Embers rising from the bottom of the screen (pure CSS, decorative).
+    const embers = Array.from({ length: 16 }, (_, i) => {
+      const left = (i * 37 + 11) % 100;
+      const delay = ((i * 0.83) % 7).toFixed(2);
+      const dx = ((i % 5) - 2) * 25;
+      return `<span style="left:${left}%;animation-delay:-${delay}s;--dx:${dx}px"></span>`;
+    }).join('');
     this.element.innerHTML = `
+      <div class="menu__embers" aria-hidden="true">${embers}</div>
       <div class="menu__panel">
-        <h1 class="menu__title">Tour de Chance</h1>
+        <div class="menu__emblem" aria-hidden="true">:castle:</div>
+        <h1 class="menu__title" aria-label="Tower Gambler">${title}</h1>
         <p class="menu__subtitle">Défendez le château. Pariez. Forgez. Risquez.</p>
         <button type="button" class="btn btn--primary" data-action="new-game">Nouvelle partie</button>
-        <button type="button" class="btn btn--ghost menu__camp" data-action="camp">:tent: Camp</button>
+        <div class="menu__row">
+          <button type="button" class="btn btn--ghost menu__camp" data-action="camp">:chest: Trésor</button>
+          <button type="button" class="btn btn--ghost menu__grimoire" data-action="grimoire">:book: Grimoire</button>
+        </div>
         <label class="menu__seed">
           <span>Seed (facultatif)</span>
           <input type="text" maxlength="24" placeholder="aléatoire" spellcheck="false" />
@@ -36,7 +52,12 @@ export class MainMenu {
 
   /** Shows the Crânes d'or balance on the Camp button. */
   setSkulls(skulls: number): void {
-    this.campBtn.textContent = `:tent: Camp · ${skulls} :skull:`;
+    this.campBtn.textContent = `:chest: Trésor · ${skulls} :skull:`;
+  }
+
+  /** What the Grimoire button does. */
+  onGrimoire(handler: () => void): void {
+    this.element.querySelector('[data-action="grimoire"]')?.addEventListener('click', handler);
   }
 
   /** Adds a widget at the bottom of the menu panel (e.g. the volume). */
