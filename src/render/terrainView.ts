@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cellKey, type CellKind, type GridCell } from '../core/map/grid';
 import type { DecorId } from '../data/map';
 import type { FeatureId } from '../data/tiles';
-import { COLORS, TILE_ANIM, WORLD } from '../data/render';
+import { COLORS, TILE_ANIM, WORLD, JUICE } from '../data/render';
 import type { GridSpace } from './coords';
 
 const KIND_COLORS: Record<CellKind, number> = {
@@ -60,6 +60,36 @@ interface Batch {
   instances: Instance[];
   colors: THREE.Color[];
   mesh: THREE.InstancedMesh | null;
+}
+
+/** Shared clock of the swaying trees (one uniform for every leaves material). */
+const swayTime = { value: 0 };
+
+/** Makes the tops of the trees sway gently in the wind (vertex shader, no per-frame CPU). */
+function swayingMaterial(material: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSwayTime = swayTime;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uSwayTime;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 swayBase = instanceMatrix[3].xyz;
+        #else
+          vec3 swayBase = vec3(0.0);
+        #endif
+        float swayK = max(0.0, position.y - 0.3);
+        float swayPhase = uSwayTime * ${JUICE.swaySpeed.toFixed(2)} + swayBase.x * 1.3 + swayBase.z * 0.7;
+        transformed.x += sin(swayPhase) * ${JUICE.swayAmplitude.toFixed(3)} * swayK * 2.0;
+        transformed.z += cos(swayPhase * 0.8) * ${JUICE.swayAmplitude.toFixed(3)} * swayK;`,
+      );
+  };
+  return material;
 }
 
 /**
@@ -145,6 +175,7 @@ export class TerrainView {
   /** Advances the rising animation. */
   update(dt: number): void {
     this.time += dt;
+    swayTime.value = this.time;
     if (this.anim.size === 0) return;
     for (const batch of this.batches.values()) {
       const mesh = batch.mesh;
@@ -259,7 +290,7 @@ export class TerrainView {
     this.addBatch(
       'tree:leaves',
       new THREE.ConeGeometry(0.3, 0.7, 6).translate(0, 0.6, 0),
-      lambert(0xffffff),
+      swayingMaterial(lambert(0xffffff)),
       true,
     );
     this.addBatch(

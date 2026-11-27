@@ -18,7 +18,7 @@ export class MainMenu {
           <span>Seed (facultatif)</span>
           <input type="text" maxlength="24" placeholder="aléatoire" spellcheck="false" />
         </label>
-        <p class="menu__hint">Prototype · Phase 7b</p>
+        <p class="menu__hint">Prototype · Phase 8</p>
       </div>`;
     this.seedInput = this.element.querySelector('input') as HTMLInputElement;
     this.campBtn = this.element.querySelector('[data-action="camp"]') as HTMLButtonElement;
@@ -37,6 +37,11 @@ export class MainMenu {
   /** Shows the Crânes d'or balance on the Camp button. */
   setSkulls(skulls: number): void {
     this.campBtn.textContent = `🏕️ Camp · ${skulls} 💀`;
+  }
+
+  /** Adds a widget at the bottom of the menu panel (e.g. the volume). */
+  addFooter(widget: HTMLElement): void {
+    this.element.querySelector('.menu__panel')?.append(widget);
   }
 
   show(): void {

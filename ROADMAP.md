@@ -562,14 +562,16 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > Notes : 9 bonus permanents (2 communs à 5 niveaux, 3 rares, 2 épiques, 2 légendaires). Coffre 30 💀, achat direct 2× à 6× ce prix selon la rareté (l'option sûre). Une partie perdue en vague 10 rapporte ~20 💀 (un coffre toutes les 1 à 2 parties), une victoire 100 💀 et plus. Sauvegarde dans le navigateur (`tour-de-chance.meta.v1`). En dev : `tdcMeta.skulls = 500` dans la console pour tester le Camp.
 
 ### Phase 8 — Juice et ressenti
-- [ ] Animations de mort des ennemis (le cube éclate en petits cubes), nombres de dégâts flottants (les critiques en plus gros), tremblement de caméra sur les boulets de canon et les boss.
-- [ ] Ambiance 3D : légère brume au loin, ombres douces, petites animations de décor (arbres qui oscillent, portails qui pulsent).
-- [ ] Pluie de pièces (particules) sur les gains, avec un compteur d'or qui défile au lieu de sauter.
-- [ ] Sons : tirs, impacts, pièces, enclume, rouleaux, jackpot. Réglage du volume.
-- [ ] Ralenti court (0,3 s) sur les moments forts : jackpot, réussite critique de forge, mort du boss.
-- [ ] Info-bulles partout : chaque pourcentage et chaque effet expliqué.
+- [x] Animations de mort des ennemis (le cube éclate en petits cubes), nombres de dégâts flottants (les critiques en plus gros), tremblement de caméra sur les boulets de canon et les boss.
+- [x] Ambiance 3D : légère brume au loin, ombres douces, petites animations de décor (arbres qui oscillent, portails qui pulsent).
+- [x] Pluie de pièces (particules) sur les gains, avec un compteur d'or qui défile au lieu de sauter.
+- [x] Sons : tirs, impacts, pièces, enclume, rouleaux, jackpot. Réglage du volume.
+- [x] Ralenti court (0,3 s) sur les moments forts : jackpot, réussite critique de forge, mort du boss.
+- [x] Info-bulles partout : chaque pourcentage et chaque effet expliqué.
 
 **Terminé quand :** un testeur qui n'a jamais joué comprend les 3 mécaniques de gambling sans explication orale.
+
+> Notes : ombres douces déjà présentes depuis la Phase 0 ; brume réglée sur le zoom. Les arbres oscillent via le shader (aucun coût par image côté CPU). Sons synthétisés (WebAudio, aucun fichier), limités en fréquence pour rester agréables en ×4 ; volume et coupure dans le menu et en jeu, mémorisés. Ralenti de 0,3 s (temps réel seulement, la simulation reste identique) sur la mort du boss, un Légendaire de forge et le triple 🪙. Info-bulles : tous les `title` deviennent des bulles instantanées, et un « ? » explique la forge, les paris, la Roue du Chaman et le coffre de guerre. Le critère « un testeur comprend sans explication » reste à valider en playtest (Phase 9).
 
 ### Phase 8b — 🗺️ Biomes et niveaux de Menace (système + Marais des trolls)
 - [ ] Données de biome (`src/data/biomes.ts`) : palette de couleurs, décor, tuiles spéciales, ennemis autorisés et leurs poids, boss. La Plaine actuelle devient le premier biome sans rien changer à son équilibrage.

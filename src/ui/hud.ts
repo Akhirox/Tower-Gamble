@@ -1,3 +1,5 @@
+import { HELP } from '../data/help';
+import { JUICE } from '../data/render';
 import type { SkullLine } from '../core/meta';
 import type { GameOverResult } from '../core/events';
 import type { BetRecord } from '../core/runState';
@@ -115,6 +117,10 @@ export class Hud {
   private readonly enemyCard = el('div', 'enemy-card');
   private readonly modsBox = el('div', 'hud__mods');
   private relicKey = '-';
+  private readonly controls: HTMLElement;
+  /** Gold shown by the counter: rolls up towards the real value instead of jumping. */
+  private shownGold = 0;
+  private shownRun: unknown = null;
   private readonly end = el('div', 'end');
   private debugVisible = false;
   private toastTimer = 0;
@@ -136,9 +142,9 @@ export class Hud {
       return s;
     };
     top.append(stat('❤️', 'Points de vie du château', this.hp));
-    top.append(stat('🪙', 'Or', this.gold));
+    top.append(stat('🪙', HELP.gold, this.gold));
     top.append(stat('⚔️', 'Vague', this.wave));
-    this.forgeItems = stat('🔨', 'Jetons de forge · Pierres de fortune', this.forgeItemsValue);
+    this.forgeItems = stat('🔨', HELP.forgeItems, this.forgeItemsValue);
     top.append(this.forgeItems);
     top.append(this.relicBar);
 
@@ -148,6 +154,7 @@ export class Hud {
     this.pauseBtn.addEventListener('click', () => cb.onTogglePause());
     this.speedBtn.addEventListener('click', () => cb.onCycleSpeed());
     controls.append(this.pauseBtn, this.speedBtn);
+    this.controls = controls;
 
     const waveBox = el('div', 'hud__wave');
     this.startBtn.addEventListener('click', () => cb.onStartWave());
@@ -194,6 +201,11 @@ export class Hud {
     this.hide();
   }
 
+  /** Adds a widget next to the pause / speed buttons (e.g. the volume). */
+  addControl(control: HTMLElement): void {
+    this.controls.append(control);
+  }
+
   show(): void {
     this.root.hidden = false;
     this.end.hidden = true;
@@ -233,6 +245,11 @@ export class Hud {
     void this.bannerBox.offsetWidth; // restart the CSS animation
     this.bannerBox.classList.add('is-visible');
     this.bannerTimer = 2.2;
+  }
+
+  /** Screen rectangle of the gold counter (coins fly there). */
+  goldRect(): DOMRect {
+    return this.gold.getBoundingClientRect();
   }
 
   showEnd(
@@ -315,10 +332,17 @@ export class Hud {
   update(dt: number, s: HudState): void {
     const { run } = s;
     this.setText(this.hp, `${run.castleHp}`);
-    this.setText(
-      this.gold,
-      run.lockedGold > 0 ? `${run.gold} · 🔒 ${run.lockedGold}` : `${run.gold}`,
-    );
+    if (this.shownRun !== run || run.gold < this.shownGold) {
+      // New run, or gold spent: no rolling (spending must feel instant).
+      this.shownRun = run;
+      this.shownGold = run.gold;
+    } else if (this.shownGold < run.gold) {
+      const step = Math.max(1, (run.gold - this.shownGold) * Math.min(1, dt * JUICE.goldRollRate));
+      this.shownGold = Math.min(run.gold, this.shownGold + step);
+    }
+    const shown = Math.floor(this.shownGold);
+    this.gold.classList.toggle('is-rolling', shown < Math.floor(run.gold));
+    this.setText(this.gold, run.lockedGold > 0 ? `${shown} · 🔒 ${run.lockedGold}` : `${shown}`);
     this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
     this.setText(this.forgeItemsValue, `${run.forgeTokens} · 💎 ${run.fortuneStones}`);
     if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.fortuneStones === 0;

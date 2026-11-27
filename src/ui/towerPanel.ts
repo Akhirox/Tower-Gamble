@@ -1,3 +1,4 @@
+import { HELP } from '../data/help';
 import { pressGuard } from './pressGuard';
 import { damageAfterArmor } from '../core/enemies';
 import { statValue } from '../core/forge';
@@ -184,8 +185,8 @@ export class TowerPanel {
     if (luck.total > 0) info.push(`🍀 Chance +${luck.total} (${luck.sources.join(', ')})`);
     info.push(
       tower.forgePity >= FORGE.pityAfter
-        ? '✨ Pitié : prochain roll au moins Rare'
-        : `Pitié : ${tower.forgePity} / ${FORGE.pityAfter}`,
+        ? `<span data-tip="${HELP.forgePity}">✨ Pitié : prochain roll au moins Rare</span>`
+        : `<span data-tip="${HELP.forgePity}">Pitié : ${tower.forgePity} / ${FORGE.pityAfter}</span>`,
     );
     const stone =
       run.fortuneStones > 0
@@ -194,9 +195,9 @@ export class TowerPanel {
         : '';
 
     return `
-      <div class="tower-panel__section">🎲 Forge · garder ou jeter chaque roll</div>
+      <div class="tower-panel__section">🎲 Forge · le meilleur palier est gardé <span class="help-tip" data-tip="${HELP.forge}">?</span></div>
       <div class="forge-slots">${slots}</div>
-      <div class="forge-odds" title="Chances du prochain roll sur cette tour">${oddsRow}</div>
+      <div class="forge-odds" data-tip="${HELP.forgeOdds}">${oddsRow}</div>
       <div class="tower-panel__forge"><span>${info.join('</span><span>')}</span>${stone}</div>`;
   }
 

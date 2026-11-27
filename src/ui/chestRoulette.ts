@@ -93,7 +93,7 @@ export class ChestRoulette {
     const jackpot = reward.kind === 'jackpot';
     this.element.classList.add('is-revealed', jackpot ? 'is-tier-4' : 'is-tier-2');
     this.element.style.setProperty('--tier', jackpot ? '#ffb020' : '#e2b53c');
-    if (jackpot) this.sfx.crit();
+    if (jackpot) this.sfx.jackpot();
     else this.sfx.success();
     const box = this.element.querySelector('.chest-roulette__result');
     if (box) box.innerHTML = `<b>${rewardText(reward)}</b><small>(cliquez pour fermer)</small>`;

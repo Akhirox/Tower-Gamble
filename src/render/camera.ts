@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA } from '../data/render';
+import { CAMERA, JUICE } from '../data/render';
 
 const DEG = Math.PI / 180;
 
@@ -15,6 +15,11 @@ const DEG = Math.PI / 180;
 export class IsoCameraController {
   /** Smoothed values actually used for the camera. */
   readonly target = new THREE.Vector3();
+  /** Current shake strength (world units), fading over time. */
+  private shakeAmount = 0;
+  private shakeTime = 0;
+  private readonly shakeOffset = new THREE.Vector3();
+  private readonly lookPoint = new THREE.Vector3();
   private distance: number = CAMERA.initialDistance;
   private yaw: number = CAMERA.initialYawDeg * DEG;
 
@@ -95,6 +100,11 @@ export class IsoCameraController {
     this.goalDistance = this.homeDistance;
   }
 
+  /** Shakes the view (cannonballs, bosses). Stronger shakes override weaker ones. */
+  shake(amount: number): void {
+    this.shakeAmount = Math.min(JUICE.shakeMax, Math.max(this.shakeAmount, amount));
+  }
+
   rotate(steps: number): void {
     this.goalYaw += steps * 90 * DEG;
   }
@@ -117,6 +127,18 @@ export class IsoCameraController {
     this.target.lerp(this.goalTarget, k);
     this.distance += (this.goalDistance - this.distance) * k;
     this.yaw += (this.goalYaw - this.yaw) * k;
+    this.shakeTime += dt;
+    this.shakeAmount = Math.max(
+      0,
+      this.shakeAmount - JUICE.shakeDecay * this.shakeAmount * dt - 0.02 * dt,
+    );
+    const s = this.shakeAmount;
+    const t = this.shakeTime * 40;
+    this.shakeOffset.set(
+      Math.sin(t * 1.1) * s,
+      Math.sin(t * 1.7 + 1) * s * 0.6,
+      Math.sin(t * 1.3 + 2) * s,
+    );
     this.applyToCamera();
   }
 
@@ -229,6 +251,7 @@ export class IsoCameraController {
       this.target.y + this.distance * Math.sin(this.pitch),
       this.target.z + this.distance * cp * Math.cos(this.yaw),
     );
-    this.camera.lookAt(this.target);
+    this.camera.position.add(this.shakeOffset);
+    this.camera.lookAt(this.lookPoint.copy(this.target).add(this.shakeOffset));
   }
 }

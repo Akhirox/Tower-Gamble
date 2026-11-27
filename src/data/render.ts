@@ -158,6 +158,56 @@ export const LIGHTS = {
   shadowExtentPerDistance: 0.85,
 } as const;
 
+/** Combat juice: death bursts, damage numbers, camera shake, slow motion. */
+export const JUICE = {
+  /** Small cubes an enemy bursts into (more for big enemies). */
+  burstCubes: 8,
+  burstCubesBoss: 30,
+  burstCubeSize: 0.11,
+  burstSpeed: 2.6,
+  burstUpSpeed: 3.2,
+  burstGravity: 9,
+  burstLife: 0.7,
+  /** Max cubes alive at once (pool size). */
+  maxCubes: 600,
+  /** Main colour of each enemy's burst. */
+  burstColor: {
+    goblin: 0x5fae3a,
+    wolf: 0x7d6a58,
+    orc: 0x3f7a35,
+    shaman: 0x6a3d9a,
+    troll: 0x6c8a9a,
+    warlord: 0x2f5a28,
+    treasurer: 0xe2b53c,
+  },
+  /** Floating damage numbers. */
+  numberLife: 0.8,
+  numberRise: 38,
+  /** Above this many numbers on screen, normal hits are skipped (crits always show). */
+  maxNumbers: 45,
+  /** Camera shake (world units) and how fast it fades (per second). */
+  shakeExplosion: 0.08,
+  shakeBoss: 0.45,
+  shakeDecay: 2.5,
+  shakeMax: 0.6,
+  /** Slow motion on big moments: duration (real seconds) and time scale. */
+  slowMoDuration: 0.3,
+  slowMoScale: 0.25,
+  /** Fog: starts and ends at these multiples of the camera distance. */
+  fogNear: 1.35,
+  fogFar: 3.2,
+  /** Tree sway: amplitude (world units at the top of the leaves) and speed. */
+  swayAmplitude: 0.05,
+  swaySpeed: 1.6,
+  /** How fast the gold counter rolls up to the real value (per second). */
+  goldRollRate: 6,
+  /** Coin rain on big gains: coins per gold, min/max coins, flight time (s). */
+  coinsPerGold: 0.12,
+  minCoins: 5,
+  maxCoins: 18,
+  coinFlight: 0.75,
+} as const;
+
 /** Tree-felling effect. */
 export const TREE_FELL = {
   /** Seconds for the tree to tip over (accelerating). */

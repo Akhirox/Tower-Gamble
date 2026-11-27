@@ -1,3 +1,4 @@
+import { HELP } from '../data/help';
 import { pressGuard } from './pressGuard';
 import { betProgress, type ActiveBet, type BetOffer } from '../core/bets';
 import type { BetError, Run } from '../core/runState';
@@ -72,7 +73,7 @@ export class BetPanel {
 
     const header = `
       <button type="button" class="bet-panel__head" data-action="toggle">
-        <span>🎯 Pari de la vague <small>(facultatif)</small></span><span class="bet-panel__chev">▾</span>
+        <span>🎯 Pari de la vague <small>(facultatif)</small> <span class="help-tip" data-tip="${HELP.bets}">?</span></span><span class="bet-panel__chev">▾</span>
       </button>`;
 
     if (run.activeBets.length > 0) {

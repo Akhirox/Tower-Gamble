@@ -1,3 +1,4 @@
+import { HELP } from '../data/help';
 import type { Sfx } from '../audio/sfx';
 import {
   buyPerk,
@@ -92,7 +93,8 @@ export class Camp {
     const flash = () => {
       if (elapsed >= CAMP_ANIM.duration) {
         this.rolling = false;
-        if (result.rarity === 'legendary' || result.rarity === 'epic') this.sfx.success();
+        if (result.rarity === 'legendary') this.sfx.jackpot();
+        else if (result.rarity === 'epic') this.sfx.crit();
         else this.sfx.bell();
         this.render(resultText(result), result.rarity);
         return;
@@ -143,7 +145,7 @@ export class Camp {
         <div class="camp__chest">
           <div class="camp__reveal" style="border-color:${color};box-shadow:0 0 24px ${rarity ? color : 'transparent'}">🎁</div>
           <div class="camp__chest-info">
-            <h3>Coffre de guerre · ${META.chestCost} 💀</h3>
+            <h3>Coffre de guerre · ${META.chestCost} 💀 <span class="help-tip" data-tip="${HELP.warChest}">?</span></h3>
             <p class="camp__odds">${META_RARITY_ORDER.map(
               (r) =>
                 `<span style="color:${META_RARITIES[r].color}">${META_RARITIES[r].name} ${Math.round(odds[r] * 100)} %</span>`,

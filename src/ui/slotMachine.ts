@@ -1,3 +1,4 @@
+import { HELP } from '../data/help';
 import type { Sfx } from '../audio/sfx';
 import type { Run, SlotError, SlotSpin } from '../core/runState';
 import type { SlotOutcome } from '../core/slots';
@@ -140,9 +141,12 @@ export class SlotMachine {
     if (this.time >= 0) {
       const before = this.time;
       this.time += dt;
-      this.stops.forEach((t, i) => {
-        if (before < t && this.time >= t) this.sfx.clank(0.6 + i * 0.2);
+      let spinning = false;
+      this.stops.forEach((t) => {
+        if (before < t && this.time >= t) this.sfx.reelStop();
+        if (this.time < t) spinning = true;
       });
+      if (spinning) this.sfx.reelTick();
       if (this.time >= Math.max(...this.stops) + 0.15) {
         this.time = -1;
         if (!this.resultShown && this.spin?.outcome) this.playResultSound(this.spin.outcome);
@@ -153,7 +157,8 @@ export class SlotMachine {
   }
 
   private playResultSound(o: SlotOutcome): void {
-    if (o.kind === 'tripleCoin' || o.kind === 'tripleGem') this.sfx.crit();
+    if (o.kind === 'tripleCoin') this.sfx.jackpot();
+    else if (o.kind === 'tripleGem') this.sfx.crit();
     else if (o.kind === 'tripleSkull' || o.kind === 'nothing') this.sfx.fail();
     else this.sfx.success();
   }
@@ -225,7 +230,7 @@ export class SlotMachine {
 
     this.element.innerHTML = `
       <div class="slots__head">
-        <span>🎰 Roue du Chaman <small>(facultative)</small></span>
+        <span>🎰 Roue du Chaman <small>(facultative)</small> <span class="help-tip" data-tip="${HELP.slots}">?</span></span>
         <button type="button" class="tower-panel__close" data-action="close">✕</button>
       </div>
       <div class="slots__reels">${reels}</div>

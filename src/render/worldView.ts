@@ -8,6 +8,7 @@ import { createCastleMesh } from './castleView';
 import { GridSpace } from './coords';
 import { EnemyViews } from './enemyViews';
 import { FxView } from './fx';
+import { DeathBursts } from './deathBursts';
 import { PathArrows } from './pathArrows';
 import { TreeFellFx } from './treeFellFx';
 import { ChestViews, CurseViews, MineViews } from './mapExtras';
@@ -38,6 +39,7 @@ export class WorldView {
   private readonly range = new RangeIndicator();
   private readonly ghost = new TowerGhost();
   private readonly fx: FxView;
+  private readonly bursts: DeathBursts;
   private readonly arrows: PathArrows;
   private readonly portalGroup = new THREE.Group();
   private readonly offTile: () => void;
@@ -51,6 +53,7 @@ export class WorldView {
   /** Tile placement preview (frames + ghost), driven by the controller. */
   readonly expansion: ExpansionPreview;
   private readonly cameraPosition = new THREE.Vector3(0, 20, 20);
+  private readonly projected = new THREE.Vector3();
   private time = 0;
 
   constructor(
@@ -73,6 +76,7 @@ export class WorldView {
     this.projectiles = new ProjectileViews(this.space, heightAt);
     this.highlight = new CellHighlight(this.space);
     this.fx = new FxView(run.events, this.space, heightAt);
+    this.bursts = new DeathBursts(run.events, this.space);
     this.arrows = new PathArrows(map, this.space);
     this.offTile = run.events.on('tilePlaced', ({ tx, tz }) => this.onTilePlaced(tx, tz));
     this.treeFell = new TreeFellFx(this.space);
@@ -103,6 +107,7 @@ export class WorldView {
       this.chests.group,
       this.expansion.group,
       this.fx.group,
+      this.bursts.mesh,
       this.terrain.group,
       this.castle,
       this.towers.group,
@@ -114,7 +119,24 @@ export class WorldView {
     );
   }
 
-  /** Called every rendered frame. alpha = interpolation between the last two ticks. */
+  /** Screen position (CSS px in the canvas) of a point a little above a grid cell. */
+  toScreen(
+    gx: number,
+    gz: number,
+    camera: THREE.Camera,
+    canvas: HTMLCanvasElement,
+  ): { x: number; y: number } | null {
+    const p = this.projected
+      .set(this.space.toWorldX(gx), this.space.topY(0) + 0.8, this.space.toWorldZ(gz))
+      .project(camera);
+    if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) return null;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: rect.left + ((p.x + 1) / 2) * rect.width,
+      y: rect.top + ((1 - p.y) / 2) * rect.height,
+    };
+  }
+
   /** Debug: shows/hides the "next cell" arrows. */
   togglePathArrows(): void {
     this.arrows.setVisible(!this.arrows.visible);
@@ -169,6 +191,7 @@ export class WorldView {
     this.enemies.sync(this.run.enemies, alpha, this.time, camera);
     this.projectiles.sync(this.run.projectiles, alpha);
     this.fx.update(dt);
+    this.bursts.update(dt);
   }
 
   /**
@@ -231,6 +254,7 @@ export class WorldView {
     this.range.dispose();
     this.ghost.dispose();
     this.fx.dispose();
+    this.bursts.dispose();
     this.arrows.dispose();
     this.offTile();
     this.offDecor();

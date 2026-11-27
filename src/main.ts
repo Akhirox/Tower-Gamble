@@ -8,7 +8,9 @@ import { addRunSkulls, runPerks, skullsForRun } from './core/meta';
 import { randomSeed } from './core/rng';
 import { Run, type PlaceError } from './core/runState';
 import { MAP } from './data/map';
-import { CAMERA } from './data/render';
+import { CAMERA, JUICE } from './data/render';
+import { AUDIO } from './data/audio';
+import { ENEMIES } from './data/enemies';
 import { FORGE_TIERS } from './data/forge';
 import { RELICS } from './data/relics';
 import { ALL_TOWERS, TOWERS, type TowerId } from './data/towers';
@@ -25,6 +27,10 @@ import { MainMenu } from './ui/menu';
 import { Camp } from './ui/camp';
 import { loadMeta, saveMeta } from './ui/metaStorage';
 import { RelicPicker } from './ui/relicPicker';
+import { FloatingNumbers } from './ui/floatingNumbers';
+import { CoinRain } from './ui/coinRain';
+import { createVolumeControl } from './ui/volumeControl';
+import { installTooltips } from './ui/tooltip';
 import { MysteryReveal } from './ui/reveal';
 import { ForgeRoller } from './ui/forgeRoller';
 import { ChestRoulette } from './ui/chestRoulette';
@@ -38,6 +44,7 @@ if (!appEl || !uiEl) throw new Error('Missing #app or #ui container');
 
 const meta = loadMeta();
 const ctx = createRenderContext(appEl);
+installTooltips(uiEl);
 const lights = new SceneLights(ctx.scene);
 const cameraController = new IsoCameraController(ctx.camera, ctx.canvas);
 const sfx = new Sfx();
@@ -79,6 +86,8 @@ interface Session {
   cleanup: (() => void)[];
 }
 let session: Session | null = null;
+/** Real seconds of slow motion left (big moments). */
+let slowMo = 0;
 
 const hud = new Hud(uiEl, {
   onStartWave: () => startWave(),
@@ -190,6 +199,14 @@ const slotMachine = new SlotMachine(uiEl, sfx, {
 });
 const betStamp = new BetStamp(uiEl);
 
+const floatingNumbers = new FloatingNumbers(uiEl);
+const coinRain = new CoinRain(
+  uiEl,
+  () => hud.goldRect(),
+  () => sfx.coin(),
+);
+hud.addControl(createVolumeControl(sfx));
+
 const relicPicker = new RelicPicker(uiEl, (index) => session?.run.takeStartingRelic(index));
 
 const menu = new MainMenu(
@@ -212,6 +229,7 @@ const camp = new Camp(uiEl, meta, sfx, {
   },
 });
 menu.setSkulls(meta.skulls);
+menu.addFooter(createVolumeControl(sfx));
 // Dev-only handle on the Camp progress (e.g. `tdcMeta.skulls = 500`).
 if (import.meta.env.DEV) Object.assign(window, { tdcMeta: meta });
 
@@ -274,7 +292,43 @@ function startSession(seed: number | string): void {
       else if (bet.status === 'lost') sfx.fail();
     }),
     events.on('enemySpawned', ({ type }) => {
-      if (type === 'warlord') hud.banner('👑 Le Chef de guerre arrive !');
+      if (!ENEMIES[type].boss) return;
+      hud.banner('👑 Le Chef de guerre arrive !');
+      cameraController.shake(JUICE.shakeBoss);
+      sfx.roar();
+    }),
+    // --- juice: sounds, shakes, slow motion, coins ---
+    events.on('projectileFired', ({ towerId }) => {
+      const type = run.towerById(towerId)?.type;
+      if (type === 'cannon') sfx.shotCannon();
+      else if (type === 'crossbow') sfx.shotCrossbow();
+    }),
+    events.on('lightning', () => sfx.zap()),
+    events.on('explosion', () => {
+      sfx.boom();
+      cameraController.shake(JUICE.shakeExplosion);
+    }),
+    events.on('enemyDamaged', ({ crit }) => sfx.hit(crit)),
+    events.on('enemyKilled', ({ type }) => {
+      sfx.pop();
+      if (ENEMIES[type].boss) {
+        cameraController.shake(JUICE.shakeBoss);
+        sfx.roar();
+        slowMo = JUICE.slowMoDuration;
+      }
+    }),
+    events.on('castleDamaged', () => {
+      sfx.castleHit();
+      cameraController.shake(JUICE.shakeExplosion * 2);
+    }),
+    events.on('goldChanged', ({ delta }) => {
+      if (delta >= AUDIO.bigGain) coinRain.burst(delta);
+    }),
+    events.on('forgeResolved', ({ roll, kept }) => {
+      if (kept && roll.tier === 4) slowMo = JUICE.slowMoDuration;
+    }),
+    events.on('slotCollected', ({ outcome }) => {
+      if (outcome.kind === 'tripleCoin') slowMo = JUICE.slowMoDuration;
     }),
     events.on('gameOver', ({ result }) => {
       if (session) {
@@ -310,6 +364,8 @@ function startSession(seed: number | string): void {
     }),
   ];
 
+  floatingNumbers.attach(events, (gx, gz) => view.toScreen(gx, gz, ctx.camera, ctx.canvas));
+
   session = {
     run,
     view,
@@ -341,6 +397,9 @@ function endSession(): void {
   expansionPanel.update(null, null, 0);
   cardPicker.update(null);
   relicPicker.update(null);
+  floatingNumbers.detach();
+  coinRain.clear();
+  slowMo = 0;
   reveal.hide();
   roller.hide();
   chestRoulette.hide();
@@ -583,7 +642,10 @@ function frame(now: number): void {
   if (session) {
     const s = session;
     const { run, loop, view, picker } = s;
-    if (!run.isOver) loop.advance(dtMs);
+    // Short slow motion on big moments (real time only: the simulation stays the same).
+    const timeScale = slowMo > 0 ? JUICE.slowMoScale : 1;
+    slowMo = Math.max(0, slowMo - dt);
+    if (!run.isOver) loop.advance(dtMs * timeScale);
     cameraController.update(dt);
     lights.update(cameraController.target, cameraController.currentDistance);
     if (!run.tileChoice) s.placing = null;
@@ -628,6 +690,8 @@ function frame(now: number): void {
     cardPicker.update(run);
     relicPicker.update(run);
     reveal.update(dt);
+    floatingNumbers.update(dt);
+    coinRain.update(dt);
     hud.update(dt, {
       run,
       paused: loop.paused,

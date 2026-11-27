@@ -1316,6 +1316,7 @@ export class Run {
       stats.armorPierce,
       stats.ignoreArmor,
     );
+    this.events.emit('enemyDamaged', { id: e.id, x: e.x, z: e.z, amount: dmg, crit });
     this.dealDamage(e, dmg, towerId);
   }
 

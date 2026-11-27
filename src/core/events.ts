@@ -44,6 +44,8 @@ export interface GameEvents {
   forgeRolled: ForgeRoll;
   forgeResolved: { roll: ForgeRoll; kept: boolean };
   criticalHit: { x: number; z: number; towerId: number };
+  /** A tower hit (burn ticks excluded), after armor. For floating damage numbers. */
+  enemyDamaged: { id: number; x: number; z: number; amount: number; crit: boolean };
   treasurerSpawned: { id: number };
   treasurerEscaped: { id: number };
   chestDropped: { chest: Chest };
