@@ -35,6 +35,7 @@ export class DecorPanel {
     private readonly cb: {
       onClear(x: number, z: number): void;
       onBuildMine(x: number, z: number): void;
+      onOpenRuins(x: number, z: number): void;
       onClose(): void;
     },
   ) {
@@ -49,6 +50,7 @@ export class DecorPanel {
       if (btn.dataset.action === 'close') this.cb.onClose();
       if (btn.dataset.action === 'clear') this.cb.onClear(x, z);
       if (btn.dataset.action === 'mine') this.cb.onBuildMine(x, z);
+      if (btn.dataset.action === 'ruins') this.cb.onOpenRuins(x, z);
     });
     parent.appendChild(this.element);
   }
@@ -61,7 +63,8 @@ export class DecorPanel {
     }
     this.element.hidden = false;
     const mine = run.hasMine(cell.x, cell.z);
-    const key = `${cell.x},${cell.z}|${run.gold}|${cell.decor}|${cell.feature}|${mine}`;
+    const ruinsOpen = cell.feature === 'ruins' && run.canOpenRuins(cell.x, cell.z);
+    const key = `${cell.x},${cell.z}|${run.gold}|${cell.decor}|${cell.feature}|${mine}|${ruinsOpen}`;
     if (key === this.renderedKey) return;
     this.renderedKey = key;
     this.element.dataset.x = String(cell.x);
@@ -80,6 +83,12 @@ export class DecorPanel {
             data-action="mine">⛏️ Construire une Mine · 🪙 ${MINE.cost}</button>`;
       } else {
         body = `<p class="tower-panel__desc">${f.description}</p>`;
+        if (cell.feature === 'ruins') {
+          body = ruinsOpen
+            ? `<p class="tower-panel__desc">Un coffre scellé dort dans ces ruines. Il ne s’ouvre qu’une fois.</p>
+               <button type="button" class="btn btn--upgrade" data-action="ruins">🗝️ Ouvrir le coffre</button>`
+            : `<p class="tower-panel__desc">Le coffre de ces ruines a déjà été pillé.</p>`;
+        }
       }
     } else if (cell.decor) {
       const def = DECOR[cell.decor];

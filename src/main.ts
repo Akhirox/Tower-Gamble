@@ -9,6 +9,7 @@ import { Run, type PlaceError } from './core/runState';
 import { MAP } from './data/map';
 import { CAMERA } from './data/render';
 import { FORGE_TIERS } from './data/forge';
+import { RELICS } from './data/relics';
 import { ALL_TOWERS, TOWERS, type TowerId } from './data/towers';
 import { IsoCameraController } from './render/camera';
 import { SceneLights } from './render/lights';
@@ -22,6 +23,7 @@ import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
 import { MysteryReveal } from './ui/reveal';
 import { ForgeRoller } from './ui/forgeRoller';
+import { ChestRoulette } from './ui/chestRoulette';
 import { BET_ERRORS, BetGauge, BetPanel, BetStamp } from './ui/betPanel';
 import { FORGE_ERRORS, TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
 
@@ -120,6 +122,10 @@ const cellPanel = new DecorPanel(uiEl, {
     if (error) hud.toast(CLEAR_ERRORS[error]);
     else session.selectedCell = null;
   },
+  onOpenRuins: (x, z) => {
+    const reward = session?.run.openRuins(x, z);
+    if (reward && typeof reward === 'object') chestRoulette.show(reward, 'ruins');
+  },
   onBuildMine: (x, z) => {
     const error = session?.run.buildMine(x, z);
     if (error) hud.toast(MINE_ERRORS[error]);
@@ -166,6 +172,7 @@ const betPanel = new BetPanel(uiEl, {
   onCancel: (i) => session?.run.cancelBet(i),
 });
 const betGauge = new BetGauge(uiEl);
+const chestRoulette = new ChestRoulette(uiEl, sfx);
 const betStamp = new BetStamp(uiEl);
 
 const menu = new MainMenu(uiEl, (seed) => {
@@ -214,6 +221,17 @@ function startSession(seed: number | string): void {
       updateBounds();
       if (meta.mystery) reveal.show(type as Exclude<typeof type, 'castle'>, meta);
     }),
+    events.on('treasurerSpawned', () => {
+      hud.banner('💰 Un Trésorier gobelin apparaît !');
+      sfx.bell();
+    }),
+    events.on('treasurerEscaped', () => hud.toast('Le Trésorier s’est enfui avec son trésor…')),
+    events.on('chestDropped', () => hud.banner('🎁 Coffre lâché ! Cliquez dessus')),
+    events.on('cardTaken', ({ id }) => {
+      if (id !== 'relic') return;
+      const relic = run.relics.at(-1);
+      if (relic) hud.banner(`${RELICS[relic].icon} Relique : ${RELICS[relic].name}`);
+    }),
     events.on('betResolved', ({ bet, payout }) => {
       betStamp.show(bet, payout);
       if (bet.status === 'won') sfx.success();
@@ -241,6 +259,9 @@ function startSession(seed: number | string): void {
         cards: run.stats.cards.length,
         forges: run.stats.forges,
         bets: run.betHistory,
+        treasurers: run.stats.treasurers,
+        chestsOpened: run.stats.chestsOpened,
+        relics: run.relics,
       });
     }),
   ];
@@ -277,6 +298,7 @@ function endSession(): void {
   cardPicker.update(null);
   reveal.hide();
   roller.hide();
+  chestRoulette.hide();
   betPanel.update(null);
   betGauge.update(null);
   betStamp.hide();
@@ -359,6 +381,16 @@ function onMapClick(): void {
     if (!keysDown.has('ShiftLeft') && !keysDown.has('ShiftRight')) s.building = null;
     return;
   }
+  // The chest floats a little above its cell: accept a click on a neighbouring cell too.
+  const chest = cell
+    ? (s.run.chestAt(cell.x, cell.z) ??
+      s.run.chests.find((c) => Math.abs(c.x - cell.x) <= 1 && Math.abs(c.z - cell.z) <= 1))
+    : undefined;
+  if (chest) {
+    const reward = s.run.openChest(chest.id);
+    if (typeof reward === 'object') chestRoulette.show(reward, 'treasurer');
+    return;
+  }
   const tower = cell ? s.run.towerAt(cell.x, cell.z) : undefined;
   s.selectedId = tower ? tower.id : null;
   // Clicking a tree, a gold vein, an altar… opens the cell panel.
@@ -403,9 +435,6 @@ window.addEventListener('keydown', (e) => {
       if (run.phase === 'prep') startWave();
       else loop.cycleSpeed();
       break;
-    case 'KeyR':
-      if (session.placing) session.placing.layout++;
-      break;
     case 'Escape':
       cancel();
       break;
@@ -435,6 +464,30 @@ window.addEventListener('keydown', (e) => {
         const name =
           run.debugForgeTier === null ? 'aléatoire' : FORGE_TIERS[run.debugForgeTier]?.name;
         hud.toast(`Forge forcée : ${name}`);
+      }
+      break;
+    case 'KeyY':
+      if (hud.isDebugVisible) {
+        run.debugSpawnTreasurer();
+        hud.toast(
+          run.phase === 'wave' ? 'Trésorier en approche' : 'Trésorier forcé à la prochaine vague',
+        );
+      }
+      break;
+    case 'KeyL':
+      if (hud.isDebugVisible) {
+        const order = [null, 'gold', 'tokens', 'stone', 'relic', 'jackpot'] as const;
+        const i = order.indexOf(run.debugLootKind);
+        run.debugLootKind = order[(i + 1) % order.length] ?? null;
+        hud.toast(`Loot forcé : ${run.debugLootKind ?? 'aléatoire'}`);
+      }
+      break;
+    case 'KeyR':
+      if (session.placing) {
+        session.placing.layout++;
+      } else if (hud.isDebugVisible) {
+        const relic = run.relicsLeft[0];
+        if (relic) run.gainRelic(relic);
       }
       break;
     case 'KeyB':
@@ -494,6 +547,7 @@ function frame(now: number): void {
     towerPanel.update(run, selected);
     if (roller.active && !run.pendingRoll) roller.hide();
     roller.update(dt);
+    chestRoulette.update(dt);
     betPanel.update(run);
     betGauge.update(run);
     betStamp.update(dt);

@@ -46,14 +46,13 @@ export function placeableTypes(map: WorldMap): Set<ExpansionType> {
   return new Set(EXPANSION_TYPES.filter((t) => placementsForType(map, t).length > 0));
 }
 
-function drawRarity(rng: RandomStream, mystery: boolean): Rarity {
+function drawRarity(rng: RandomStream, mystery: boolean, rarityBoost: number): Rarity {
   return rng.weighted(
     RARITY_ORDER.map((r) => {
-      const boosted = mystery && (r === 'rare' || r === 'legendary');
-      return {
-        item: r,
-        weight: RARITIES[r].weight * (boosted ? TILE_DECK.mysteryRareMultiplier : 1),
-      };
+      const rare = r === 'rare' || r === 'legendary';
+      const mult =
+        (mystery && rare ? TILE_DECK.mysteryRareMultiplier : 1) * (rare ? rarityBoost : 1);
+      return { item: r, weight: RARITIES[r].weight * mult };
     }),
   );
 }
@@ -93,11 +92,16 @@ export function straightStreak(map: WorldMap): number {
  * Draws one tile offer that is guaranteed to fit somewhere. Null if the map is full.
  * `noStraight` removes Straight tiles from the draw (after a long straight stretch).
  */
-export function drawOffer(map: WorldMap, rng: RandomStream, noStraight = false): TileOffer | null {
+export function drawOffer(
+  map: WorldMap,
+  rng: RandomStream,
+  noStraight = false,
+  rarityBoost = 1,
+): TileOffer | null {
   const placeable = placeableTypes(map);
   if (placeable.size === 0) return null;
   const mystery = rng.chance(TILE_DECK.mysteryChance);
-  const rarity = drawRarity(rng, mystery);
+  const rarity = drawRarity(rng, mystery, rarityBoost);
   let type: ExpansionType;
   let features: FeatureId[] = [];
 
@@ -119,11 +123,12 @@ export function drawOffer(map: WorldMap, rng: RandomStream, noStraight = false):
 }
 
 /** Draws the offers of one expansion (fewer if the map is almost full). */
-export function drawOffers(map: WorldMap, rng: RandomStream): TileOffer[] {
+/** `rarityBoost` multiplies the Rare and Legendary weights (Compass relic). */
+export function drawOffers(map: WorldMap, rng: RandomStream, rarityBoost = 1): TileOffer[] {
   const noStraight = straightStreak(map) >= TILE_DECK.maxStraightStreak;
   const out: TileOffer[] = [];
   for (let i = 0; i < TILE_DECK.offers; i++) {
-    const offer = drawOffer(map, rng, noStraight);
+    const offer = drawOffer(map, rng, noStraight, rarityBoost);
     if (offer) out.push(offer);
   }
   return TILE_DECK.guaranteeTurn ? ensureTurn(map, out) : out;

@@ -12,6 +12,8 @@ import { BET_RULES, type BetId } from '../data/bets';
 import { CARD_RULES, CARDS, type CardId } from '../data/cards';
 import { FORGE, type ForgeStat, type ForgeTier } from '../data/forge';
 import { RELIC_RULES, RELICS, type RelicId } from '../data/relics';
+import { TREASURER, type LootKind } from '../data/loot';
+import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './loot';
 import { rollCost, rollTier, tierOdds } from './forge';
 import { DECOR, type DecorId } from '../data/map';
 import { CURSE, MINE, TILE_DECK } from '../data/tiles';
@@ -103,6 +105,16 @@ export interface BetRecord {
 }
 export type ForgeError = 'gameOver' | 'noTower' | 'pending' | 'gold' | 'noToken' | 'noStone';
 
+/** A chest on the map (dropped by a Goblin Treasurer) or in ruins. */
+export interface Chest {
+  readonly id: number;
+  readonly x: number;
+  readonly z: number;
+  readonly source: 'treasurer' | 'ruins';
+}
+
+export type ChestError = 'gameOver' | 'noChest' | 'opened';
+
 /** A forge roll waiting for the player's keep/discard decision. */
 export interface ForgeRoll {
   towerId: number;
@@ -121,6 +133,8 @@ export interface RunStats {
   tilesPlaced: number;
   cards: CardId[];
   leaked: number;
+  treasurers: { spawned: number; killed: number };
+  chestsOpened: number;
   forges: { rolls: number; kept: number; legendaries: number };
 }
 
@@ -178,12 +192,22 @@ export class Run {
   readonly betHistory: BetRecord[] = [];
   /** Debug: forces the result of every bet at the end of the wave. */
   debugBetOutcome: 'won' | 'lost' | null = null;
+  /** Chests waiting to be opened on the map. */
+  readonly chests: Chest[] = [];
+  /** Ruins cells whose chest was already opened. */
+  private readonly openedRuins = new Set<string>();
+  /** Debug: the Treasurer is forced in the next wave. */
+  debugForceTreasurer = false;
+  /** Debug: forces the next chest reward. */
+  debugLootKind: LootKind | null = null;
   readonly stats: RunStats = {
     goldEarned: 0,
     killsByTower: { crossbow: 0, cannon: 0, wizard: 0 },
     tilesPlaced: 0,
     cards: [],
     leaked: 0,
+    treasurers: { spawned: 0, killed: 0 },
+    chestsOpened: 0,
     forges: { rolls: 0, kept: 0, legendaries: 0 },
   };
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
@@ -350,6 +374,7 @@ export class Run {
       CURSE.enemyMultiplier,
     );
     this.scheduleIndex = 0;
+    this.addTreasurerToSchedule();
     this.nextWave = null;
     this.waveTracker = newWaveTracker();
     this.betOffers = null;
@@ -399,7 +424,9 @@ export class Run {
 
   /** Price of the next reroll of the offered tiles. */
   get rerollPrice(): number {
-    return rerollCost(this.tileChoice?.rerolls ?? 0);
+    const rerolls = this.tileChoice?.rerolls ?? 0;
+    if (rerolls === 0 && this.hasRelic('compass')) return 0;
+    return rerollCost(rerolls);
   }
 
   /** Pays to replace the 3 offered tiles. The price doubles at each reroll. */
@@ -410,7 +437,7 @@ export class Run {
     if (this.gold < cost) return 'gold';
     this.addGold(-cost);
     this.tileChoice = {
-      offers: drawOffers(this.map, this.rng.map),
+      offers: drawOffers(this.map, this.rng.map, this.tileRarityBoost),
       rerolls: this.tileChoice.rerolls + 1,
     };
     this.events.emit('tilesOffered', { offers: this.tileChoice.offers, rerolled: true });
@@ -491,6 +518,12 @@ export class Run {
       case 'wizardChain':
         this.towerBonuses.wizard.extraChain += CARD_RULES.wizardExtraChain;
         break;
+      case 'relic': {
+        const relic = pickRelic(this.relics, this.rng.loot);
+        if (relic) this.gainRelic(relic);
+        else this.earnGold(CARD_RULES.goldAmount);
+        break;
+      }
       case 'forgeKit':
         this.forgeTokens += CARD_RULES.forgeKitTokens;
         this.fortuneStones += CARD_RULES.forgeKitStones;
@@ -632,6 +665,110 @@ export class Run {
     this.fortuneStones += n;
   }
 
+  // --- treasurer, chests, relics ---------------------------------------------------
+
+  /** Chance that the Goblin Treasurer shows up in a wave. */
+  get treasurerChance(): number {
+    return TREASURER.chance * (this.hasRelic('clover') ? RELIC_RULES.cloverMultiplier : 1);
+  }
+
+  get maxBetsPerWave(): number {
+    return this.hasRelic('doubleBet') ? RELIC_RULES.doubleBetMax : BET_RULES.maxPerWave;
+  }
+
+  private get tileRarityBoost(): number {
+    return this.hasRelic('compass') ? RELIC_RULES.compassRarityBoost : 1;
+  }
+
+  /**
+   * Maybe adds the Goblin Treasurer to the wave just started: at a random time, from a
+   * cursed portal if there is one. Always draws from the loot stream (deterministic).
+   */
+  private addTreasurerToSchedule(): void {
+    if (this.wave < TREASURER.fromWave) return;
+    const roll = this.rng.loot.next();
+    if (!this.debugForceTreasurer && roll >= this.treasurerChance) return;
+    this.debugForceTreasurer = false;
+    const last = this.schedule.reduce((m, e) => Math.max(m, e.time), 0);
+    const time = this.rng.loot.range(0, Math.max(1, last));
+    const cursed = this.cursedPortals();
+    const cursedIndex = cursed.findIndex(Boolean);
+    const spawnIndex =
+      cursedIndex >= 0 ? cursedIndex : this.rng.loot.int(0, Math.max(0, cursed.length - 1));
+    this.schedule.push({ time, enemy: 'treasurer', spawnIndex });
+    this.schedule.sort((a, b) => a.time - b.time);
+  }
+
+  /** Debug: brings the Treasurer now (mid-wave) or in the next wave. */
+  debugSpawnTreasurer(): void {
+    if (this.phase === 'wave') {
+      this.schedule.splice(this.scheduleIndex, 0, {
+        time: this.waveTime,
+        enemy: 'treasurer',
+        spawnIndex: 0,
+      });
+    } else {
+      this.debugForceTreasurer = true;
+    }
+  }
+
+  chestAt(x: number, z: number): Chest | undefined {
+    return this.chests.find((c) => c.x === x && c.z === z);
+  }
+
+  /** Opens a chest dropped on the map. */
+  openChest(chestId: number): LootReward | ChestError {
+    if (this.isOver) return 'gameOver';
+    const index = this.chests.findIndex((c) => c.id === chestId);
+    const chest = this.chests[index];
+    if (!chest) return 'noChest';
+    this.chests.splice(index, 1);
+    return this.giveChestLoot(chest);
+  }
+
+  canOpenRuins(x: number, z: number): boolean {
+    return this.map.getCell(x, z)?.feature === 'ruins' && !this.openedRuins.has(`${x},${z}`);
+  }
+
+  /** Opens the chest of a ruins cell (once). */
+  openRuins(x: number, z: number): LootReward | ChestError {
+    if (this.isOver) return 'gameOver';
+    if (this.map.getCell(x, z)?.feature !== 'ruins') return 'noChest';
+    if (this.openedRuins.has(`${x},${z}`)) return 'opened';
+    this.openedRuins.add(`${x},${z}`);
+    return this.giveChestLoot({ id: -1, x, z, source: 'ruins' });
+  }
+
+  private giveChestLoot(chest: Chest): LootReward {
+    const reward = openChestLoot(this.wave, this.relics, this.rng.loot, this.debugLootKind);
+    this.debugLootKind = null;
+    if (reward.gold > 0) this.earnGold(reward.gold);
+    this.forgeTokens += reward.tokens;
+    this.fortuneStones += reward.stones;
+    if (reward.relic) this.gainRelic(reward.relic);
+    this.stats.chestsOpened++;
+    this.events.emit('chestOpened', { chest, reward });
+    return reward;
+  }
+
+  /** Adds a relic; effects that change what is already on screen apply now. */
+  gainRelic(id: RelicId): void {
+    if (this.relics.includes(id)) return;
+    this.relics.push(id);
+    if (id === 'loadedDie' && this.betOffers) {
+      this.betOffers = this.betOffers.map((b) => ({
+        ...b,
+        odds: b.odds + RELIC_RULES.loadedDieOdds,
+      }));
+    }
+    this.events.emit('relicGained', { id });
+  }
+
+  /** Relics that can still be won. */
+  get relicsLeft(): RelicId[] {
+    return remainingRelics(this.relics);
+  }
+
   // --- mines -------------------------------------------------------------------
 
   checkMine(x: number, z: number): MineError | null {
@@ -700,9 +837,9 @@ export class Run {
       {
         unlocked: this.unlockedTowers,
         heavyEnemy,
-        treasurer: false,
+        treasurer: n >= TREASURER.fromWave,
         blitzSeconds: this.blitzLimit(),
-        oddsBonus: 0,
+        oddsBonus: this.hasRelic('loadedDie') ? RELIC_RULES.loadedDieOdds : 0,
       },
       this.rng.gamble,
     );
@@ -736,7 +873,7 @@ export class Run {
     if (this.phase !== 'prep') return 'notNow';
     if (this.choicePending) return 'choice';
     if (!this.betOffers?.[offerIndex]) return 'noOffer';
-    if (this.activeBets.length >= BET_RULES.maxPerWave) return 'limit';
+    if (this.activeBets.length >= this.maxBetsPerWave) return 'limit';
     if (this.stakeFor(fraction) < 1) return 'gold';
     return null;
   }
@@ -792,6 +929,7 @@ export class Run {
 
   /** Pays the bets at the end of the wave (or loses them on defeat). */
   private resolveBets(defeat: boolean): void {
+    let purseUsed = false;
     for (const bet of this.activeBets) {
       let status: BetStatus =
         bet.status !== 'pending'
@@ -800,8 +938,13 @@ export class Run {
       if (defeat && status !== 'refunded') status = 'lost';
       if (this.debugBetOutcome && !defeat) status = this.debugBetOutcome;
       bet.status = status;
-      const payout =
+      let payout =
         status === 'won' ? Math.round(bet.stake * bet.odds) : status === 'refunded' ? bet.stake : 0;
+      // Bourse percée: the first lost bet of the wave gives half its stake back.
+      if (status === 'lost' && this.hasRelic('leakyPurse') && !purseUsed) {
+        purseUsed = true;
+        payout = Math.floor(bet.stake * RELIC_RULES.leakyPurseRefund);
+      }
       if (payout > 0) {
         this.addGold(payout);
         this.stats.goldEarned += Math.max(0, payout - bet.stake);
@@ -835,6 +978,11 @@ export class Run {
       const route = this.map.routeFrom(portal);
       const goldMult = this.isRouteCursed(route) ? CURSE.goldMultiplier : 1;
       const enemy = createEnemy(this.nextId++, entry.enemy, this.wave, route, goldMult);
+      if (ENEMIES[entry.enemy].treasurer) {
+        this.waveTracker.treasurerSpawned = true;
+        this.stats.treasurers.spawned++;
+        this.events.emit('treasurerSpawned', { id: enemy.id });
+      }
       this.enemies.push(enemy);
       this.events.emit('enemySpawned', { id: enemy.id, type: enemy.type });
     }
@@ -855,6 +1003,11 @@ export class Run {
       if (!e.alive) continue;
       if (moveEnemy(e, dt)) {
         e.alive = false;
+        if (ENEMIES[e.type].treasurer) {
+          // The Treasurer just runs away with his gold: no damage, not a leak.
+          this.events.emit('treasurerEscaped', { id: e.id });
+          continue;
+        }
         this.stats.leaked++;
         this.waveTracker.leaks++;
         const damage = ENEMIES[e.type].castleDamage;
@@ -1040,6 +1193,18 @@ export class Run {
     if (this.phase === 'wave') {
       trackKill(this.waveTracker, enemy.type, tower?.type, this.waveTime);
     }
+    if (ENEMIES[enemy.type].treasurer) {
+      this.waveTracker.treasurerKilled = true;
+      this.stats.treasurers.killed++;
+      const chest: Chest = {
+        id: this.nextId++,
+        x: Math.round(enemy.x),
+        z: Math.round(enemy.z),
+        source: 'treasurer',
+      };
+      this.chests.push(chest);
+      this.events.emit('chestDropped', { chest });
+    }
     this.events.emit('enemyKilled', {
       id: enemy.id,
       type: enemy.type,
@@ -1077,7 +1242,7 @@ export class Run {
     if (this.wave % TILE_DECK.expandEvery === 0) {
       if (this.expansion === 'random') this.expandMap();
       if (this.expansion === 'choice') {
-        const offers = drawOffers(this.map, this.rng.map);
+        const offers = drawOffers(this.map, this.rng.map, this.tileRarityBoost);
         if (offers.length > 0) {
           this.tileChoice = { offers, rerolls: 0 };
           this.events.emit('tilesOffered', { offers, rerolled: false });
@@ -1085,7 +1250,11 @@ export class Run {
       }
     }
     if (this.cardsEnabled && this.wave % CARD_RULES.every === 0) {
-      this.cardChoice = drawCards(this.unlockedTowers, this.rng.loot);
+      this.cardChoice = drawCards(
+        this.unlockedTowers,
+        this.rng.loot,
+        remainingRelics(this.relics).length > 0,
+      );
       this.events.emit('cardsOffered', { cards: this.cardChoice });
     }
     this.prepareNextWave();

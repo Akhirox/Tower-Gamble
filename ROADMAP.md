@@ -454,13 +454,21 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - Hors phase, suite au playtest : moins de longues lignes droites. Les virages sont plus fréquents, chaque tirage propose au moins un virage, et les lignes droites disparaissent des tirages après 2 tronçons droits d'affilée.
 
 ### Phase 6 — 💰 Trésorier gobelin, loot et reliques
-- [ ] Apparition rare du Trésorier, avec son comportement de fuite, sa mise en scène (aura, annonce, son) et la chance modifiable.
-- [ ] Coffre cliquable et table de loot (§3.7) avec une animation de roulette.
-- [ ] Système de reliques (§3.11) : inventaire visible, effets branchés sur la forge, les paris, la machine à sous et le Trésorier.
-- [ ] Coffres des Ruines (caractéristique de tuile) : ouverts une seule fois, même table de loot.
-- [ ] Carte « relique » ajoutée au tirage des cartes (§3.10). Pari « Chasseur de primes » activé.
+- [x] Apparition rare du Trésorier, avec son comportement de fuite, sa mise en scène (aura, annonce, son) et la chance modifiable.
+- [x] Coffre cliquable et table de loot (§3.7) avec une animation de roulette.
+- [x] Système de reliques (§3.11) : inventaire visible, effets branchés sur la forge, les paris, la machine à sous et le Trésorier.
+- [x] Coffres des Ruines (caractéristique de tuile) : ouverts une seule fois, même table de loot.
+- [x] Carte « relique » ajoutée au tirage des cartes (§3.10). Pari « Chasseur de primes » activé.
 
 **Terminé quand :** le mode debug permet de forcer le Trésorier, que le coffre donne bien les récompenses de la table, et que chaque relique a un effet vérifiable.
+
+> **Notes de la Phase 6**
+> - Le Trésorier sort en priorité d'un portail sur une branche Maudite. Quand il s'enfuit, il ne fait aucun dégât et ne compte pas comme une fuite (ni pour les statistiques ni pour le pari « Sans fuite »).
+> - Le coffre tombe sur la case où il meurt ; on l'ouvre en cliquant dessus (ou sur une case voisine).
+> - Une récompense « Relique » donne de l'or (×2) quand on possède déjà toutes les reliques disponibles.
+> - L'Œil du Chaman existe mais n'est pas encore tiré : il attend la machine à sous (Phase 7).
+> - Effets des reliques : Fer à cheval = +1 chance de forge ; Enclume naine = jamais de palier Commun ; Dé pipé = +0,25 aux cotes (y compris les paris déjà affichés) ; Double mise = 2 paris par vague ; Bourse percée = le premier pari perdu de la vague rend la moitié de sa mise ; Boussole = tuiles Rares et Légendaires ×1,6 et première relance gratuite ; Trèfle = Trésorier ×2.
+> - Debug (F1) : `Y` = Trésorier (tout de suite pendant une vague, sinon à la prochaine), `L` = forcer la récompense du prochain coffre, `R` = +1 relique.
 
 ### Phase 7 — 🎰 Machine à sous facultative
 - [ ] `core/slots.ts` : rouleaux pondérés et table de gains. Tests et calcul d'espérance.

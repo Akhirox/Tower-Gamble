@@ -84,6 +84,31 @@ export class FxView {
     }
   }
 
+  /** A gold coin falling behind the Goblin Treasurer. */
+  spawnCoin(gx: number, gz: number): void {
+    let puff = this.freeDust.pop();
+    if (!puff) {
+      const mesh = new THREE.Mesh(
+        this.sphere,
+        new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+      );
+      this.group.add(mesh);
+      puff = { mesh, age: 0, vx: 0, vz: 0, size: 1 };
+    }
+    puff.mesh.material.color.setHex(COLORS.crown);
+    puff.size = 0.12;
+    puff.mesh.position.set(
+      this.space.toWorldX(gx),
+      this.space.topY(0) + 0.45,
+      this.space.toWorldZ(gz),
+    );
+    puff.vx = (Math.random() - 0.5) * 0.3;
+    puff.vz = (Math.random() - 0.5) * 0.3;
+    puff.age = 0;
+    puff.mesh.visible = true;
+    this.dust.push(puff);
+  }
+
   /** Dust cloud when a tile rises (grid coordinates of the tile centre). */
   spawnDust(gx: number, gz: number): void {
     const half = (MAP.tileSize - 1) / 2;

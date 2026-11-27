@@ -166,7 +166,27 @@ function warlord(skin: THREE.MeshLambertMaterial): THREE.Group {
   return g;
 }
 
+/** Goblin Treasurer: a golden goblin carrying a big sack of coins, with a crown of coins. */
+function treasurer(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = goblin(skin);
+  const sack = part(g, new THREE.SphereGeometry(0.2, 8, 6), mat(COLORS.sack), 0, 0.36, -0.28);
+  sack.scale.set(1, 1.15, 0.9);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    part(
+      g,
+      cyl(0.05, 0.02, 8),
+      mat(COLORS.crown, 0x6a4a00),
+      Math.cos(a) * 0.12,
+      0.47,
+      Math.sin(a) * 0.12 - 0.02,
+    );
+  }
+  return g;
+}
+
 const BUILDERS: Record<EnemyId, (skin: THREE.MeshLambertMaterial) => THREE.Group> = {
+  treasurer,
   goblin,
   wolf,
   orc,
@@ -182,6 +202,7 @@ const SKIN_COLORS: Record<EnemyId, number> = {
   shaman: COLORS.shamanSkin,
   troll: COLORS.troll,
   warlord: COLORS.warlord,
+  treasurer: COLORS.treasurer,
 };
 
 export function createEnemyModel(type: EnemyId): EnemyModel {

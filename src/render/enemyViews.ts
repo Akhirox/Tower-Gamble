@@ -17,6 +17,7 @@ class EnemyMesh {
   private readonly fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly model: EnemyModel;
   private heading = 0;
+  private aura: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> | null = null;
   private readonly phase = Math.random() * Math.PI * 2;
 
   constructor(readonly type: EnemyId) {
@@ -38,6 +39,20 @@ class EnemyMesh {
     this.bar.add(back, this.fill);
     this.bar.position.y = ENTITY_VIEW.hpBarHeightByType[type] * scale;
     this.root.add(this.turn, this.bar);
+    if (type === 'treasurer') {
+      // Golden aura around the Treasurer.
+      this.aura = new THREE.Mesh(
+        new THREE.SphereGeometry(0.5, 16, 12),
+        new THREE.MeshBasicMaterial({
+          color: COLORS.crown,
+          transparent: true,
+          opacity: 0.25,
+          depthWrite: false,
+        }),
+      );
+      this.aura.position.y = 0.3;
+      this.root.add(this.aura);
+    }
   }
 
   update(e: Enemy, space: GridSpace, alpha: number, time: number, camera: THREE.Camera): void {
@@ -72,11 +87,19 @@ class EnemyMesh {
     this.fill.position.x = -(w * (1 - ratio)) / 2;
     this.fill.material.color.copy(lowColor).lerp(highColor, ratio);
     this.bar.quaternion.copy(camera.quaternion);
+    if (this.aura) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+      this.aura.material.opacity = 0.15 + 0.2 * pulse;
+      this.aura.scale.setScalar(0.9 + 0.2 * pulse);
+      this.model.skin.emissive.setHex(0x4a3500);
+    }
   }
 
   dispose(): void {
     this.fill.material.dispose();
     this.model.skin.dispose();
+    this.aura?.geometry.dispose();
+    this.aura?.material.dispose();
   }
 }
 

@@ -10,7 +10,7 @@ import { EnemyViews } from './enemyViews';
 import { FxView } from './fx';
 import { PathArrows } from './pathArrows';
 import { TreeFellFx } from './treeFellFx';
-import { CurseViews, MineViews } from './mapExtras';
+import { ChestViews, CurseViews, MineViews } from './mapExtras';
 import { ExpansionPreview } from './expansionPreview';
 import { MAP } from '../data/map';
 import { computeStats, type Tower } from '../core/towers';
@@ -41,6 +41,8 @@ export class WorldView {
   private readonly treeFell: TreeFellFx;
   private readonly mines: MineViews;
   private readonly curses: CurseViews;
+  private readonly chests: ChestViews;
+  private coinTimer = 0;
   /** Tile placement preview (frames + ghost), driven by the controller. */
   readonly expansion: ExpansionPreview;
   private readonly cameraPosition = new THREE.Vector3(0, 20, 20);
@@ -71,6 +73,7 @@ export class WorldView {
     this.treeFell = new TreeFellFx(this.space);
     this.mines = new MineViews(this.space, heightAt);
     this.curses = new CurseViews(this.space);
+    this.chests = new ChestViews(this.space, heightAt);
     this.expansion = new ExpansionPreview(this.space);
     // Burst of the tier's colour when a forge roll is kept (the star follows by itself).
     this.offForge = run.events.on('forgeResolved', ({ roll, kept }) => {
@@ -92,6 +95,7 @@ export class WorldView {
       this.treeFell.group,
       this.mines.group,
       this.curses.group,
+      this.chests.group,
       this.expansion.group,
       this.fx.group,
       this.terrain.group,
@@ -148,6 +152,13 @@ export class WorldView {
     for (const p of this.portals) p.update(this.time);
     this.towers.sync(this.run.towers, dt);
     this.mines.sync(this.run.mines);
+    this.chests.sync(this.run.chests, dt);
+    // Trail of coins behind the Goblin Treasurer.
+    this.coinTimer -= dt;
+    if (this.coinTimer <= 0) {
+      this.coinTimer = 0.12;
+      for (const e of this.run.enemies) if (e.type === 'treasurer') this.fx.spawnCoin(e.x, e.z);
+    }
     this.curses.update(dt);
     this.expansion.update(dt);
     this.enemies.sync(this.run.enemies, alpha, this.time, camera);
@@ -222,6 +233,7 @@ export class WorldView {
     this.treeFell.dispose();
     this.mines.dispose();
     this.curses.dispose();
+    this.chests.dispose();
     this.expansion.dispose();
     this.portalGroup.removeFromParent();
   }

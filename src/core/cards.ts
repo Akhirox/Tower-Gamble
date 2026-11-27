@@ -15,9 +15,10 @@ export function neutralBonus(): TowerBonus {
 }
 
 /** Cards that make sense now (unlock cards only for locked towers, boosts for owned ones). */
-export function availableCards(unlocked: ReadonlySet<TowerId>): CardId[] {
+export function availableCards(unlocked: ReadonlySet<TowerId>, relicsLeft = true): CardId[] {
   return (Object.keys(CARDS) as CardId[]).filter((id) => {
     const def = CARDS[id];
+    if (id === 'relic') return relicsLeft;
     if (def.unlocks) return !unlocked.has(def.unlocks);
     if (def.needsTower) return unlocked.has(def.needsTower);
     return true;
@@ -28,8 +29,12 @@ export function availableCards(unlocked: ReadonlySet<TowerId>): CardId[] {
  * Draws distinct cards. While only one tower type is unlocked, an unlock card is guaranteed
  * (ROADMAP 3.10: Cannon or Wizard in the first draw).
  */
-export function drawCards(unlocked: ReadonlySet<TowerId>, rng: RandomStream): CardId[] {
-  let pool = availableCards(unlocked);
+export function drawCards(
+  unlocked: ReadonlySet<TowerId>,
+  rng: RandomStream,
+  relicsLeft = true,
+): CardId[] {
+  let pool = availableCards(unlocked, relicsLeft);
   const out: CardId[] = [];
   if (unlocked.size <= 1) {
     const unlocks = pool.filter((id) => CARDS[id].unlocks);

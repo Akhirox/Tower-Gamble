@@ -1447,3 +1447,43 @@ body {
 .end__history .is-lost {
   color: #f07a6a;
 }
+
+/* --- Relics and chests --- */
+.relic-bar {
+  gap: 4px;
+  padding: 6px 10px;
+}
+
+.relic {
+  font-size: 18px;
+  cursor: help;
+}
+
+.chest-roulette__icon {
+  font-size: 24px;
+}
+
+.chest-roulette__odds {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.chest-roulette__result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.chest-roulette__result b {
+  color: var(--accent);
+  font-size: 18px;
+}
+
+.chest-roulette__result small {
+  color: var(--ink-dim);
+}

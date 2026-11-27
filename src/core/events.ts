@@ -8,7 +8,9 @@ import type { TowerId } from '../data/towers';
 import type { CardId } from '../data/cards';
 import type { TileOffer } from './map/tileDeck';
 import type { TileMeta } from './map/worldMap';
-import type { ForgeRoll } from './runState';
+import type { Chest, ForgeRoll } from './runState';
+import type { LootReward } from './loot';
+import type { RelicId } from '../data/relics';
 import type { ActiveBet, BetOffer } from './bets';
 
 export type GameOverResult = 'victory' | 'defeat';
@@ -41,6 +43,11 @@ export interface GameEvents {
   forgeRolled: ForgeRoll;
   forgeResolved: { roll: ForgeRoll; kept: boolean };
   criticalHit: { x: number; z: number; towerId: number };
+  treasurerSpawned: { id: number };
+  treasurerEscaped: { id: number };
+  chestDropped: { chest: Chest };
+  chestOpened: { chest: Chest; reward: LootReward };
+  relicGained: { id: RelicId };
   betsOffered: { offers: BetOffer[] };
   betPlaced: { bet: ActiveBet };
   /** A bet was decided before the end of the wave (e.g. a leak loses "Sans fuite"). */

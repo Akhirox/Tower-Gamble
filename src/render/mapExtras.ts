@@ -59,6 +59,89 @@ export class MineViews {
   }
 }
 
+/** Chests waiting on the map (dropped by Treasurers): bobbing, glowing, clickable. */
+export class ChestViews {
+  readonly group = new THREE.Group();
+  private readonly meshes = new Map<number, THREE.Group>();
+  private readonly wood = new THREE.MeshLambertMaterial({ color: COLORS.chestWood });
+  private readonly band = new THREE.MeshLambertMaterial({
+    color: COLORS.chestBand,
+    emissive: 0x4a3500,
+  });
+  private readonly glow = new THREE.MeshBasicMaterial({
+    color: COLORS.chestBand,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+  });
+  private readonly geos = {
+    body: new THREE.BoxGeometry(0.5, 0.28, 0.34).translate(0, 0.14, 0),
+    lid: new THREE.CylinderGeometry(0.17, 0.17, 0.5, 10, 1, false, 0, Math.PI)
+      .rotateZ(Math.PI / 2)
+      .translate(0, 0.28, 0),
+    band: new THREE.BoxGeometry(0.08, 0.3, 0.36).translate(0, 0.15, 0),
+    lock: new THREE.BoxGeometry(0.08, 0.1, 0.04),
+    ring: new THREE.RingGeometry(0.35, 0.5, 32).rotateX(-Math.PI / 2),
+  };
+  private time = 0;
+
+  constructor(
+    private readonly space: GridSpace,
+    private readonly heightAt: (x: number, z: number) => number,
+  ) {}
+
+  sync(chests: readonly { id: number; x: number; z: number }[], dt: number): void {
+    this.time += dt;
+    const seen = new Set<number>();
+    for (const c of chests) {
+      seen.add(c.id);
+      let mesh = this.meshes.get(c.id);
+      if (!mesh) {
+        mesh = new THREE.Group();
+        const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
+          const m = new THREE.Mesh(geo, mat);
+          m.position.set(x, y, z);
+          m.castShadow = true;
+          mesh?.add(m);
+        };
+        add(this.geos.body, this.wood);
+        add(this.geos.lid, this.wood);
+        add(this.geos.band, this.band, -0.16);
+        add(this.geos.band, this.band, 0.16);
+        add(this.geos.lock, this.band, 0, 0.24, 0.18);
+        const ring = new THREE.Mesh(this.geos.ring, this.glow);
+        ring.position.y = 0.02;
+        mesh.add(ring);
+        mesh.position.set(
+          this.space.toWorldX(c.x),
+          this.space.topY(this.heightAt(c.x, c.z)),
+          this.space.toWorldZ(c.z),
+        );
+        mesh.userData.baseY = mesh.position.y;
+        this.group.add(mesh);
+        this.meshes.set(c.id, mesh);
+      }
+      mesh.position.y =
+        (mesh.userData.baseY as number) + 0.08 + Math.abs(Math.sin(this.time * 3)) * 0.1;
+      mesh.rotation.y = Math.sin(this.time * 1.5) * 0.3;
+    }
+    for (const [id, mesh] of this.meshes) {
+      if (seen.has(id)) continue;
+      mesh.removeFromParent();
+      this.meshes.delete(id);
+    }
+    this.glow.opacity = 0.2 + 0.2 * Math.abs(Math.sin(this.time * 3));
+  }
+
+  dispose(): void {
+    this.wood.dispose();
+    this.band.dispose();
+    this.glow.dispose();
+    for (const g of Object.values(this.geos)) g.dispose();
+    this.group.removeFromParent();
+  }
+}
+
 /** Cursed tiles: a pulsing purple light and a low purple mist over the whole tile. */
 export class CurseViews {
   readonly group = new THREE.Group();

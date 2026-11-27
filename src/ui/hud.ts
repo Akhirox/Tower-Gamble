@@ -1,6 +1,7 @@
 import type { GameOverResult } from '../core/events';
 import type { BetRecord } from '../core/runState';
 import { BETS } from '../data/bets';
+import { RELICS, type RelicId } from '../data/relics';
 import type { GridCell } from '../core/map/grid';
 import type { Run } from '../core/runState';
 import { waveComposition } from '../core/waves';
@@ -45,6 +46,9 @@ export interface EndStats {
   cards: number;
   forges: { rolls: number; kept: number; legendaries: number };
   bets: readonly BetRecord[];
+  treasurers: { spawned: number; killed: number };
+  chestsOpened: number;
+  relics: readonly RelicId[];
 }
 
 /** Net gold won or lost on bets, e.g. "+120 🪙". */
@@ -95,6 +99,8 @@ export class Hud {
   private readonly help = el('div', 'hud__help');
   private readonly forgeItemsValue = el('span', 'stat__value');
   private forgeItems: HTMLDivElement | null = null;
+  private readonly relicBar = el('div', 'stat relic-bar');
+  private relicKey = '-';
   private readonly end = el('div', 'end');
   private debugVisible = false;
   private toastTimer = 0;
@@ -120,6 +126,7 @@ export class Hud {
     top.append(stat('⚔️', 'Vague', this.wave));
     this.forgeItems = stat('🔨', 'Jetons de forge · Pierres de fortune', this.forgeItemsValue);
     top.append(this.forgeItems);
+    top.append(this.relicBar);
 
     const controls = el('div', 'hud__controls');
     this.pauseBtn.title = 'Pause (Espace)';
@@ -234,6 +241,8 @@ export class Hud {
           <li><span>Or gagné</span><b>${s.goldEarned} 🪙</b></li>
           <li><span>Tuiles posées</span><b>${s.tilesPlaced}</b></li>
           <li><span>Cartes choisies</span><b>${s.cards}</b></li>
+          <li><span>Trésoriers tués · coffres ouverts</span><b>${s.treasurers.killed} / ${s.treasurers.spawned} · ${s.chestsOpened}</b></li>
+          <li><span>Reliques</span><b>${s.relics.length ? s.relics.map((id) => RELICS[id].icon).join(' ') : '—'}</b></li>
           <li><span>Forge : rolls · gardés</span><b>${s.forges.rolls} · ${s.forges.kept}${s.forges.legendaries ? ` · ${s.forges.legendaries} ★` : ''}</b></li>
           <li><span>Paris gagnés</span><b>${s.bets.filter((b) => b.status === 'won').length} / ${s.bets.length}${s.bets.length ? ` · bilan ${betBalance(s.bets)}` : ''}</b></li>
           <li class="end__soon"><span>Machine à sous</span><b>bientôt</b></li>
@@ -269,6 +278,17 @@ export class Hud {
     this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
     this.setText(this.forgeItemsValue, `${run.forgeTokens} · 💎 ${run.fortuneStones}`);
     if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.fortuneStones === 0;
+    const relicKey = run.relics.join(',');
+    if (relicKey !== this.relicKey) {
+      this.relicKey = relicKey;
+      this.relicBar.hidden = run.relics.length === 0;
+      this.relicBar.innerHTML = run.relics
+        .map(
+          (id) =>
+            `<span class="relic" title="${RELICS[id].name} : ${RELICS[id].description}">${RELICS[id].icon}</span>`,
+        )
+        .join('');
+    }
     this.setText(this.pauseBtn, s.paused ? '▶ Reprendre' : '⏸ Pause');
     this.setText(this.speedBtn, `⏩ ×${s.speed}`);
     this.speedBtn.classList.toggle('is-active', s.speed > 1);
@@ -332,7 +352,8 @@ export class Hud {
         `Ennemis : ${run.enemies.length} · Projectiles : ${run.projectiles.length}\n\n` +
         `[G] +500 or   [K] tuer les ennemis   [U] débloquer les tours
 [T] ajouter une tuile   [P] flèches du chemin
-[J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris`,
+[J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris
+[Y] Trésorier   [L] forcer le loot   [R] +1 relique`,
     );
   }
 

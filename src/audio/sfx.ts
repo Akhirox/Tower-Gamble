@@ -30,6 +30,11 @@ export class Sfx {
     this.tone(2350, 0.12, 'sine', 0.12 * strength);
   }
 
+  /** Little bell: the Goblin Treasurer shows up. */
+  bell(): void {
+    [1568, 2093, 1568, 2093].forEach((f, i) => this.tone(f, 0.25, 'sine', 0.18, f, i * 0.09));
+  }
+
   success(): void {
     [660, 880, 1320].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.25, f, i * 0.08));
   }

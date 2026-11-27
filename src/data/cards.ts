@@ -11,7 +11,8 @@ export type CardId =
   | 'cannonDamage'
   | 'wizardChain'
   | 'allFireRate'
-  | 'forgeKit';
+  | 'forgeKit'
+  | 'relic';
 
 export interface CardDef {
   readonly name: string;
@@ -67,6 +68,12 @@ export const CARDS: Record<CardId, CardDef> = {
     icon: '🥁',
     description: 'Toutes les tours : +8 % de cadence.',
     weight: 8,
+  },
+  relic: {
+    name: 'Relique',
+    icon: '🏺',
+    description: 'Une relique au hasard (voir l’inventaire en haut à gauche).',
+    weight: 7,
   },
   forgeKit: {
     name: 'Trousse du forgeron',

@@ -68,6 +68,10 @@ export const COLORS = {
   flowerColors: [0xf2d24b, 0xe86a8a, 0xffffff, 0xb07ae8] as readonly number[],
   dust: 0xc9b896,
   pathArrow: 0xff4fd8,
+  treasurer: 0xd8b040,
+  sack: 0x8a6a3a,
+  chestWood: 0x7a4a22,
+  chestBand: 0xe2b53c,
 } as const;
 
 /** New-tile animation: cubes rise from below in a wave. */
@@ -99,7 +103,7 @@ export const ENTITY_VIEW = {
   /** Ghost tower opacity while placing. */
   ghostOpacity: 0.55,
   /** Visual scale per enemy type (the model is built at scale 1). */
-  enemyScale: { goblin: 1, wolf: 1, orc: 1, shaman: 1, troll: 1.15, warlord: 1.5 },
+  enemyScale: { goblin: 1, wolf: 1, orc: 1, shaman: 1, troll: 1.15, warlord: 1.5, treasurer: 1.15 },
   /** Height of the health bar above the ground, per enemy type (before scale). */
   hpBarHeightByType: {
     goblin: 0.75,
@@ -108,6 +112,7 @@ export const ENTITY_VIEW = {
     shaman: 1.0,
     troll: 1.25,
     warlord: 1.45,
+    treasurer: 0.95,
   },
   /** Max height of the cannonball arc above the straight line. */
   cannonArc: 1.2,
