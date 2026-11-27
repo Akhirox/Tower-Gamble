@@ -1,0 +1,37 @@
+# Tower Gamble — « Tour de Chance »
+
+Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
+**La spécification complète et les phases sont dans [ROADMAP.md](ROADMAP.md) : la lire avant toute tâche.**
+
+## Méthode
+
+- On travaille **une phase à la fois** (ROADMAP §4). N'implémenter que la phase demandée.
+- En fin de phase : vérifier les critères « Terminé quand », cocher les cases `[ ]` dans ROADMAP.md, puis commit `Phase N: ...`.
+- L'utilisateur parle français : répondre en français. Le code et les commentaires sont en anglais, les textes affichés au joueur en français.
+
+## Commandes
+
+- `npm run dev` : serveur de dev Vite
+- `npm test` : tests Vitest (logique pure, dans `tests/`)
+- `npm run typecheck` · `npm run lint` · `npm run format`
+- `npm run build` : typecheck + build de production
+
+## Règles d'architecture (non négociables)
+
+1. **`src/core/` = logique pure** : aucun import de `three`, du DOM, ni de `render/`, `ui/`, `audio/` (règle ESLint `no-restricted-imports`). Tout doit y être testable et simulable sans navigateur.
+2. **Data-driven** : toutes les valeurs d'équilibrage dans `src/data/*.ts` (objets typés). Pas de nombre magique dans la logique. Les réglages visuels vont dans `src/data/render.ts`.
+3. **RNG seedé** : uniquement via `createRunRng(seed)` (`core/rng.ts`) et ses flux séparés `map`, `waves`, `gamble`, `loot`. Jamais `Math.random()` dans `core/` (sauf `randomSeed()`). Un tirage sur un flux ne doit jamais décaler un autre flux.
+4. **Bus d'événements** (`core/events.ts`) : la logique émet, l'UI / l'audio / le rendu écoutent. Ajouter les nouveaux événements à l'interface `GameEvents`.
+5. **Boucle à pas fixe** (`core/gameLoop.ts`, 60 Hz) : la logique avance en `dt` constant, avec pause et vitesse ×2. Le rendu appelle `loop.advance(ms)`.
+6. **Coordonnées** : la logique travaille en grille (`x`, `z` entiers, hauteur `h`). Seul `render/coords.ts` (`GridSpace`) convertit en coordonnées monde.
+
+## Règles 3D
+
+- Terrain : un `InstancedMesh` par type de bloc, jamais un mesh par cube. Projectiles et effets : pool d'objets.
+- Graphismes : primitives Three.js et couleurs unies (`MeshLambertMaterial`), pas de modèles importés.
+- Caméra (`render/camera.ts`) : touches en **codes physiques** (`KeyW`, `KeyQ`…), ce qui gère QWERTY et AZERTY d'un coup.
+- Interface : HTML/CSS en overlay dans `#ui` (`src/ui/`).
+
+## Garde-fous de design
+
+Jamais d'argent réel. Probabilités toujours affichées. Tours et ennemis de base déterministes. Toujours une option sûre. Voir ROADMAP §6.

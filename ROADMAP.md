@@ -1,0 +1,445 @@
+# ROADMAP — "Tour de Chance" (titre provisoire)
+
+> Tower Defense roguelite en **3D low-poly** dans un univers fantasy (orcs, trolls, gobelins), inspiré de **Rogue Tower** (map procédurale à base de tuiles qui s'étend, relief, boucle roguelite) et de **Bloons TD 6** (profondeur des tours, chemins d'upgrade), avec une **couche de gambling** au cœur du gameplay.
+> Aucun argent réel, aucune microtransaction : le gambling est 100 % in-game.
+
+**Objectif de cette version : un prototype jouable** qui valide le fun de la boucle "défendre → parier → forger → risquer".
+
+---
+
+## 0. Comment utiliser ce document avec Claude Code
+
+1. Place ce fichier à la racine du projet.
+2. Travaille **une phase à la fois** : *« Lis ROADMAP.md et implémente uniquement la Phase N. Respecte les conventions de la section 2. Quand c'est fini, vérifie les critères "Terminé quand". »*
+3. À la fin de chaque phase : lance le jeu, joue 5 minutes, puis fais un commit Git (`git commit -m "Phase N: ..."`).
+4. Si une valeur d'équilibrage te semble mauvaise, modifie-la dans `src/data/` et pas dans le code.
+5. Coche les cases `[ ]` au fur et à mesure (ou demande à Claude Code de le faire).
+
+---
+
+## 1. Vision et piliers
+
+| Pilier | Ce que ça veut dire concrètement |
+|---|---|
+| **Le risque est un choix** | Le hasard porte sur les *récompenses* et les *options*, pas sur la défense de base. Une tour ne rate jamais ses tirs au hasard. On perd parce qu'on a trop parié, pas à cause d'un mauvais tirage subi. |
+| **La chance se manipule** | Le joueur peut influencer les probabilités (reliques, pitié, protections). Les pourcentages sont **toujours affichés**. |
+| **Chaque pari se ressent** | Feedback visuel et sonore fort sur chaque tirage : suspense, quasi-victoire, explosion de pièces. |
+| **Run court, envie de rejouer** | Une partie dure environ 20 à 25 minutes, et chaque run est différent (chemin procédural, cartes, loot). |
+
+### Boucle de jeu d'une vague
+```
+Préparation (construire / améliorer / FORGER)
+   → Choisir un PARI de performance (optionnel)
+   → Machine à sous (optionnelle)
+   → Vague (les ennemis arrivent, le Trésorier gobelin apparaît peut-être)
+   → Résolution des paris + récompenses
+   → Toutes les 2 vagues : EXPANSION — le joueur choisit 1 tuile parmi 3 et la pose au bout d'un chemin
+   → Toutes les 4 vagues : choix d'une carte parmi 3 (tours, reliques, bonus)
+```
+
+---
+
+## 2. Stack technique et conventions
+
+- **Langage** : TypeScript (mode `strict`)
+- **Rendu 3D** : Three.js (dernière version stable), sans framework de jeu par-dessus
+- **UI / HUD** : HTML + CSS en overlay au-dessus du canvas (plus simple que de l'UI dans la scène 3D). Pas de framework obligatoire ; Preact est accepté si l'UI grossit.
+- **Build** : Vite
+- **Tests** : Vitest (pour la logique pure : RNG, génération de map, économie, forge, paris, vagues)
+- **Lint/format** : ESLint + Prettier
+- **Graphismes du prototype** : low-poly "voxel" fait uniquement avec des primitives Three.js (`BoxGeometry`, `CylinderGeometry`, `ConeGeometry`) et des couleurs unies (`MeshLambertMaterial` ou `MeshToonMaterial`). Pas de modèles importés. Assets réels plus tard (par ex. packs CC0 de Kenney.nl en glTF).
+- **Sons du prototype** : sons générés (jsfxr / sfxr) ou WebAudio simple.
+
+### Règles spécifiques à la 3D
+- **Performances** : le terrain est rendu avec des `InstancedMesh` (un par type de bloc : herbe, chemin, roche…), jamais un mesh par cube. Les projectiles et les effets utilisent un **pool d'objets**.
+- **Caméra** : vue isométrique en perspective, inclinaison fixe d'environ 50°. Déplacement avec WASD/ZQSD et en faisant glisser la souris, zoom à la molette (entre un minimum et un maximum), rotation par pas de 90° avec Q/E (ou A/E en AZERTY), touche `C` pour recentrer sur le château. Les déplacements sont lissés.
+- **Sélection** : clic sur les cases par raycasting sur le terrain, avec un highlight de la case survolée.
+- **Lumière** : une `DirectionalLight` avec ombres (shadow map limitée à la zone visible), une `HemisphereLight` pour l'ambiance, et un fond de couleur unie (bleu-gris comme Rogue Tower).
+- La logique travaille en **coordonnées de grille** (`x, z` entiers et hauteur `h`). Seule la couche `render/` convertit en coordonnées 3D monde.
+
+### Règles d'architecture (importantes pour le vibecoding)
+1. **Logique séparée du rendu** : toute la logique de jeu (map, économie, combat, forge, paris, loot) vit dans `src/core/` en TypeScript pur, **sans import Three.js**. La couche `render/` ne fait qu'afficher l'état et transmettre les inputs. Ça permet de tester et de simuler.
+2. **Data-driven** : toutes les stats (tours, ennemis, cotes, probabilités, prix) sont dans `src/data/*.ts`, des objets typés. Aucun nombre magique dans la logique.
+3. **RNG seedé** : un générateur seedé (par ex. `mulberry32`) avec **des flux séparés** : `rng.map`, `rng.waves`, `rng.gamble`, `rng.loot`. Un même seed reproduit le même run.
+4. **Bus d'événements** : la logique émet des événements (`enemyKilled`, `forgeResult`, `betResolved`, `treasureDropped`…) que l'UI et l'audio écoutent.
+5. **Mode debug** (touche `F1`) : affiche le seed, les FPS, et permet de forcer les résultats (forge réussie/ratée, spawn du Trésorier, gain/perte de pari), plus or infini.
+
+### Arborescence proposée
+```
+src/
+  main.ts
+  core/            # logique pure, testée
+    rng.ts
+    events.ts
+    economy.ts
+    combat/        # ciblage, dégâts, armure, projectiles (logique)
+    towers.ts
+    enemies.ts
+    waves.ts
+    map/           # génération procédurale par tuiles
+      tileTemplates.ts   # gabarits de chemins à l'intérieur d'une tuile
+      tile.ts            # tuile = 7x7 cases, rotation, sorties
+      worldMap.ts        # grille de tuiles, pose, validation, arbre des chemins
+      terrain.ts         # hauteurs et décor des cases hors chemin
+      tileDeck.ts        # tirage des 3 tuiles proposées, raretés
+    forge.ts
+    bets.ts
+    slots.ts
+    loot.ts
+    relics.ts
+    runState.ts
+    gameLoop.ts    # tick à pas fixe (par ex. 60 Hz), indépendant du framerate
+  data/            # valeurs d'équilibrage
+    towers.ts  enemies.ts  waves.ts  tiles.ts  forge.ts  bets.ts  slots.ts  loot.ts  relics.ts  cards.ts
+  render/          # Three.js uniquement
+    renderer.ts  camera.ts  lights.ts
+    terrainView.ts   # InstancedMesh des cubes, animation d'apparition des tuiles
+    towerViews.ts  enemyViews.ts  projectileViews.ts  fx.ts
+    picking.ts       # raycasting souris → case de grille
+  ui/              # HTML/CSS : HUD, panneaux, popups, animations de tirage
+  audio/
+tests/
+```
+
+---
+
+## 3. Spécification de game design (valeurs de départ, à équilibrer)
+
+### 3.1 Map procédurale par tuiles (inspiré de Rogue Tower)
+
+**Principe** : le monde est une grille de **tuiles** (chunks). Chaque tuile fait **7 × 7 cases** et contient un morceau de chemin. Les tuiles se connectent par les bords : un chemin qui sort d'une tuile entre dans la suivante. La map grandit au fil de la partie et n'est jamais la même deux fois (seed).
+
+**Départ**
+- La partie commence avec la **tuile Château** au centre (le château, 20 PV, au milieu de la tuile) et **1 seule sortie** de chemin.
+- Une première tuile Ligne droite y est déjà connectée, pour que la vague 1 ait un chemin d'environ 10 cases.
+
+**Anatomie d'une tuile**
+- 1 **entrée** (le bord par lequel elle se connecte au chemin existant, côté château) et **0 à 3 sorties** sur les autres bords. Entrées et sorties sont toujours **au milieu du bord** (case 3 sur 0–6), ce qui garantit que toutes les tuiles s'emboîtent.
+- Les cases de chemin à l'intérieur suivent un **gabarit** (`tileTemplates.ts`) dessiné à la main sous forme d'ASCII, puis tourné (0/90/180/270°) et éventuellement mis en miroir. Prévoir 3 à 5 gabarits par type pour la variété. Exemple :
+  ```
+  ...#...      # = chemin, . = terrain
+  ...#...      entrée en bas, sortie en haut,
+  ...###.      avec un petit zigzag
+  .....#.
+  ...###.
+  ...#...
+  ...#...
+  ```
+- Les cases hors chemin reçoivent une **hauteur** de 0 à 3 (bruit simple ou valeur aléatoire lissée, seedé). Les cases de chemin sont à hauteur 0, en sable. Le reste est en herbe, avec de la roche à partir de la hauteur 3.
+- Décor aléatoire non bloquant ou bloquant : arbres, rochers, pierres tombales (une case bloquée ne peut pas accueillir de tour).
+
+**Types de tuiles**
+
+| Type | Sorties | Effet |
+|---|---|---|
+| Ligne droite | 1 | Allonge le chemin |
+| Virage | 1 | Allonge le chemin et change de direction |
+| Serpent | 1 | Chemin très sinueux (beaucoup de cases de chemin, donc plus de temps de tir) |
+| Fourche | 2 | **+1 point d'apparition** d'ennemis. Plus dur, mais plus d'espace |
+| Carrefour | 3 | **+2 points d'apparition**. Très risqué, rare |
+
+**Points d'apparition et trajet des ennemis**
+- Chaque **sortie ouverte** (non connectée à une autre tuile) est un **point d'apparition** : un portail orc s'y affiche. Quand une tuile est posée sur une sortie, le portail recule à la nouvelle extrémité.
+- Les ennemis d'une vague sont **répartis entre tous les portails** ouverts.
+- Comme les tuiles forment un **arbre** (jamais de boucle), chaque case de chemin connaît sa case suivante vers le château. Il n'y a **pas besoin de pathfinding** : les ennemis suivent simplement la chaîne de « case suivante ».
+
+**Expansion (choisie par le joueur)**
+- **Toutes les 2 vagues**, pendant la préparation, le jeu tire **3 tuiles** dans le deck (`tileDeck.ts`) et les présente comme des cartes, avec un aperçu miniature.
+- Le joueur en choisit une, puis **choisit sur quelle sortie ouverte la poser**. S'il y a plusieurs orientations valides, il les fait défiler avec `R`. Un fantôme semi-transparent montre la tuile avant de valider.
+- **Règle de validité** : la tuile ne doit chevaucher aucune tuile existante, et chacune de ses sorties doit donner sur un emplacement libre. Les orientations invalides ne sont pas proposées. Si une sortie n'a plus aucune tuile possible, elle devient un **cul-de-sac** : le portail reste à cet endroit pour le reste de la partie.
+- **Relancer** les 3 tuiles coûte de l'or : 30, puis 60, puis 120 (le prix double à chaque relance pendant la même préparation).
+- **Animation** : les cubes de la nouvelle tuile montent du sol en vague (environ 0,6 s), avec un léger rebond et un nuage de poussière.
+
+**Relief**
+- Une tour posée sur une case de hauteur *h* gagne **+10 % de portée par niveau de hauteur** (comme dans Rogue Tower). C'est indiqué dans l'aperçu de portée.
+- Les tours se posent sur n'importe quelle case libre, hors chemin et hors décor bloquant.
+
+**Caractéristiques spéciales des tuiles** (posées sur certaines cases à la génération)
+
+| Caractéristique | Effet |
+|---|---|
+| Filon d'or | On peut y construire une **Mine** (150 or) qui rapporte 25 or par vague |
+| Autel de forge | Les tours à 2 cases ou moins ont **+10 %** de réussite à la forge |
+| Ruines | Contient un **coffre** à ouvrir une seule fois (table de loot §3.7) |
+| Promontoire | Case de hauteur 4 : +40 % de portée |
+
+**Raretés et tuiles de gambling**
+- Chaque tuile tirée a une rareté : **Commune** (60 %), **Peu commune** (28 %, une caractéristique spéciale), **Rare** (10 %, deux caractéristiques ou un Carrefour), **Légendaire** (2 %, par ex. une tuile Serpent avec Autel de forge et Filon d'or).
+- **🎲 Tuile Mystère** (8 % des tirages) : elle est face cachée. Son type et ses caractéristiques ne sont révélés qu'une fois posée, avec une animation de retournement. Elle a deux fois plus de chances d'être Rare ou Légendaire, mais peut aussi se révéler Carrefour ou Maudite.
+- **💀 Tuile Maudite** : le portail de cette branche envoie **+50 % d'ennemis**, mais tout l'or gagné sur cette branche est **doublé** et le Trésorier gobelin y apparaît en priorité. Elle est visible grâce à une lumière violette et à du brouillard.
+
+**Ce qui doit être testé** (`tests/map.test.ts`)
+- Toutes les rotations des gabarits gardent leurs entrées et sorties au milieu des bords.
+- Après 50 expansions aléatoires avec 100 seeds différents : aucune tuile ne se chevauche, chaque case de chemin a un chemin valide jusqu'au château, et le graphe ne contient aucune boucle.
+- Un même seed avec les mêmes choix produit exactement la même map.
+
+### 3.2 Ennemis
+
+| Ennemi | PV | Vitesse (cases/s) | Armure | Dégâts au château | Or | Spécial |
+|---|---|---|---|---|---|---|
+| Gobelin | 30 | 1.2 | 0 | 1 | 3 | — |
+| Loup gobelin | 50 | 2.0 | 0 | 1 | 5 | Rapide |
+| Orc guerrier | 90 | 0.8 | 3 | 2 | 6 | Armure |
+| Chaman orc | 70 | 0.9 | 0 | 2 | 8 | Soigne de 5 PV/s les ennemis à moins de 2 cases |
+| Troll | 400 | 0.5 | 5 | 5 | 20 | Régénère 2 % de ses PV max par seconde |
+| **Chef de guerre orc** (boss) | 3000 | 0.4 | 8 | 20 | 150 | Vagues 10 et 20. Enrage à 50 % de PV (+50 % de vitesse) |
+| **Trésorier gobelin** (rare) | 180 | 2.5 | 0 | 0 | 0 | Voir §3.7 |
+
+- **Mise à l'échelle** : PV × (1 + 0,12 × (vague − 1)).
+- **Armure** : réduit chaque coup **physique** d'une valeur fixe (minimum 1 dégât). Les dégâts **magiques** ignorent l'armure.
+
+### 3.3 Génération des vagues
+- Un run du prototype dure **20 vagues**. On gagne en survivant à la vague 20.
+- **Budget** de la vague = 20 + 12 × numéro de vague.
+- **Coût** de chaque ennemi : Gobelin 1, Loup 2, Orc 3, Chaman 4, Troll 10.
+- Introduction progressive : Loups dès la vague 2, Orcs dès la 3, Chamans dès la 5, Trolls dès la 6.
+- Les ennemis arrivent en groupes (par ex. 5 gobelins puis 2 orcs) avec un intervalle de 0,4 à 0,8 s, **répartis entre les portails ouverts**. Le budget de la vague est multiplié par 1 + 0,15 × (nombre de portails − 1), pour que les fourches restent un vrai risque.
+- Le boss apparaît seul à la fin des vagues 10 et 20.
+- Le bouton **« Lancer la vague »** permet de lancer la vague en avance, avec un bonus d'or de +10 %. Une option **vitesse ×2** est disponible.
+
+### 3.4 Tours (style BTD6 simplifié)
+
+**Règle d'upgrade** : chaque tour a **2 voies × 3 niveaux**. Une seule voie peut monter au niveau 3, l'autre est limitée au niveau 1. **Revente** : 70 % de l'or investi.
+
+| Tour | Coût | Dégâts | Cadence (tirs/s) | Portée (cases) | Type | Débloquée |
+|---|---|---|---|---|---|---|
+| **Arbalète** | 100 | 8 | 1.2 | 3.5 | Physique, cible unique | Dès le départ |
+| **Canon** | 200 | 25 (zone, rayon de 1 case) | 0.5 | 3 | Physique, zone | Via une carte |
+| **Tour de Sorcier** | 250 | 18 | 0.8 | 3 | Magique, éclair qui rebondit sur 3 cibles (−30 % de dégâts par rebond) | Via une carte |
+
+**Voies d'upgrade** (coûts : niveau 1 = 60 % du prix de la tour, niveau 2 = 120 %, niveau 3 = 250 %) :
+
+- **Arbalète**
+  - A « Carreaux lourds » : +dégâts, perce l'armure (−2 / −4 / ignore), au niveau 3 un carreau traverse 3 ennemis.
+  - B « Tir en rafale » : +30 % / +60 % de cadence, au niveau 3 tire 3 carreaux en éventail.
+- **Canon**
+  - A « Mortier » : +portée et +rayon, au niveau 3 peut viser n'importe où sur la carte (ciblage manuel).
+  - B « Boulets incendiaires » : brûlure de 5 / 10 / 20 dégâts par seconde pendant 3 s.
+- **Tour de Sorcier**
+  - A « Tempête » : 4 / 5 / 7 rebonds.
+  - B « Foudre paralysante » : 10 % / 20 % / 30 % de chances d'étourdir 0,5 s (les boss ne peuvent pas être étourdis).
+
+**Ciblage** (au choix, comme dans BTD6) : Premier, Dernier, Plus fort, Plus proche.
+
+### 3.5 Économie
+- Or de départ : **250**.
+- Or gagné sur chaque ennemi tué (voir tableau), plus un bonus de fin de vague de **50 + 10 × numéro de vague**.
+- Deuxième ressource : les **Jetons de forge** (rares, obtenus via le loot et la machine à sous).
+
+### 3.6 🎲 FORGE RISQUÉE (gambling n°1)
+À côté du bouton « Améliorer » classique (prix plein, réussite garantie), chaque tour propose un bouton **« Forger »** :
+
+| Niveau visé | Coût de la forge | Chance de réussite |
+|---|---|---|
+| 1 | 50 % du prix normal | 80 % |
+| 2 | 50 % du prix normal | 60 % |
+| 3 | 50 % du prix normal | 40 % |
+
+- **Réussite** : la tour gagne le niveau.
+- **Échec** : la tour **perd un niveau** dans cette voie (si elle était au niveau 0, seul l'or est perdu).
+- **Réussite critique** (5 %, comprise dans la réussite) : la tour gagne le niveau **et** devient « Forgée ★ » (+15 % de dégâts permanents, une seule fois par tour, contour doré).
+- **Pitié** : chaque échec sur une tour ajoute **+10 %** à sa prochaine tentative. Le compteur revient à zéro après une réussite et il est affiché.
+- **Jeton de forge** : on peut en dépenser un à la place de l'or pour une tentative de forge.
+- **Pierre de protection** (objet de loot) : si elle est équipée sur une tour, un échec ne fait pas perdre de niveau (elle se consomme).
+- La forge est possible **à tout moment**, y compris pendant une vague (c'est voulu, pour le stress).
+- **UI** : le pourcentage est affiché en grand, puis une animation d'enclume dure environ 1,2 s : 3 coups de marteau avec des étincelles et un suspense, puis le résultat (le marteau éclate en lumière dorée en cas de réussite, l'enclume se fissure en cas d'échec).
+
+### 3.7 💰 TRÉSORIER GOBELIN (ennemi rare)
+- À chaque vague dès la vague 2, il a **8 %** de chances d'apparaître (modifiable par les reliques), à un moment aléatoire de la vague.
+- Il est rapide (2,5 cases/s), costaud (180 PV, mis à l'échelle), **ne fait pas de dégâts au château** s'il s'échappe : il s'enfuit simplement avec son trésor.
+- Il a une aura dorée, laisse une traînée de pièces, déclenche un son de clochette et une annonce « 💰 Un Trésorier gobelin apparaît ! ».
+- **S'il est tué**, il lâche un **coffre**. On clique dessus pour l'ouvrir (animation de roulette rapide sur les récompenses possibles) :
+
+| Récompense | Probabilité |
+|---|---|
+| Or : 100 + 20 × numéro de vague | 45 % |
+| 2 Jetons de forge | 25 % |
+| Pierre de protection | 12 % |
+| Relique aléatoire | 15 % |
+| **JACKPOT** : or × 5 + relique | 3 % |
+
+### 3.8 🎯 PARIS DE PERFORMANCE (gambling n°2)
+- Les paris sont disponibles dès la vague 3, pendant la préparation.
+- Le jeu propose **3 paris tirés au hasard** dans le pool. Le joueur peut en prendre **1 au maximum** (2 avec une relique).
+- **Mise** : 25 %, 50 % ou 100 % de l'or actuel. L'or misé est **bloqué** pendant la vague et ne peut pas servir à construire : c'est là qu'est la tension.
+- **Si le pari est gagné**, le joueur récupère mise × cote. **S'il est perdu**, la mise est perdue.
+
+| Pari | Condition | Cote |
+|---|---|---|
+| Sans fuite | Aucun ennemi n'atteint le château | ×1,5 |
+| Blitz | La vague est terminée en moins de X secondes (X est calculé et affiché) | ×2,0 |
+| Bâtisseur paresseux | Aucune construction ni amélioration pendant la vague | ×1,8 |
+| Artilleur | Plus de 50 % des kills sont faits par des Canons | ×2,2 |
+| Massacre | Tuer 10 ennemis en moins de 3 secondes | ×2,5 |
+| Coup de grâce | Le Troll ou le boss est achevé par une Tour de Sorcier | ×2,5 |
+| Chasseur de primes | Tuer le Trésorier gobelin s'il apparaît (pari annulé et remboursé s'il n'apparaît pas) | ×4,0 |
+
+- Les cotes sont stockées dans `data/bets.ts`. À terme, elles pourront être ajustées selon la difficulté réelle mesurée (voir Phase 9).
+- **UI** : pendant la vague, une jauge en haut de l'écran montre la progression du pari (par exemple le chrono pour Blitz). La résolution se fait avec un tampon « GAGNÉ » ou « PERDU » et une pluie de pièces.
+
+### 3.9 🎰 MACHINE À SOUS FACULTATIVE (gambling n°3)
+- C'est la **« Roue du Chaman »** : 3 rouleaux, accessibles pendant la préparation. **Elle est entièrement facultative.**
+- **Coût d'un tirage** : 40 + 10 × numéro de vague, en or. Au maximum **2 tirages par préparation**.
+- **Symboles** (avec leur poids sur chaque rouleau) : 🪙 Pièce (35), 🔨 Marteau (25), ⚡ Éclair (15), 💎 Gemme (10), 💀 Crâne (15).
+
+| Combinaison | Gain |
+|---|---|
+| 3 × 🪙 | Or × 4 la mise |
+| 3 × 🔨 | 3 Jetons de forge |
+| 3 × ⚡ | Toutes les tours gagnent +25 % de cadence pendant la prochaine vague |
+| 3 × 💎 | **Relique** et l'or misé est rendu |
+| 3 × 💀 | **Malédiction** : la prochaine vague a +30 % d'ennemis, mais son or est doublé |
+| 2 identiques (hors 💀) | Gain mineur : la mise remboursée × 1,2, ou 1 Jeton de forge pour 🔨 |
+| Au moins un 💀 sans combo | Rien |
+
+- Les rouleaux s'arrêtent **un par un**, et le 3e ralentit quand les deux premiers sont identiques : c'est l'effet de quasi-victoire.
+- Viser une espérance de gain **légèrement négative en or**, mais positive en « fun » grâce aux Jetons, aux buffs et aux reliques. Il faut la vérifier avec la simulation de la Phase 9.
+
+### 3.10 Cartes (choix roguelite, toutes les 4 vagues)
+Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte parmi 3** :
+- Débloquer le **Canon** ou la **Tour de Sorcier** (garanti dans le premier tirage si aucune n'est encore débloquée).
+- Une relique.
+- +150 or.
+- +3 PV au château.
+- +1 Jeton de forge et 1 Pierre de protection.
+- Une amélioration globale : par ex. « Toutes les Arbalètes +10 % de portée ».
+
+### 3.11 Reliques (pour manipuler la chance)
+| Relique | Effet |
+|---|---|
+| Fer à cheval | +10 % de chances de réussite à la forge |
+| Dé pipé | +0,25 à toutes les cotes de paris |
+| Trèfle à 4 feuilles | Chance d'apparition du Trésorier × 2 |
+| Boussole du cartographe | Les tuiles proposées ont +1 niveau de chance de rareté, et la première relance de tuiles est gratuite |
+| Bourse percée | La première mise perdue de chaque vague est remboursée à 50 % |
+| Œil du Chaman | Une relance gratuite d'un rouleau par préparation |
+| Double mise | Permet de prendre 2 paris par vague |
+| Enclume naine | Les échecs de forge ne font jamais perdre plus que le niveau 1 |
+
+---
+
+## 4. Phases de développement
+
+### Phase 0 — Mise en place du projet et scène 3D
+- [x] Projet Vite + TypeScript strict + Three.js, ESLint, Prettier, Vitest.
+- [x] Arborescence de la section 2, un `CLAUDE.md` qui résume les conventions et renvoie vers ce fichier.
+- [x] `core/rng.ts` (seedé, avec flux séparés) et ses tests.
+- [x] `core/events.ts` (bus d'événements typé) et `core/gameLoop.ts` (pas fixe, pause, vitesse ×2).
+- [x] Scène Three.js : renderer, lumières avec ombres, fond uni, et une grille de test de 21 × 21 cubes en `InstancedMesh` avec des hauteurs aléatoires.
+- [x] Caméra isométrique avec déplacement, zoom, rotation par pas de 90° et recentrage (règles 3D de la section 2).
+- [x] Raycasting : la case survolée est mise en surbrillance.
+- [x] Menu HTML avec un bouton « Nouvelle partie ».
+
+**Terminé quand :** `npm run dev` affiche le menu puis une scène 3D fluide (60 FPS) où l'on navigue avec la caméra et où la case sous la souris est surlignée, et `npm test` passe.
+
+### Phase 1 — Cœur du Tower Defense
+- [ ] Une **map fixe** faite de 3 tuiles codées en dur (Château, Ligne droite, Virage), en utilisant déjà le format de tuile 7 × 7 de §3.1, pour ne pas avoir à le refaire.
+- [ ] Les ennemis (Gobelin seulement, un cube vert avec des yeux) suivent la chaîne de cases jusqu'au château, en douceur. Le château perd des PV quand ils arrivent. Barres de vie au-dessus des ennemis.
+- [ ] Tour Arbalète posable (fantôme, cercle de portée au sol, cases valides en vert et invalides en rouge), qui cible le « Premier » ennemi, avec des projectiles.
+- [ ] Or (gains par kill, coût des tours), affichage des PV, de l'or et du numéro de vague.
+- [ ] 5 vagues simples, écrans de victoire et de défaite.
+- [ ] Vitesse ×1 / ×2, pause.
+
+**Terminé quand :** on peut gagner ou perdre une partie de 5 vagues avec des Arbalètes.
+
+### Phase 2 — Contenu de combat
+- [ ] Les 5 ennemis standards et le boss, avec armure, soins, régénération et enrage.
+- [ ] Les 3 tours, avec dégâts physiques ou magiques, zone, rebonds d'éclair, brûlure et étourdissement.
+- [ ] Upgrades 2 voies × 3 niveaux, avec la règle de verrouillage. Panneau de tour : stats, voies, revente, mode de ciblage.
+- [ ] Générateur de vagues par budget (§3.3), 20 vagues.
+
+**Terminé quand :** un run de 20 vagues est jouable avec les 3 tours toutes débloquées (option de debug) et les deux boss.
+
+### Phase 3 — Map procédurale par tuiles
+- [ ] `map/tile.ts` et `map/tileTemplates.ts` : format de tuile 7 × 7, gabarits ASCII pour les 5 types, rotation et miroir.
+- [ ] `map/terrain.ts` : hauteurs et décor seedés des cases hors chemin. Bonus de portée selon la hauteur.
+- [ ] `map/worldMap.ts` : grille de tuiles, sorties ouvertes, validation de pose, arbre des chemins (« case suivante »), culs-de-sac.
+- [ ] **Plusieurs portails** : les ennemis sont répartis entre les sorties ouvertes, et le budget de vague augmente avec le nombre de portails.
+- [ ] Tests de §3.1 (« Ce qui doit être testé »).
+- [ ] Rendu : chaque tuile ajoutée met à jour les `InstancedMesh`, avec l'animation de montée des cubes. Portails orcs visibles aux extrémités.
+- [ ] Mode debug : touche pour ajouter une tuile aléatoire instantanément, et affichage des liens « case suivante » sous forme de flèches.
+
+**Terminé quand :** en mode debug, on peut enchaîner 30 expansions aléatoires sans aucun bug de chemin, les ennemis arrivent bien de chaque portail, et le même seed reproduit la même map.
+
+### Phase 3b — Expansion choisie et boucle roguelite
+- [ ] `map/tileDeck.ts` : tirage de 3 tuiles avec raretés (§3.1), relance payante.
+- [ ] UI d'expansion : 3 cartes de tuile avec aperçu, choix de la sortie, rotation avec `R`, fantôme de prévisualisation, validation.
+- [ ] Caractéristiques spéciales : Filon d'or et Mine, Autel de forge (effet branché en Phase 4), Ruines et coffre (branché en Phase 6), Promontoire.
+- [ ] Tuile Mystère (animation de retournement) et Tuile Maudite (lumière violette, +50 % d'ennemis, or doublé sur la branche).
+- [ ] Système de cartes (§3.10) : on démarre avec l'Arbalète seulement.
+- [ ] Seed affiché, option « rejouer ce seed ».
+- [ ] Écran de fin de run : vague atteinte, kills par tour, or total, nombre de tuiles posées et statistiques de gambling (préparation pour la suite).
+
+**Terminé quand :** un run complet de 20 vagues se joue avec environ 10 expansions choisies, et deux joueurs avec le même seed qui font des choix différents obtiennent des maps différentes.
+
+### Phase 4 — 🎲 Forge risquée
+- [ ] `core/forge.ts` : probabilités, pitié, réussite critique, Jetons et Pierres de protection. Tests unitaires, avec une vérification statistique sur 10 000 tirages.
+- [ ] Bouton « Forger » dans le panneau de tour, avec le pourcentage affiché (y compris les bonus détaillés : pitié, reliques).
+- [ ] Animation d'enclume en 3 temps, avec sons et résultats visuels distincts (réussite, échec, critique ★).
+- [ ] Visuel « Forgée ★ » sur la tour.
+
+**Terminé quand :** on peut forger une tour pendant une vague, que les trois issues sont lisibles en moins de 2 s, et que les tests statistiques passent.
+
+### Phase 5 — 🎯 Paris de performance
+- [ ] `core/bets.ts` : pool de paris, tirage de 3, mise bloquée, suivi des conditions pendant la vague, résolution.
+- [ ] UI de sélection avant la vague (3 cartes de pari, choix de la mise à 25 / 50 / 100 %).
+- [ ] Jauge de suivi pendant la vague et tampon de résolution.
+- [ ] Historique des paris dans les statistiques de fin de run.
+
+**Terminé quand :** chaque pari du tableau §3.8 peut être gagné et perdu (vérifié via le mode debug), et que l'or bloqué ne peut pas être dépensé.
+
+### Phase 6 — 💰 Trésorier gobelin, loot et reliques
+- [ ] Apparition rare du Trésorier, avec son comportement de fuite, sa mise en scène (aura, annonce, son) et la chance modifiable.
+- [ ] Coffre cliquable et table de loot (§3.7) avec une animation de roulette.
+- [ ] Système de reliques (§3.11) : inventaire visible, effets branchés sur la forge, les paris, la machine à sous et le Trésorier.
+
+**Terminé quand :** le mode debug permet de forcer le Trésorier, que le coffre donne bien les récompenses de la table, et que chaque relique a un effet vérifiable.
+
+### Phase 7 — 🎰 Machine à sous facultative
+- [ ] `core/slots.ts` : rouleaux pondérés et table de gains. Tests et calcul d'espérance.
+- [ ] UI « Roue du Chaman » : bouton facultatif pendant la préparation, rouleaux qui s'arrêtent l'un après l'autre et ralentissement en cas de quasi-victoire.
+- [ ] Malédiction 💀 appliquée à la vague suivante (indicateur visible).
+
+**Terminé quand :** la machine fonctionne, qu'on peut l'ignorer entièrement, et que son espérance en or est légèrement négative (vérifié par test).
+
+### Phase 8 — Juice et ressenti
+- [ ] Animations de mort des ennemis (le cube éclate en petits cubes), nombres de dégâts flottants (les critiques en plus gros), tremblement de caméra sur les boulets de canon et les boss.
+- [ ] Ambiance 3D : légère brume au loin, ombres douces, petites animations de décor (arbres qui oscillent, portails qui pulsent).
+- [ ] Pluie de pièces (particules) sur les gains, avec un compteur d'or qui défile au lieu de sauter.
+- [ ] Sons : tirs, impacts, pièces, enclume, rouleaux, jackpot. Réglage du volume.
+- [ ] Ralenti court (0,3 s) sur les moments forts : jackpot, réussite critique de forge, mort du boss.
+- [ ] Info-bulles partout : chaque pourcentage et chaque effet expliqué.
+
+**Terminé quand :** un testeur qui n'a jamais joué comprend les 3 mécaniques de gambling sans explication orale.
+
+### Phase 9 — Équilibrage et simulation
+- [ ] **Simulateur headless** (`npm run sim`) qui utilise `src/core/` sans Three.js : il joue N runs avec une IA simple (par ex. une stratégie gloutonne) et exporte un CSV (vague atteinte, or, résultats des paris, des forges et de la machine à sous).
+- [ ] Ajuster les cotes des paris pour que l'espérance soit d'environ +5 à +15 % pour un joueur compétent (le skill doit payer).
+- [ ] Ajuster la difficulté pour qu'un joueur novice atteigne en moyenne les vagues 10 à 14.
+- [ ] Session de playtest : noter les moments « wow » et les moments « injuste ».
+
+**Terminé quand :** le prototype est envoyé à 3 personnes et que leurs retours sont notés dans `PLAYTEST.md`.
+
+---
+
+## 5. Backlog après le prototype (idées à garder)
+- Méta-progression entre les runs (débloquer de nouvelles tours et reliques de départ avec des « Crânes d'or »).
+- Nouvelles tours : Tour Dé (dégâts d6/d20), Tour Pile ou Face (buff ou debuff des voisines), Tour Jackpot (cagnotte qui explose), Hutte du Gobelin marchand (ferme d'or à forte variance).
+- **Contrats du Diable** : accepter un malus en échange de récompenses ×3.
+- **Séries de paris** : un multiplicateur qui monte à chaque pari gagné d'affilée.
+- Héros (comme dans BTD6) : un Seigneur nain, une Sorcière...
+- Plusieurs biomes (marais des trolls, forteresse orque), chacun avec son boss et ses propres tuiles. Les tuiles de biome pourraient apparaître au fil de l'expansion.
+- Génération de l'intérieur des tuiles par Wave Function Collapse, au lieu des gabarits faits à la main.
+- Tuiles qui ne sont pas du chemin (forêts, lacs) posables pour gagner de l'espace de construction sans ajouter de portail.
+- Défis quotidiens avec un seed commun et un classement.
+- Vrais graphismes (pixel art) et musique.
+- Export desktop (Tauri/Electron) et publication sur itch.io ou Steam.
+
+---
+
+## 6. Garde-fous de design (à relire en cas de doute)
+- ❌ Jamais d'argent réel, de lootbox payante ou de monnaie achetable.
+- ✅ Toutes les probabilités sont affichées et justes, et le RNG est testé.
+- ✅ Les ennemis et les tours de base sont **déterministes** : le gambling est une couche d'options et de récompenses, pas une source d'injustice.
+- ✅ Il existe toujours une option sûre : l'upgrade normal, refuser le pari, ignorer la machine à sous.
+- ✅ La pitié et les protections évitent de ruiner un run sur une seule série de malchance.
