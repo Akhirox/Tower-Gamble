@@ -1,14 +1,14 @@
 /**
  * Seeded random number generation.
  *
- * A run owns one {@link RunRng} holding independent streams (map, waves, gamble, loot):
+ * A run owns one {@link RunRng} holding independent streams (map, waves, combat, gamble, loot):
  * drawing from one stream never shifts the sequence of another, so e.g. opening the slot
  * machine does not change which tiles are proposed later. Same seed => same run.
  */
 
-export type RngStreamName = 'map' | 'waves' | 'gamble' | 'loot';
+export type RngStreamName = 'map' | 'waves' | 'combat' | 'gamble' | 'loot';
 
-export const RNG_STREAMS: readonly RngStreamName[] = ['map', 'waves', 'gamble', 'loot'];
+export const RNG_STREAMS: readonly RngStreamName[] = ['map', 'waves', 'combat', 'gamble', 'loot'];
 
 /** 32-bit FNV-1a hash, used to derive stream seeds and to turn text seeds into numbers. */
 export function hashString(text: string): number {
@@ -126,6 +126,7 @@ export function createRunRng(seed: number | string): RunRng {
     seed: s,
     map: stream('map'),
     waves: stream('waves'),
+    combat: stream('combat'),
     gamble: stream('gamble'),
     loot: stream('loot'),
   };

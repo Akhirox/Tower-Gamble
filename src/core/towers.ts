@@ -1,5 +1,14 @@
-import { TOWERS, type TowerId } from '../data/towers';
+import {
+  TOWERS,
+  UPGRADE_RULES,
+  type AttackKind,
+  type TargetMode,
+  type TowerId,
+} from '../data/towers';
+import type { DamageType } from '../data/enemies';
 import { remainingDistance, type Enemy } from './enemies';
+
+export type PathIndex = 0 | 1;
 
 export interface Tower {
   readonly id: number;
@@ -12,8 +21,32 @@ export interface Tower {
   aimX: number;
   aimZ: number;
   kills: number;
-  /** Total gold invested (for selling later). */
+  /** Total gold invested (price + upgrades), for selling. */
   invested: number;
+  /** Upgrade level of path A and path B (0..3). */
+  levels: [number, number];
+  targetMode: TargetMode;
+}
+
+/** Final stats of a tower once its upgrades are applied. */
+export interface TowerStats {
+  readonly damage: number;
+  readonly fireRate: number;
+  readonly range: number;
+  readonly damageType: DamageType;
+  readonly attack: AttackKind;
+  readonly projectileSpeed: number;
+  readonly splashRadius: number;
+  readonly armorPierce: number;
+  readonly ignoreArmor: boolean;
+  readonly pierceExtra: number;
+  readonly multiShot: number;
+  readonly burnDps: number;
+  readonly chainTargets: number;
+  readonly chainFalloff: number;
+  readonly chainRange: number;
+  readonly stunChance: number;
+  readonly globalRange: boolean;
 }
 
 export function createTower(id: number, type: TowerId, x: number, z: number): Tower {
@@ -27,31 +60,125 @@ export function createTower(id: number, type: TowerId, x: number, z: number): To
     aimZ: z - 1,
     kills: 0,
     invested: TOWERS[type].cost,
+    levels: [0, 0],
+    targetMode: 'first',
   };
 }
 
-export function towerRange(tower: Tower): number {
-  return TOWERS[tower.type].range;
+export function computeStats(type: TowerId, levels: readonly [number, number]): TowerStats {
+  const def = TOWERS[type];
+  let damage = def.damage;
+  let fireRateMult = 1;
+  let range = def.range;
+  let splashRadius = def.splashRadius ?? 0;
+  let armorPierce = 0;
+  let ignoreArmor = false;
+  let pierceExtra = 0;
+  let multiShot = 1;
+  let burnDps = 0;
+  let chainTargets = def.chainTargets ?? 1;
+  let stunChance = 0;
+  let globalRange = false;
+  def.paths.forEach((path, i) => {
+    const level = levels[i] ?? 0;
+    if (level <= 0) return;
+    const m = path.levels[level - 1]?.mods;
+    if (!m) return;
+    damage += m.damage ?? 0;
+    fireRateMult *= m.fireRateMult ?? 1;
+    range += m.range ?? 0;
+    splashRadius += m.splashRadius ?? 0;
+    armorPierce = Math.max(armorPierce, m.armorPierce ?? 0);
+    ignoreArmor ||= m.ignoreArmor ?? false;
+    pierceExtra = Math.max(pierceExtra, m.pierceExtra ?? 0);
+    multiShot = Math.max(multiShot, m.multiShot ?? 1);
+    burnDps = Math.max(burnDps, m.burnDps ?? 0);
+    chainTargets = Math.max(chainTargets, m.chainTargets ?? 0);
+    stunChance = Math.max(stunChance, m.stunChance ?? 0);
+    globalRange ||= m.globalRange ?? false;
+  });
+  return {
+    damage,
+    fireRate: def.fireRate * fireRateMult,
+    range,
+    damageType: def.damageType,
+    attack: def.attack,
+    projectileSpeed: def.projectileSpeed,
+    splashRadius,
+    armorPierce,
+    ignoreArmor,
+    pierceExtra,
+    multiShot,
+    burnDps,
+    chainTargets,
+    chainFalloff: def.chainFalloff ?? 0,
+    chainRange: def.chainRange ?? 0,
+    stunChance,
+    globalRange,
+  };
 }
 
-export function inRange(tower: Tower, enemy: Enemy, range = towerRange(tower)): boolean {
+export function towerStats(tower: Tower): TowerStats {
+  return computeStats(tower.type, tower.levels);
+}
+
+/** Price of the next level on a path (level = the level being bought, 1..3). */
+export function upgradeCost(type: TowerId, level: number): number {
+  const factor = UPGRADE_RULES.costFactors[level - 1];
+  if (factor === undefined) return Infinity;
+  return Math.round(TOWERS[type].cost * factor);
+}
+
+export type UpgradeBlock = 'max' | 'locked';
+
+/**
+ * Why a path can't be upgraded, or null if it can.
+ * Rule: only one path may go above level 1.
+ */
+export function upgradeBlock(tower: Tower, path: PathIndex): UpgradeBlock | null {
+  const next = tower.levels[path] + 1;
+  if (next > UPGRADE_RULES.maxLevel) return 'max';
+  const other = tower.levels[path === 0 ? 1 : 0];
+  if (next > UPGRADE_RULES.secondaryMaxLevel && other > UPGRADE_RULES.secondaryMaxLevel) {
+    return 'locked';
+  }
+  return null;
+}
+
+export function sellValue(tower: Tower): number {
+  return Math.floor(tower.invested * UPGRADE_RULES.sellRefund);
+}
+
+export function inRange(tower: Tower, enemy: Enemy, stats: TowerStats): boolean {
+  if (stats.globalRange) return true;
   const dx = enemy.x - tower.x;
   const dz = enemy.z - tower.z;
-  return dx * dx + dz * dz <= range * range;
+  return dx * dx + dz * dz <= stats.range * stats.range;
 }
 
-/** "First" targeting: the living enemy in range that is closest to the castle. */
-export function findFirstTarget(tower: Tower, enemies: readonly Enemy[]): Enemy | undefined {
-  const range = towerRange(tower);
-  let best: Enemy | undefined;
-  let bestRemaining = Infinity;
-  for (const e of enemies) {
-    if (!e.alive || !inRange(tower, e, range)) continue;
-    const r = remainingDistance(e);
-    if (r < bestRemaining) {
-      best = e;
-      bestRemaining = r;
-    }
+/** Score where SMALLER is better, according to the targeting mode. */
+function targetScore(tower: Tower, e: Enemy): number {
+  switch (tower.targetMode) {
+    case 'first':
+      return remainingDistance(e);
+    case 'last':
+      return -remainingDistance(e);
+    case 'strong':
+      // Highest HP first; ties go to the one closest to the castle.
+      return -e.hp * 1000 + remainingDistance(e);
+    case 'close':
+      return (e.x - tower.x) ** 2 + (e.z - tower.z) ** 2;
   }
-  return best;
+}
+
+/** Up to `count` living enemies in range, best first according to the target mode. */
+export function selectTargets(
+  tower: Tower,
+  stats: TowerStats,
+  enemies: readonly Enemy[],
+  count = 1,
+): Enemy[] {
+  const candidates = enemies.filter((e) => e.alive && inRange(tower, e, stats));
+  candidates.sort((a, b) => targetScore(tower, a) - targetScore(tower, b) || a.id - b.id);
+  return candidates.slice(0, count);
 }

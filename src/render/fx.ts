@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import type { GameEventBus } from '../core/events';
+import { COLORS, ENTITY_VIEW } from '../data/render';
+import type { GridSpace } from './coords';
+
+interface Explosion {
+  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  age: number;
+  radius: number;
+}
+
+interface Bolt {
+  line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+  age: number;
+}
+
+const MAX_LIGHTNING_POINTS = 64;
+
+/**
+ * Short-lived visual effects driven by game events: cannon explosions and lightning arcs.
+ * Everything is pooled.
+ */
+export class FxView {
+  readonly group = new THREE.Group();
+  private readonly explosions: Explosion[] = [];
+  private readonly freeExplosions: Explosion[] = [];
+  private readonly bolts: Bolt[] = [];
+  private readonly freeBolts: Bolt[] = [];
+  private readonly sphere = new THREE.SphereGeometry(1, 16, 12);
+  private readonly offs: (() => void)[];
+
+  constructor(
+    events: GameEventBus,
+    private readonly space: GridSpace,
+    private readonly heightAt: (x: number, z: number) => number,
+  ) {
+    this.offs = [
+      events.on('explosion', (e) => this.spawnExplosion(e.x, e.z, e.radius)),
+      events.on('lightning', (e) => this.spawnLightning(e.points)),
+    ];
+  }
+
+  update(dt: number): void {
+    for (let i = this.explosions.length - 1; i >= 0; i--) {
+      const ex = this.explosions[i] as Explosion;
+      ex.age += dt;
+      const t = ex.age / ENTITY_VIEW.explosionDuration;
+      if (t >= 1) {
+        ex.mesh.visible = false;
+        this.explosions.splice(i, 1);
+        this.freeExplosions.push(ex);
+        continue;
+      }
+      const s = this.space.toWorldLength(ex.radius) * (0.3 + 0.7 * Math.sqrt(t));
+      ex.mesh.scale.set(s, s * 0.6, s);
+      ex.mesh.material.opacity = 0.75 * (1 - t);
+    }
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i] as Bolt;
+      b.age += dt;
+      const t = b.age / ENTITY_VIEW.lightningDuration;
+      if (t >= 1) {
+        b.line.visible = false;
+        this.bolts.splice(i, 1);
+        this.freeBolts.push(b);
+        continue;
+      }
+      b.line.material.opacity = 1 - t;
+    }
+  }
+
+  dispose(): void {
+    for (const off of this.offs) off();
+    for (const e of [...this.explosions, ...this.freeExplosions]) e.mesh.material.dispose();
+    for (const b of [...this.bolts, ...this.freeBolts]) {
+      b.line.geometry.dispose();
+      b.line.material.dispose();
+    }
+    this.sphere.dispose();
+    this.group.removeFromParent();
+  }
+
+  private spawnExplosion(x: number, z: number, radius: number): void {
+    let ex = this.freeExplosions.pop();
+    if (!ex) {
+      const mesh = new THREE.Mesh(
+        this.sphere,
+        new THREE.MeshBasicMaterial({
+          color: COLORS.explosion,
+          transparent: true,
+          depthWrite: false,
+        }),
+      );
+      this.group.add(mesh);
+      ex = { mesh, age: 0, radius };
+    }
+    ex.age = 0;
+    ex.radius = radius;
+    ex.mesh.visible = true;
+    ex.mesh.position.set(this.space.toWorldX(x), this.space.topY(0) + 0.1, this.space.toWorldZ(z));
+    this.explosions.push(ex);
+  }
+
+  private spawnLightning(points: readonly { x: number; z: number }[]): void {
+    if (points.length < 2) return;
+    let bolt = this.freeBolts.pop();
+    if (!bolt) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute(
+        'position',
+        new THREE.BufferAttribute(new Float32Array(MAX_LIGHTNING_POINTS * 3), 3),
+      );
+      const line = new THREE.Line(
+        geo,
+        new THREE.LineBasicMaterial({ color: COLORS.lightning, transparent: true }),
+      );
+      line.frustumCulled = false;
+      this.group.add(line);
+      bolt = { line, age: 0 };
+    }
+    // Build a jagged polyline: 3 intermediate points per segment.
+    const attr = bolt.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const jitter = ENTITY_VIEW.lightningJitter;
+    let n = 0;
+    const push = (x: number, y: number, z: number) => {
+      if (n >= MAX_LIGHTNING_POINTS) return;
+      attr.setXYZ(n++, x, y, z);
+    };
+    const first = points[0] as { x: number; z: number };
+    const towerY = this.space.topY(this.heightAt(first.x, first.z)) + 1.65;
+    const hitY = this.space.topY(0) + 0.35;
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i] as { x: number; z: number };
+      const b = points[i + 1] as { x: number; z: number };
+      const ay = i === 0 ? towerY : hitY;
+      const steps = 4;
+      for (let s = 0; s < steps; s++) {
+        const t = s / steps;
+        const jx = s === 0 ? 0 : (Math.random() - 0.5) * 2 * jitter;
+        const jz = s === 0 ? 0 : (Math.random() - 0.5) * 2 * jitter;
+        push(
+          this.space.toWorldX(a.x + (b.x - a.x) * t) + jx,
+          ay + (hitY - ay) * t + (s === 0 ? 0 : (Math.random() - 0.5) * jitter),
+          this.space.toWorldZ(a.z + (b.z - a.z) * t) + jz,
+        );
+      }
+    }
+    const last = points[points.length - 1] as { x: number; z: number };
+    push(this.space.toWorldX(last.x), hitY, this.space.toWorldZ(last.z));
+    attr.needsUpdate = true;
+    bolt.line.geometry.setDrawRange(0, n);
+    bolt.age = 0;
+    bolt.line.visible = true;
+    bolt.line.material.opacity = 1;
+    this.bolts.push(bolt);
+  }
+}

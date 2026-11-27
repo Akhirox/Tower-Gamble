@@ -35,8 +35,8 @@ export const STRAIGHT_TILE: TileTemplate = {
 };
 
 /** Entry south, exit east. */
-export const TURN_TILE: TileTemplate = {
-  id: 'turn-1',
+export const TURN_RIGHT_TILE: TileTemplate = {
+  id: 'turn-right-1',
   type: 'turn',
   rows: [
     '.......', //
@@ -49,4 +49,24 @@ export const TURN_TILE: TileTemplate = {
   ],
 };
 
-export const TILE_TEMPLATES: readonly TileTemplate[] = [CASTLE_TILE, STRAIGHT_TILE, TURN_TILE];
+/** Entry south, exit west. (Phase 3 will generate it by mirroring instead.) */
+export const TURN_LEFT_TILE: TileTemplate = {
+  id: 'turn-left-1',
+  type: 'turn',
+  rows: [
+    '.......', //
+    '.......',
+    '.......',
+    '####...',
+    '...#...',
+    '...#...',
+    '...#...',
+  ],
+};
+
+export const TILE_TEMPLATES: readonly TileTemplate[] = [
+  CASTLE_TILE,
+  STRAIGHT_TILE,
+  TURN_RIGHT_TILE,
+  TURN_LEFT_TILE,
+];

@@ -7,6 +7,8 @@ import { COLORS } from '../data/render';
 import { createCastleMesh } from './castleView';
 import { GridSpace } from './coords';
 import { EnemyViews } from './enemyViews';
+import { FxView } from './fx';
+import { computeStats, type Tower } from '../core/towers';
 import { CellHighlight } from './picking';
 import { PortalView } from './portalView';
 import { ProjectileViews } from './projectileViews';
@@ -25,6 +27,7 @@ export class WorldView {
   private readonly highlight: CellHighlight;
   private readonly range = new RangeIndicator();
   private readonly ghost = new TowerGhost();
+  private readonly fx: FxView;
   private time = 0;
 
   constructor(
@@ -57,8 +60,10 @@ export class WorldView {
     this.enemies = new EnemyViews(this.space);
     this.projectiles = new ProjectileViews(this.space, heightAt);
     this.highlight = new CellHighlight(this.space);
+    this.fx = new FxView(run.events, this.space, heightAt);
 
     scene.add(
+      this.fx.group,
       this.terrain.group,
       this.castle,
       ...this.portals.map((p) => p.root),
@@ -78,41 +83,49 @@ export class WorldView {
     this.towers.sync(this.run.towers, dt);
     this.enemies.sync(this.run.enemies, alpha, this.time, camera);
     this.projectiles.sync(this.run.projectiles, alpha);
+    this.fx.update(dt);
   }
 
   /**
    * Hover feedback. In build mode: ghost tower + range, green if valid, red otherwise.
    * Otherwise: white highlight, and the range of a hovered tower.
    */
-  showHover(cell: GridCell | undefined, dt: number, building: TowerId | null): void {
+  showHover(
+    cell: GridCell | undefined,
+    dt: number,
+    building: TowerId | null,
+    selected: Tower | undefined,
+  ): void {
     this.ghost.hide();
     this.range.hide();
-    if (!cell) {
-      this.highlight.show(undefined, dt);
-      return;
-    }
-    const wx = this.space.toWorldX(cell.x);
-    const wz = this.space.toWorldZ(cell.z);
-    const top = this.space.topY(cell.h);
-    if (building) {
+    if (building && cell) {
+      const wx = this.space.toWorldX(cell.x);
+      const wz = this.space.toWorldZ(cell.z);
+      const top = this.space.topY(cell.h);
       const valid = this.run.checkPlacement(building, cell.x, cell.z) === null;
       const color = valid ? COLORS.valid : COLORS.invalid;
       this.highlight.show(cell, dt, color);
-      this.ghost.show(wx, top, wz, valid);
+      this.ghost.show(building, wx, top, wz, valid);
       this.range.show(wx, top + 0.02, wz, this.space.toWorldLength(TOWERS[building].range), color);
       return;
     }
     this.highlight.show(cell, dt);
-    const tower = this.run.towerAt(cell.x, cell.z);
-    if (tower) {
-      this.range.show(
-        wx,
-        top + 0.02,
-        wz,
-        this.space.toWorldLength(TOWERS[tower.type].range),
-        COLORS.highlight,
-      );
-    }
+    // Range of the selected tower, else of the hovered one.
+    const tower = selected ?? (cell ? this.run.towerAt(cell.x, cell.z) : undefined);
+    if (tower) this.showTowerRange(tower, selected ? COLORS.crown : COLORS.highlight);
+  }
+
+  private showTowerRange(tower: Tower, color: number): void {
+    const stats = computeStats(tower.type, tower.levels);
+    if (stats.globalRange) return;
+    const h = this.run.map.getCell(tower.x, tower.z)?.h ?? 0;
+    this.range.show(
+      this.space.toWorldX(tower.x),
+      this.space.topY(h) + 0.02,
+      this.space.toWorldZ(tower.z),
+      this.space.toWorldLength(stats.range),
+      color,
+    );
   }
 
   dispose(): void {
@@ -131,5 +144,6 @@ export class WorldView {
     this.highlight.dispose();
     this.range.dispose();
     this.ghost.dispose();
+    this.fx.dispose();
   }
 }

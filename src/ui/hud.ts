@@ -1,7 +1,9 @@
 import type { GameOverResult } from '../core/events';
 import type { GridCell } from '../core/map/grid';
 import type { Run } from '../core/runState';
-import { AVAILABLE_TOWERS, TOWERS, type TowerId } from '../data/towers';
+import { waveComposition } from '../core/waves';
+import { ENEMIES } from '../data/enemies';
+import { ALL_TOWERS, TOWERS, type TowerId } from '../data/towers';
 
 const KIND_LABELS: Record<GridCell['kind'], string> = {
   grass: 'Herbe',
@@ -62,6 +64,7 @@ export class Hud {
   private readonly toastBox = el('div', 'hud__toast');
   private readonly bannerBox = el('div', 'hud__banner');
   private readonly debug = el('div', 'hud__debug');
+  private readonly help = el('div', 'hud__help');
   private readonly end = el('div', 'end');
   private debugVisible = false;
   private toastTimer = 0;
@@ -99,7 +102,7 @@ export class Hud {
     waveBox.append(this.waveInfo, this.startBtn);
 
     const build = el('div', 'hud__build');
-    AVAILABLE_TOWERS.forEach((id, i) => {
+    ALL_TOWERS.forEach((id, i) => {
       const def = TOWERS[id];
       const btn = el(
         'button',
@@ -114,13 +117,11 @@ export class Hud {
       build.append(btn);
     });
 
-    const help = el(
-      'div',
-      'hud__help',
-      `<kbd>ZQSD</kbd> ou glisser : déplacer · <kbd>Molette</kbd> : zoom ·
-       <kbd>A</kbd>/<kbd>E</kbd> : rotation · <kbd>C</kbd> : château ·
-       <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler · <kbd>F1</kbd> : debug`,
-    );
+    const help = this.help;
+    help.innerHTML = `<kbd>ZQSD</kbd> ou glisser : déplacer · <kbd>Molette</kbd> : zoom ·
+       <kbd>A</kbd>/<kbd>E</kbd> : rotation · <kbd>C</kbd> : recentrer ·
+       Clic sur une tour : l’améliorer · <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler ·
+       <kbd>H</kbd> : cacher l’aide · <kbd>F1</kbd> : debug`;
 
     this.debug.hidden = true;
     this.end.hidden = true;
@@ -151,6 +152,14 @@ export class Hud {
 
   get isDebugVisible(): boolean {
     return this.debugVisible;
+  }
+
+  setHelpVisible(visible: boolean): void {
+    this.help.hidden = !visible;
+  }
+
+  toggleHelp(): void {
+    this.help.hidden = !this.help.hidden;
   }
 
   toggleDebug(): void {
@@ -221,12 +230,18 @@ export class Hud {
       this.waveInfo,
       run.phase === 'wave'
         ? `Vague ${run.wave} en cours · ${alive} ennemi${alive > 1 ? 's' : ''} sur le terrain`
-        : prep
-          ? 'Préparez vos défenses'
+        : prep && run.nextWave
+          ? `Prochaine vague : ${waveComposition(run.nextWave)
+              .map(
+                (c) => `${ENEMIES[c.enemy].boss ? '👑 ' : ''}${ENEMIES[c.enemy].name} ×${c.count}`,
+              )
+              .join(' · ')}`
           : '',
     );
 
     for (const [id, btn] of this.towerBtns) {
+      const locked = !run.unlockedTowers.has(id);
+      btn.hidden = locked;
       btn.classList.toggle('is-selected', s.building === id);
       btn.classList.toggle('is-disabled', run.gold < TOWERS[id].cost);
     }
@@ -255,7 +270,7 @@ export class Hud {
       this.debug,
       `Seed : ${run.seed}\nFPS : ${this.fps}\nCase : ${cell}\nZoom : ${s.zoom.toFixed(1)}\n` +
         `Ennemis : ${run.enemies.length} · Projectiles : ${run.projectiles.length}\n\n` +
-        `[G] +500 or   [K] tuer tous les ennemis`,
+        `[G] +500 or   [K] tuer tous les ennemis   [U] débloquer les tours`,
     );
   }
 

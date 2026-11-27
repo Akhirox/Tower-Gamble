@@ -1,5 +1,6 @@
-import type { EnemyId } from '../data/enemies';
-import { GROUP_GAP, type WaveDef } from '../data/waves';
+import { ENEMIES, type EnemyId } from '../data/enemies';
+import { GROUP_GAP, WAVE_GEN, type WaveDef, type WaveGroup } from '../data/waves';
+import type { RandomStream } from './rng';
 
 export interface SpawnEntry {
   /** Seconds after the wave start. */
@@ -7,6 +8,55 @@ export interface SpawnEntry {
   readonly enemy: EnemyId;
   /** Index of the spawn point (portal) used. */
   readonly spawnIndex: number;
+}
+
+/** Budget of a wave (ROADMAP 3.3), including the bonus for extra portals. */
+export function waveBudget(wave: number, portals: number): number {
+  const base = WAVE_GEN.budgetBase + WAVE_GEN.budgetPerWave * wave;
+  return Math.round(base * (1 + WAVE_GEN.extraPortalBonus * Math.max(0, portals - 1)));
+}
+
+export function isBossWave(wave: number): boolean {
+  return WAVE_GEN.bossWaves.includes(wave);
+}
+
+/**
+ * Builds a wave by spending its budget on groups of enemies unlocked at this wave.
+ * Boss waves end with the boss, alone. Deterministic for a given stream state.
+ */
+export function generateWave(wave: number, portals: number, rng: RandomStream): WaveDef {
+  const pool = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => {
+    const def = ENEMIES[id];
+    return def.cost > 0 && def.fromWave <= wave;
+  });
+  let budget = waveBudget(wave, portals);
+  const groups: WaveGroup[] = [];
+  while (budget > 0) {
+    const affordable = pool.filter((id) => ENEMIES[id].cost <= budget);
+    if (affordable.length === 0) break;
+    const enemy = rng.pick(affordable);
+    const cost = ENEMIES[enemy].cost;
+    const size = cost >= WAVE_GEN.heavyCost ? WAVE_GEN.heavyGroupSize : WAVE_GEN.groupSize;
+    const count = Math.min(rng.int(size.min, size.max), Math.floor(budget / cost));
+    const interval = Math.round(rng.range(WAVE_GEN.interval.min, WAVE_GEN.interval.max) * 20) / 20;
+    groups.push({ enemy, count, interval });
+    budget -= count * cost;
+  }
+  if (isBossWave(wave)) {
+    groups.push({ enemy: WAVE_GEN.boss, count: 1, interval: 0, gapBefore: WAVE_GEN.bossDelay });
+  }
+  return { groups };
+}
+
+/** Number of enemies of each type in a wave, in order of first appearance. */
+export function waveComposition(wave: WaveDef): { enemy: EnemyId; count: number }[] {
+  const out: { enemy: EnemyId; count: number }[] = [];
+  for (const g of wave.groups) {
+    const entry = out.find((e) => e.enemy === g.enemy);
+    if (entry) entry.count += g.count;
+    else out.push({ enemy: g.enemy, count: g.count });
+  }
+  return out;
 }
 
 /**
@@ -19,7 +69,7 @@ export function buildSpawnSchedule(wave: WaveDef, spawnCount: number): SpawnEntr
   let t = 0;
   let n = 0;
   wave.groups.forEach((group, gi) => {
-    if (gi > 0) t += GROUP_GAP;
+    if (gi > 0) t += group.gapBefore ?? GROUP_GAP;
     for (let i = 0; i < group.count; i++) {
       out.push({ time: t, enemy: group.enemy, spawnIndex: n % spawnCount });
       n++;

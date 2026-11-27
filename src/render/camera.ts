@@ -26,6 +26,7 @@ export class IsoCameraController {
   private readonly pitch = CAMERA.pitchDeg * DEG;
   private readonly keys = new Set<string>();
   private home = new THREE.Vector3();
+  private homeDistance: number = CAMERA.initialDistance;
   private bounds = { minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity };
 
   private pointer: {
@@ -67,11 +68,18 @@ export class IsoCameraController {
     return this.distance;
   }
 
-  /** Sets the "castle" point used by recenter (C) and jumps there immediately. */
-  setHome(x: number, z: number): void {
+  /**
+   * Sets the point used by recenter (C) and jumps there immediately.
+   * `distance` (optional) also sets the zoom, clamped to the allowed range.
+   */
+  setHome(x: number, z: number, distance?: number): void {
     this.home = new THREE.Vector3(x, 0, z);
     this.goalTarget.copy(this.home);
     this.target.copy(this.home);
+    if (distance !== undefined) {
+      this.homeDistance = THREE.MathUtils.clamp(distance, CAMERA.minDistance, CAMERA.maxDistance);
+      this.distance = this.goalDistance = this.homeDistance;
+    }
     this.applyToCamera();
   }
 
@@ -81,8 +89,10 @@ export class IsoCameraController {
     this.bounds = { minX: minX - m, maxX: maxX + m, minZ: minZ - m, maxZ: maxZ + m };
   }
 
+  /** Back to the home view: position and zoom. */
   recenter(): void {
     this.goalTarget.copy(this.home);
+    this.goalDistance = this.homeDistance;
   }
 
   rotate(steps: number): void {

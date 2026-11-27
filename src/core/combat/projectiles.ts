@@ -1,13 +1,28 @@
 import type { DamageType } from '../../data/enemies';
 
+export type ProjectileKind = 'bolt' | 'cannonball';
+
+/** What happens when a projectile lands. */
+export interface HitPayload {
+  readonly damage: number;
+  readonly damageType: DamageType;
+  readonly armorPierce: number;
+  readonly ignoreArmor: boolean;
+  /** Splash radius in cells (0 = single target). */
+  readonly splashRadius: number;
+  /** Extra enemies hit near the target (piercing bolt). */
+  readonly pierceExtra: number;
+  readonly burnDps: number;
+}
+
 /** A homing projectile. Positions are grid coordinates (floats). */
 export interface Projectile {
   readonly id: number;
+  readonly kind: ProjectileKind;
   readonly towerId: number;
   readonly targetId: number;
-  readonly damage: number;
-  readonly damageType: DamageType;
   readonly speed: number;
+  readonly hit: HitPayload;
   readonly originX: number;
   readonly originZ: number;
   x: number;

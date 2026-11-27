@@ -51,10 +51,10 @@ describe('tiles', () => {
   });
 });
 
-describe('fixed map (Phase 1)', () => {
-  it('has 3 tiles and a single portal', () => {
+describe('fixed map', () => {
+  it('has 6 tiles and a single portal', () => {
     const map = createFixedMap(new RandomStream(1));
-    expect(map.tileList).toHaveLength(3);
+    expect(map.tileList).toHaveLength(6);
     expect(map.openExits()).toHaveLength(1);
   });
 
@@ -78,7 +78,7 @@ describe('fixed map (Phase 1)', () => {
     }
     const pathCells = map.cellList.filter((c) => isPathKind(c.kind)).length;
     expect(new Set(route.map((p) => cellKey(p.x, p.z))).size).toBe(pathCells);
-    expect(route.length).toBeGreaterThanOrEqual(15);
+    expect(route.length).toBeGreaterThanOrEqual(35);
   });
 
   it('is reproducible from the seed', () => {

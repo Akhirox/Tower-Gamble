@@ -343,12 +343,18 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 **Terminé quand :** on peut gagner ou perdre une partie de 5 vagues avec des Arbalètes.
 
 ### Phase 2 — Contenu de combat
-- [ ] Les 5 ennemis standards et le boss, avec armure, soins, régénération et enrage.
-- [ ] Les 3 tours, avec dégâts physiques ou magiques, zone, rebonds d'éclair, brûlure et étourdissement.
-- [ ] Upgrades 2 voies × 3 niveaux, avec la règle de verrouillage. Panneau de tour : stats, voies, revente, mode de ciblage.
-- [ ] Générateur de vagues par budget (§3.3), 20 vagues.
+- [x] Les 5 ennemis standards et le boss, avec armure, soins, régénération et enrage.
+- [x] Les 3 tours, avec dégâts physiques ou magiques, zone, rebonds d'éclair, brûlure et étourdissement.
+- [x] Upgrades 2 voies × 3 niveaux, avec la règle de verrouillage. Panneau de tour : stats, voies, revente, mode de ciblage.
+- [x] Générateur de vagues par budget (§3.3), 20 vagues.
 
 **Terminé quand :** un run de 20 vagues est jouable avec les 3 tours toutes débloquées (option de debug) et les deux boss.
+
+> **Notes de la Phase 2**
+> - **Équilibrage modifié** (dans `src/data/`) : avec les valeurs de §3, la vague 1 envoyait 32 gobelins, impossible à tenir avec l'or de départ. Valeurs actuelles : budget de vague 4 + 7 × vague (au lieu de 20 + 12 ×), intervalle entre ennemis 0,9 à 1,4 s (au lieu de 0,4 à 0,8 s), PV × (1 + 0,08 × (vague − 1)) (au lieu de 0,12), Chef de guerre 1800 PV (au lieu de 3000), or de départ 300 (au lieu de 250), bonus de fin de vague 80 + 15 × vague (au lieu de 50 + 10 ×). À reprendre en Phase 9 avec le simulateur.
+> - Pour l'instant, les 3 tours sont disponibles dès le départ (`STARTING_TOWERS`). La Phase 3b repassera à l'Arbalète seule, débloquée ensuite par les cartes.
+> - La map fixe passe à 6 tuiles (environ 40 cases de chemin) pour laisser de la place aux 20 vagues.
+> - Reste à faire : le bouton « Lancer la vague en avance » (+10 % d'or, §3.3) et le ciblage manuel du Mortier niveau 3 (pour l'instant, il tire automatiquement n'importe où sur la carte).
 
 ### Phase 3 — Map procédurale par tuiles
 - [ ] `map/tile.ts` et `map/tileTemplates.ts` : format de tuile 7 × 7, gabarits ASCII pour les 5 types, rotation et miroir.

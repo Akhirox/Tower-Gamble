@@ -6,7 +6,7 @@ export interface Enemy {
   readonly type: EnemyId;
   readonly maxHp: number;
   hp: number;
-  readonly speed: number;
+  readonly baseSpeed: number;
   readonly armor: number;
   /** Cells from the spawn point to the castle. */
   readonly route: readonly GridPoint[];
@@ -18,6 +18,13 @@ export interface Enemy {
   prevX: number;
   prevZ: number;
   alive: boolean;
+  /** Burning: damage per second, seconds left, tower credited for a burn kill. */
+  burnDps: number;
+  burnLeft: number;
+  burnTowerId: number;
+  /** Seconds of stun left (0 = not stunned). */
+  stunLeft: number;
+  enraged: boolean;
 }
 
 export function scaledHp(type: EnemyId, wave: number): number {
@@ -39,7 +46,7 @@ export function createEnemy(
     type,
     maxHp: hp,
     hp,
-    speed: def.speed,
+    baseSpeed: def.speed,
     armor: def.armor,
     route,
     progress: 0,
@@ -48,6 +55,11 @@ export function createEnemy(
     prevX: start.x,
     prevZ: start.z,
     alive: true,
+    burnDps: 0,
+    burnLeft: 0,
+    burnTowerId: 0,
+    stunLeft: 0,
+    enraged: false,
   };
 }
 
@@ -56,12 +68,18 @@ export function remainingDistance(enemy: Enemy): number {
   return enemy.route.length - 1 - enemy.progress;
 }
 
+export function currentSpeed(enemy: Enemy): number {
+  if (enemy.stunLeft > 0) return 0;
+  const enrage = ENEMIES[enemy.type].enrage;
+  return enemy.enraged && enrage ? enemy.baseSpeed * enrage.speedMult : enemy.baseSpeed;
+}
+
 /** Moves the enemy along its route. Returns true when it reached the castle. */
 export function moveEnemy(enemy: Enemy, dt: number): boolean {
   enemy.prevX = enemy.x;
   enemy.prevZ = enemy.z;
   const end = enemy.route.length - 1;
-  enemy.progress = Math.min(end, enemy.progress + enemy.speed * dt);
+  enemy.progress = Math.min(end, enemy.progress + currentSpeed(enemy) * dt);
   const i = Math.min(Math.floor(enemy.progress), end);
   const f = enemy.progress - i;
   const a = enemy.route[i] as GridPoint;
@@ -71,8 +89,45 @@ export function moveEnemy(enemy: Enemy, dt: number): boolean {
   return enemy.progress >= end;
 }
 
-/** Damage after armor: physical hits lose `armor` (min 1), magic ignores armor. */
-export function damageAfterArmor(amount: number, type: DamageType, armor: number): number {
-  if (type === 'magic') return amount;
-  return Math.max(ENEMY_RULES.minDamage, amount - armor);
+/**
+ * Damage after armor. Physical hits lose `armor - pierce` (min 1); magic ignores armor.
+ */
+export function damageAfterArmor(
+  amount: number,
+  type: DamageType,
+  armor: number,
+  armorPierce = 0,
+  ignoreArmor = false,
+): number {
+  if (type === 'magic' || ignoreArmor) return amount;
+  const effectiveArmor = Math.max(0, armor - armorPierce);
+  return Math.max(ENEMY_RULES.minDamage, amount - effectiveArmor);
+}
+
+export function isBoss(enemy: Enemy): boolean {
+  return ENEMIES[enemy.type].boss === true;
+}
+
+/** Heals from shamans, troll regeneration, stun countdown, enrage trigger. */
+export function updateEnemyAbilities(enemies: readonly Enemy[], dt: number): void {
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const def = ENEMIES[e.type];
+    if (e.stunLeft > 0) e.stunLeft = Math.max(0, e.stunLeft - dt);
+    if (def.regenPerSecond) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * def.regenPerSecond * dt);
+    if (def.heal) {
+      const r2 = def.heal.radius * def.heal.radius;
+      for (const other of enemies) {
+        if (other === e || !other.alive) continue;
+        const dx = other.x - e.x;
+        const dz = other.z - e.z;
+        if (dx * dx + dz * dz <= r2) {
+          other.hp = Math.min(other.maxHp, other.hp + def.heal.perSecond * dt);
+        }
+      }
+    }
+    if (def.enrage && !e.enraged && e.hp <= e.maxHp * def.enrage.belowHpFraction) {
+      e.enraged = true;
+    }
+  }
 }

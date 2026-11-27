@@ -1,17 +1,26 @@
 import * as THREE from 'three';
-import type { Projectile } from '../core/combat/projectiles';
+import type { Projectile, ProjectileKind } from '../core/combat/projectiles';
 import { COLORS, ENTITY_VIEW } from '../data/render';
 import type { GridSpace } from './coords';
 
-const boltGeo = new THREE.BoxGeometry(0.05, 0.05, 0.32);
-const boltMat = new THREE.MeshLambertMaterial({ color: COLORS.bolt });
+const GEOMETRY: Record<ProjectileKind, THREE.BufferGeometry> = {
+  bolt: new THREE.BoxGeometry(0.05, 0.05, 0.32),
+  cannonball: new THREE.SphereGeometry(0.11, 10, 8),
+};
+const MATERIAL: Record<ProjectileKind, THREE.Material> = {
+  bolt: new THREE.MeshLambertMaterial({ color: COLORS.bolt }),
+  cannonball: new THREE.MeshLambertMaterial({ color: COLORS.cannonball }),
+};
 const lookTarget = new THREE.Vector3();
 
-/** Pooled crossbow bolts. Height follows a straight line from the tower to the target. */
+/**
+ * Pooled projectiles. Bolts fly in a straight line from the tower top to the target;
+ * cannonballs follow an arc.
+ */
 export class ProjectileViews {
   readonly group = new THREE.Group();
   private readonly active = new Map<number, THREE.Mesh>();
-  private readonly pool: THREE.Mesh[] = [];
+  private readonly pools: Record<ProjectileKind, THREE.Mesh[]> = { bolt: [], cannonball: [] };
 
   constructor(
     private readonly space: GridSpace,
@@ -25,9 +34,9 @@ export class ProjectileViews {
       seen.add(p.id);
       let mesh = this.active.get(p.id);
       if (!mesh) {
-        mesh = this.pool.pop() ?? new THREE.Mesh(boltGeo, boltMat);
+        mesh = this.pools[p.kind].pop() ?? new THREE.Mesh(GEOMETRY[p.kind], MATERIAL[p.kind]);
+        mesh.userData.kind = p.kind;
         mesh.castShadow = true;
-        mesh.visible = true;
         this.group.add(mesh);
         this.active.set(p.id, mesh);
       }
@@ -40,26 +49,29 @@ export class ProjectileViews {
         this.space.topY(this.heightAt(Math.round(p.originX), Math.round(p.originZ))) +
         ENTITY_VIEW.boltLaunchHeight;
       const endY = this.space.topY(0) + ENTITY_VIEW.boltHitHeight;
+      const arc = p.kind === 'cannonball' ? Math.sin(Math.PI * t) * ENTITY_VIEW.cannonArc : 0;
       mesh.position.set(
         this.space.toWorldX(gx),
-        startY + (endY - startY) * t,
+        startY + (endY - startY) * t + arc,
         this.space.toWorldZ(gz),
       );
-      lookTarget.set(this.space.toWorldX(p.targetX), endY, this.space.toWorldZ(p.targetZ));
-      if (lookTarget.distanceToSquared(mesh.position) > 1e-6) mesh.lookAt(lookTarget);
+      if (p.kind === 'bolt') {
+        lookTarget.set(this.space.toWorldX(p.targetX), endY, this.space.toWorldZ(p.targetZ));
+        if (lookTarget.distanceToSquared(mesh.position) > 1e-6) mesh.lookAt(lookTarget);
+      }
     }
     for (const [id, mesh] of this.active) {
       if (seen.has(id)) continue;
-      mesh.visible = false;
       this.group.remove(mesh);
       this.active.delete(id);
-      this.pool.push(mesh);
+      this.pools[mesh.userData.kind as ProjectileKind].push(mesh);
     }
   }
 
   dispose(): void {
     this.active.clear();
-    this.pool.length = 0;
+    this.pools.bolt.length = 0;
+    this.pools.cannonball.length = 0;
     this.group.removeFromParent();
   }
 }

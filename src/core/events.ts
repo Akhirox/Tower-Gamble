@@ -20,6 +20,11 @@ export interface GameEvents {
   enemyLeaked: { id: number; type: EnemyId; damage: number };
   towerPlaced: { id: number; type: TowerId; x: number; z: number };
   projectileFired: { id: number; towerId: number };
+  towerUpgraded: { id: number; path: 0 | 1; level: number };
+  towerSold: { id: number; refund: number };
+  /** Instant chain lightning: tower position then every enemy hit, in grid coordinates. */
+  lightning: { towerId: number; points: { x: number; z: number }[] };
+  explosion: { x: number; z: number; radius: number };
   gameOver: { result: GameOverResult; wave: number };
 }
 

@@ -1,0 +1,190 @@
+import * as THREE from 'three';
+import type { EnemyId } from '../data/enemies';
+import { COLORS } from '../data/render';
+
+/**
+ * Low-poly enemy models made of primitives. Each model faces +Z and stands on y = 0.
+ * `skin` is the material tinted for status effects (burn, stun, enrage); it is a fresh
+ * material per model, everything else is shared.
+ */
+export interface EnemyModel {
+  readonly body: THREE.Group;
+  readonly skin: THREE.MeshLambertMaterial;
+}
+
+const shared = new Map<string, THREE.MeshLambertMaterial>();
+function mat(color: number, emissive = 0x000000): THREE.MeshLambertMaterial {
+  const key = `${color}:${emissive}`;
+  let m = shared.get(key);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color, emissive });
+    shared.set(key, m);
+  }
+  return m;
+}
+
+const geoCache = new Map<string, THREE.BufferGeometry>();
+function box(w: number, h: number, d: number): THREE.BufferGeometry {
+  const key = `b${w},${h},${d}`;
+  let g = geoCache.get(key);
+  if (!g) {
+    g = new THREE.BoxGeometry(w, h, d);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+function cone(r: number, h: number, seg = 4): THREE.BufferGeometry {
+  const key = `c${r},${h},${seg}`;
+  let g = geoCache.get(key);
+  if (!g) {
+    g = new THREE.ConeGeometry(r, h, seg);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+function cyl(r: number, h: number, seg = 6): THREE.BufferGeometry {
+  const key = `y${r},${h},${seg}`;
+  let g = geoCache.get(key);
+  if (!g) {
+    g = new THREE.CylinderGeometry(r, r, h, seg);
+    geoCache.set(key, g);
+  }
+  return g;
+}
+
+function part(
+  group: THREE.Group,
+  geo: THREE.BufferGeometry,
+  material: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+): THREE.Mesh {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  group.add(m);
+  return m;
+}
+
+/** Two white eyes with pupils on a face at depth z. */
+function eyes(g: THREE.Group, y: number, z: number, spread: number, size: number): void {
+  for (const side of [-1, 1]) {
+    part(g, box(size, size, 0.02), mat(COLORS.eyeWhite), side * spread, y, z);
+    part(
+      g,
+      box(size * 0.45, size * 0.55, 0.02),
+      mat(COLORS.eyePupil),
+      side * spread,
+      y - 0.01,
+      z + 0.012,
+    );
+  }
+}
+
+function goblin(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = new THREE.Group();
+  const s = 0.42;
+  part(g, box(s, s, s), skin, 0, s / 2, 0);
+  eyes(g, s * 0.68, s / 2 + 0.011, s * 0.2, s * 0.22);
+  for (const side of [-1, 1]) {
+    const ear = part(g, cone(0.05, 0.15), skin, side * (s / 2 + 0.06), s * 0.75, 0);
+    ear.rotation.z = (-side * Math.PI) / 2;
+  }
+  return g;
+}
+
+function wolf(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = new THREE.Group();
+  part(g, box(0.3, 0.26, 0.58), skin, 0, 0.3, 0);
+  for (const [x, z] of [
+    [-0.1, 0.2],
+    [0.1, 0.2],
+    [-0.1, -0.2],
+    [0.1, -0.2],
+  ] as const) {
+    part(g, box(0.07, 0.18, 0.07), skin, x, 0.09, z);
+  }
+  part(g, box(0.26, 0.24, 0.24), skin, 0, 0.46, 0.34);
+  part(g, box(0.14, 0.1, 0.12), skin, 0, 0.4, 0.5);
+  eyes(g, 0.5, 0.461, 0.07, 0.06);
+  for (const side of [-1, 1]) part(g, cone(0.04, 0.12), skin, side * 0.08, 0.63, 0.3);
+  const tail = part(g, box(0.06, 0.06, 0.24), skin, 0, 0.38, -0.36);
+  tail.rotation.x = 0.6;
+  return g;
+}
+
+function orc(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = new THREE.Group();
+  part(g, box(0.52, 0.56, 0.42), skin, 0, 0.28, 0);
+  part(g, box(0.58, 0.24, 0.48), mat(COLORS.orcArmor), 0, 0.34, 0);
+  part(g, box(0.36, 0.3, 0.34), skin, 0, 0.72, 0.02);
+  eyes(g, 0.78, 0.191, 0.08, 0.07);
+  for (const side of [-1, 1]) part(g, cone(0.025, 0.1), mat(COLORS.tusk), side * 0.09, 0.66, 0.2);
+  for (const side of [-1, 1]) part(g, box(0.14, 0.42, 0.14), skin, side * 0.34, 0.34, 0.02);
+  return g;
+}
+
+function shaman(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = new THREE.Group();
+  part(g, cone(0.3, 0.62, 6), mat(COLORS.shamanRobe), 0, 0.31, 0);
+  part(g, box(0.3, 0.28, 0.28), skin, 0, 0.74, 0);
+  eyes(g, 0.78, 0.141, 0.07, 0.06);
+  part(g, cone(0.2, 0.26, 6), mat(COLORS.shamanRobe), 0, 1.0, 0);
+  part(g, cyl(0.025, 0.9), mat(COLORS.staff), 0.3, 0.45, 0.1);
+  part(g, box(0.1, 0.1, 0.1), mat(COLORS.shamanOrb, 0x2a7a20), 0.3, 0.94, 0.1);
+  return g;
+}
+
+function troll(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = new THREE.Group();
+  part(g, box(0.72, 0.8, 0.56), skin, 0, 0.46, 0);
+  part(g, box(0.38, 0.34, 0.36), skin, 0, 1.0, 0.1);
+  eyes(g, 1.04, 0.281, 0.09, 0.07);
+  part(g, box(0.16, 0.08, 0.08), skin, 0, 0.96, 0.31);
+  for (const side of [-1, 1]) {
+    part(g, box(0.2, 0.7, 0.22), skin, side * 0.48, 0.44, 0.04);
+    part(g, box(0.22, 0.24, 0.24), skin, side * 0.2, 0.1, 0);
+  }
+  return g;
+}
+
+function warlord(skin: THREE.MeshLambertMaterial): THREE.Group {
+  const g = new THREE.Group();
+  part(g, box(0.62, 0.62, 0.46), skin, 0, 0.36, 0);
+  part(g, box(0.7, 0.34, 0.52), mat(COLORS.warlordArmor), 0, 0.5, 0);
+  part(g, box(0.4, 0.34, 0.36), skin, 0, 0.86, 0.02);
+  eyes(g, 0.9, 0.201, 0.09, 0.07);
+  for (const side of [-1, 1]) {
+    part(g, cone(0.03, 0.12), mat(COLORS.tusk), side * 0.1, 0.78, 0.2);
+    const horn = part(g, cone(0.06, 0.3), mat(COLORS.horn), side * 0.24, 1.08, 0);
+    horn.rotation.z = -side * 0.5;
+    part(g, box(0.18, 0.18, 0.2), mat(COLORS.warlordArmor), side * 0.44, 0.66, 0);
+    part(g, box(0.15, 0.46, 0.15), skin, side * 0.42, 0.36, 0.02);
+  }
+  part(g, cyl(0.16, 0.1, 6), mat(COLORS.crown, 0x4a3500), 0, 1.07, 0.02);
+  return g;
+}
+
+const BUILDERS: Record<EnemyId, (skin: THREE.MeshLambertMaterial) => THREE.Group> = {
+  goblin,
+  wolf,
+  orc,
+  shaman,
+  troll,
+  warlord,
+};
+
+const SKIN_COLORS: Record<EnemyId, number> = {
+  goblin: COLORS.goblin,
+  wolf: COLORS.wolf,
+  orc: COLORS.orc,
+  shaman: COLORS.shamanSkin,
+  troll: COLORS.troll,
+  warlord: COLORS.warlord,
+};
+
+export function createEnemyModel(type: EnemyId): EnemyModel {
+  const skin = new THREE.MeshLambertMaterial({ color: SKIN_COLORS[type] });
+  return { body: BUILDERS[type](skin), skin };
+}

@@ -4,7 +4,8 @@ import { GameLoop } from './core/gameLoop';
 import type { GridCell } from './core/map/grid';
 import { randomSeed } from './core/rng';
 import { Run, type PlaceError } from './core/runState';
-import { AVAILABLE_TOWERS, type TowerId } from './data/towers';
+import { ALL_TOWERS, type TowerId } from './data/towers';
+import { CAMERA } from './data/render';
 import { IsoCameraController } from './render/camera';
 import { SceneLights } from './render/lights';
 import { CellPicker } from './render/picking';
@@ -12,6 +13,7 @@ import { createRenderContext } from './render/renderer';
 import { WorldView } from './render/worldView';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
+import { TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
 
 const appEl = document.getElementById('app');
 const uiEl = document.getElementById('ui');
@@ -23,6 +25,7 @@ const cameraController = new IsoCameraController(ctx.camera, ctx.canvas);
 
 const PLACE_ERRORS: Record<PlaceError, string> = {
   gameOver: 'La partie est terminée',
+  locked: 'Cette tour n’est pas encore débloquée',
   noCell: 'Hors de la carte',
   path: 'Impossible de construire sur le chemin',
   occupied: 'Il y a déjà une tour ici',
@@ -36,6 +39,8 @@ interface Session {
   loop: GameLoop;
   /** Tower type being placed, or null. */
   building: TowerId | null;
+  /** Id of the tower whose panel is open, or null. */
+  selectedId: number | null;
   hovered: GridCell | undefined;
   cleanup: (() => void)[];
 }
@@ -45,12 +50,28 @@ const hud = new Hud(uiEl, {
   onStartWave: () => startWave(),
   onTogglePause: () => session?.loop.togglePause(),
   onCycleSpeed: () => session?.loop.cycleSpeed(),
-  onSelectTower: (type) => selectTower(type),
+  onSelectTower: (type) => selectBuild(type),
   onRestart: () => startSession(randomSeed()),
   onMenu: () => {
     endSession();
     hud.hide();
+    panel.update(null as unknown as Run, undefined);
     menu.show();
+  },
+});
+
+const panel = new TowerPanel(uiEl, {
+  onUpgrade: (id, path) => {
+    const error = session?.run.upgradeTower(id, path);
+    if (error) hud.toast(UPGRADE_ERRORS[error]);
+  },
+  onSell: (id) => {
+    session?.run.sellTower(id);
+    if (session) session.selectedId = null;
+  },
+  onTargetMode: (id, mode) => session?.run.setTargetMode(id, mode),
+  onClose: () => {
+    if (session) session.selectedId = null;
   },
 });
 
@@ -74,20 +95,30 @@ function startSession(seed: number): void {
     view.space.toWorldZ(b.minZ),
     view.space.toWorldZ(b.maxZ),
   );
-  // Frame the whole map: aim between the castle and the far end of the path.
-  const cx = (b.minX + b.maxX) / 2;
-  const cz = (b.minZ + b.maxZ) / 2;
-  cameraController.setHome(view.space.toWorldX(cx), view.space.toWorldZ(cz));
+  // Frame the whole map: zoom out with the size of the map.
+  const extent = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 1;
+  cameraController.setHome(
+    view.space.toWorldX((b.minX + b.maxX) / 2),
+    view.space.toWorldZ((b.minZ + b.maxZ) / 2),
+    view.space.toWorldLength(extent) * CAMERA.fitDistancePerCell,
+  );
 
   const cleanup = [
-    events.on('waveStarted', ({ wave, total }) =>
-      hud.banner(wave === total ? 'Dernière vague !' : `Vague ${wave}`),
-    ),
+    events.on('waveStarted', ({ wave, total }) => {
+      hud.banner(wave === total ? 'Dernière vague !' : `Vague ${wave}`);
+      if (wave === 1) hud.setHelpVisible(false);
+    }),
     events.on('waveCompleted', ({ wave, bonus }) => {
       if (wave < run.totalWaves) hud.banner(`Vague ${wave} repoussée · +${bonus} 🪙`);
     }),
+    events.on('enemySpawned', ({ type }) => {
+      if (type === 'warlord') hud.banner('👑 Le Chef de guerre arrive !');
+    }),
     events.on('gameOver', ({ result }) => {
-      if (session) session.building = null;
+      if (session) {
+        session.building = null;
+        session.selectedId = null;
+      }
       const kills = run.towers.reduce((sum, t) => sum + t.kills, 0);
       hud.showEnd(result, {
         wave: run.wave,
@@ -99,10 +130,22 @@ function startSession(seed: number): void {
     }),
   ];
 
-  session = { run, view, picker, loop, building: null, hovered: undefined, cleanup };
+  session = {
+    run,
+    view,
+    picker,
+    loop,
+    building: null,
+    selectedId: null,
+    hovered: undefined,
+    cleanup,
+  };
   hud.show();
+  hud.setHelpVisible(true);
   // Dev-only handle for inspecting the run from the browser console.
-  if (import.meta.env.DEV) (window as unknown as { tdc: Session }).tdc = session;
+  if (import.meta.env.DEV) {
+    Object.assign(window, { tdc: session, tdcCamera: cameraController });
+  }
 }
 
 function endSession(): void {
@@ -119,30 +162,41 @@ function startWave(): void {
   session.run.startWave();
 }
 
-function selectTower(type: TowerId): void {
-  if (!session || session.run.isOver) return;
+function selectBuild(type: TowerId): void {
+  if (!session || session.run.isOver || !session.run.unlockedTowers.has(type)) return;
   session.building = session.building === type ? null : type;
+  if (session.building) session.selectedId = null;
 }
 
-function tryPlace(): void {
-  if (!session?.building) return;
+/** Left click on the map: place the tower being built, or select/deselect a tower. */
+function onMapClick(): void {
+  if (!session) return;
   // Pick again now: the per-frame hover may be stale if the frame rate is low.
   const cell = session.picker.pick() ?? session.hovered;
-  if (!cell) return;
-  const result = session.run.placeTower(session.building, cell.x, cell.z);
-  if (typeof result === 'string') {
-    hud.toast(PLACE_ERRORS[result]);
+  if (session.building) {
+    if (!cell) return;
+    const result = session.run.placeTower(session.building, cell.x, cell.z);
+    if (typeof result === 'string') {
+      hud.toast(PLACE_ERRORS[result]);
+      return;
+    }
+    // Shift keeps build mode on to place several towers in a row.
+    if (!keysDown.has('ShiftLeft') && !keysDown.has('ShiftRight')) session.building = null;
     return;
   }
-  // Shift keeps build mode on to place several towers in a row.
-  if (!keysDown.has('ShiftLeft') && !keysDown.has('ShiftRight')) session.building = null;
+  const tower = cell ? session.run.towerAt(cell.x, cell.z) : undefined;
+  session.selectedId = tower ? tower.id : null;
+}
+
+function cancel(): void {
+  if (!session) return;
+  session.building = null;
+  session.selectedId = null;
 }
 
 const keysDown = new Set<string>();
-cameraController.onClick = () => tryPlace();
-cameraController.onRightClick = () => {
-  if (session) session.building = null;
-};
+cameraController.onClick = () => onMapClick();
+cameraController.onRightClick = () => cancel();
 
 window.addEventListener('keyup', (e) => keysDown.delete(e.code));
 window.addEventListener('blur', () => keysDown.clear());
@@ -168,7 +222,7 @@ window.addEventListener('keydown', (e) => {
       loop.cycleSpeed();
       break;
     case 'Escape':
-      session.building = null;
+      cancel();
       break;
     case 'KeyG':
       if (hud.isDebugVisible) run.debugAddGold(500);
@@ -176,10 +230,16 @@ window.addEventListener('keydown', (e) => {
     case 'KeyK':
       if (hud.isDebugVisible) run.debugKillAll();
       break;
+    case 'KeyH':
+      hud.toggleHelp();
+      break;
+    case 'KeyU':
+      if (hud.isDebugVisible) run.debugUnlockAll();
+      break;
     default: {
       const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
-      const tower = m ? AVAILABLE_TOWERS[Number(m[1]) - 1] : undefined;
-      if (tower) selectTower(tower);
+      const tower = m ? ALL_TOWERS[Number(m[1]) - 1] : undefined;
+      if (tower) selectBuild(tower);
     }
   }
 });
@@ -196,8 +256,11 @@ function frame(now: number): void {
     cameraController.update(dt);
     lights.update(cameraController.target, cameraController.currentDistance);
     session.hovered = cameraController.isDragging ? undefined : picker.pick();
+    const selected = session.selectedId !== null ? run.towerById(session.selectedId) : undefined;
+    if (!selected) session.selectedId = null;
     view.update(loop.paused || run.isOver ? 1 : loop.alpha, dt, ctx.camera);
-    view.showHover(session.hovered, dt, session.building);
+    view.showHover(session.hovered, dt, session.building, selected);
+    panel.update(run, selected);
     hud.update(dt, {
       run,
       paused: loop.paused,

@@ -36,6 +36,31 @@ export const COLORS = {
   bolt: 0x3b2a1a,
   portalStone: 0x4a4550,
   portalGlow: 0xb23cff,
+  wolf: 0x7d6a58,
+  orc: 0x3f7a35,
+  orcArmor: 0x6b6f78,
+  tusk: 0xf2ead0,
+  shamanRobe: 0x6a3d9a,
+  shamanSkin: 0x5c9a3c,
+  staff: 0x6b4423,
+  shamanOrb: 0x7dff6a,
+  troll: 0x6c8a9a,
+  warlord: 0x2f5a28,
+  warlordArmor: 0x2b2b30,
+  horn: 0xd8c9a8,
+  crown: 0xe2b53c,
+  burn: 0xff7a1a,
+  stun: 0x7fd8ff,
+  enrage: 0xff2020,
+  cannonBarrel: 0x2c2c30,
+  cannonball: 0x1d1d22,
+  wizardStone: 0x6d5f8c,
+  wizardRoof: 0x3b2a6a,
+  wizardOrb: 0x9fd8ff,
+  lightning: 0xc8ecff,
+  explosion: 0xff9a2a,
+  pipA: 0xe05a4a,
+  pipB: 0x4a8ae0,
 } as const;
 
 /** Entity look & feel (world units unless noted). */
@@ -53,6 +78,23 @@ export const ENTITY_VIEW = {
   boltHitHeight: 0.25,
   /** Ghost tower opacity while placing. */
   ghostOpacity: 0.55,
+  /** Visual scale per enemy type (the model is built at scale 1). */
+  enemyScale: { goblin: 1, wolf: 1, orc: 1, shaman: 1, troll: 1.15, warlord: 1.5 },
+  /** Height of the health bar above the ground, per enemy type (before scale). */
+  hpBarHeightByType: {
+    goblin: 0.75,
+    wolf: 0.7,
+    orc: 0.95,
+    shaman: 1.0,
+    troll: 1.25,
+    warlord: 1.45,
+  },
+  /** Max height of the cannonball arc above the straight line. */
+  cannonArc: 1.2,
+  explosionDuration: 0.35,
+  lightningDuration: 0.18,
+  /** Random sideways offset of lightning segments (world units). */
+  lightningJitter: 0.18,
 } as const;
 
 export const CAMERA = {
@@ -72,6 +114,8 @@ export const CAMERA = {
   smoothing: 10,
   /** Pixels the pointer must travel before a press becomes a drag. */
   dragThresholdPx: 5,
+  /** Home zoom: camera distance per world unit of map size, to fit the whole map. */
+  fitDistancePerCell: 1.25,
   /** Extra margin (world units) the target may go beyond the map bounds. */
   boundsMargin: 4,
 } as const;
