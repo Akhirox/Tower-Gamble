@@ -13,6 +13,8 @@ export interface TowerMesh {
   readonly materials: THREE.MeshLambertMaterial[];
   /** Optional glowing part animated over time (wizard orb). */
   readonly orb?: THREE.Mesh;
+  /** Golden star shown once the tower is "Forgée ★". */
+  star?: THREE.Mesh;
 }
 
 function addMesh(
@@ -154,7 +156,8 @@ export class TowerViews {
     private readonly heightAt: (x: number, z: number) => number,
   ) {}
 
-  sync(towers: readonly Tower[], dt: number): void {
+  /** `hiddenStars`: towers whose new "Forgée ★" star must not show yet. */
+  sync(towers: readonly Tower[], dt: number, hiddenStars?: ReadonlySet<number>): void {
     this.time += dt;
     const seen = new Set<number>();
     for (const t of towers) {
@@ -176,6 +179,11 @@ export class TowerViews {
       t.levels.forEach((level, path) => {
         mesh.pips[path as 0 | 1].forEach((pip, i) => (pip.visible = i < level));
       });
+      if (t.starred && !mesh.star && !hiddenStars?.has(t.id)) this.addStar(mesh);
+      if (mesh.star) {
+        mesh.star.rotation.y = this.time * 2;
+        mesh.star.position.y = STAR_HEIGHT + Math.sin(this.time * 3 + t.id) * 0.05;
+      }
       if (mesh.orb) {
         mesh.orb.position.y = Math.sin(this.time * 2 + t.id) * 0.06;
         mesh.orb.rotation.y = this.time * 1.5;
@@ -189,12 +197,28 @@ export class TowerViews {
     }
   }
 
+  /** Golden star above the tower and a warm golden tint on its materials. */
+  private addStar(mesh: TowerMesh): void {
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffd34a, emissive: 0x8a6000 });
+    mesh.materials.push(mat);
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), mat);
+    star.scale.set(1, 1.4, 0.45);
+    star.position.y = STAR_HEIGHT;
+    star.castShadow = true;
+    mesh.root.add(star);
+    mesh.star = star;
+    for (const m of mesh.materials) if (m !== mat) m.emissive.setHex(0x2a1c00);
+  }
+
   dispose(): void {
     for (const m of this.meshes.values()) disposeMesh(m);
     this.meshes.clear();
     this.group.removeFromParent();
   }
 }
+
+/** Height of the "Forgée ★" star above the tower base. */
+const STAR_HEIGHT = 2.05;
 
 /** Flat range circle drawn on the ground. */
 export class RangeIndicator {

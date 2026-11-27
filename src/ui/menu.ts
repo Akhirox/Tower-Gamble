@@ -16,7 +16,7 @@ export class MainMenu {
           <span>Seed (facultatif)</span>
           <input type="text" maxlength="24" placeholder="aléatoire" spellcheck="false" />
         </label>
-        <p class="menu__hint">Prototype · Phase 3b</p>
+        <p class="menu__hint">Prototype · Phase 4</p>
       </div>`;
     this.seedInput = this.element.querySelector('input') as HTMLInputElement;
     const start = () => {

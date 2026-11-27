@@ -41,6 +41,13 @@ export interface EndStats {
   goldEarned: number;
   tilesPlaced: number;
   cards: number;
+  forges: {
+    attempts: number;
+    successes: number;
+    crits: number;
+    fails: number;
+    protectedSaves: number;
+  };
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -70,6 +77,8 @@ export class Hud {
   private readonly bannerBox = el('div', 'hud__banner');
   private readonly debug = el('div', 'hud__debug');
   private readonly help = el('div', 'hud__help');
+  private readonly forgeItemsValue = el('span', 'stat__value');
+  private forgeItems: HTMLDivElement | null = null;
   private readonly end = el('div', 'end');
   private debugVisible = false;
   private toastTimer = 0;
@@ -93,6 +102,8 @@ export class Hud {
     top.append(stat('❤️', 'Points de vie du château', this.hp));
     top.append(stat('🪙', 'Or', this.gold));
     top.append(stat('⚔️', 'Vague', this.wave));
+    this.forgeItems = stat('🔨', 'Jetons de forge · Pierres de protection', this.forgeItemsValue);
+    top.append(this.forgeItems);
 
     const controls = el('div', 'hud__controls');
     this.pauseBtn.title = 'Pause (Espace)';
@@ -207,7 +218,8 @@ export class Hud {
           <li><span>Or gagné</span><b>${s.goldEarned} 🪙</b></li>
           <li><span>Tuiles posées</span><b>${s.tilesPlaced}</b></li>
           <li><span>Cartes choisies</span><b>${s.cards}</b></li>
-          <li class="end__soon"><span>Paris, forges, machine à sous</span><b>bientôt</b></li>
+          <li><span>Forges : réussites / tentatives</span><b>${s.forges.successes} / ${s.forges.attempts}${s.forges.crits ? ` · ${s.forges.crits} ★` : ''}</b></li>
+          <li class="end__soon"><span>Paris, machine à sous</span><b>bientôt</b></li>
         </ul>
         <p class="end__seed">Seed : <b>${s.seed}</b></p>
         <div class="end__actions">
@@ -234,6 +246,8 @@ export class Hud {
     this.setText(this.hp, `${run.castleHp}`);
     this.setText(this.gold, `${run.gold}`);
     this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
+    this.setText(this.forgeItemsValue, `${run.forgeTokens} · 🛡️ ${run.protectionStones}`);
+    if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.protectionStones === 0;
     this.setText(this.pauseBtn, s.paused ? '▶ Reprendre' : '⏸ Pause');
     this.setText(this.speedBtn, `⏩ ×${s.speed}`);
     this.speedBtn.classList.toggle('is-active', s.speed > 1);
@@ -296,7 +310,8 @@ export class Hud {
       `Seed : ${run.seed}\nFPS : ${this.fps}\nCase : ${cell}\nZoom : ${s.zoom.toFixed(1)}\n` +
         `Ennemis : ${run.enemies.length} · Projectiles : ${run.projectiles.length}\n\n` +
         `[G] +500 or   [K] tuer les ennemis   [U] débloquer les tours
-[T] ajouter une tuile   [P] flèches du chemin`,
+[T] ajouter une tuile   [P] flèches du chemin
+[J] +3 jetons et pierres   [O] forcer la forge`,
     );
   }
 

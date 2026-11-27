@@ -15,6 +15,8 @@ interface Dust {
   age: number;
   vx: number;
   vz: number;
+  /** Size multiplier (dust clouds 1, forge sparks smaller). */
+  size: number;
 }
 
 interface Bolt {
@@ -50,6 +52,37 @@ export class FxView {
     ];
   }
 
+  /**
+   * Burst on a tower after a forge: golden sparks for a success (more for a critical),
+   * dark smoke for a failure, blue for a protected failure.
+   */
+  spawnForgeBurst(gx: number, gz: number, h: number, outcome: string): void {
+    const color = outcome === 'fail' ? 0x3a3a40 : outcome === 'protected' ? 0x6ab8ff : 0xffd34a;
+    const count = outcome === 'crit' ? 22 : 12;
+    const y = this.space.topY(h) + 0.9;
+    for (let i = 0; i < count; i++) {
+      let puff = this.freeDust.pop();
+      if (!puff) {
+        const mesh = new THREE.Mesh(
+          this.sphere,
+          new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+        );
+        this.group.add(mesh);
+        puff = { mesh, age: 0, vx: 0, vz: 0, size: 1 };
+      }
+      puff.mesh.material.color.setHex(color);
+      puff.size = outcome === 'fail' ? 0.5 : 0.22;
+      const a = Math.random() * Math.PI * 2;
+      const speed = outcome === 'fail' ? 0.5 : 1.6 + Math.random();
+      puff.mesh.position.set(this.space.toWorldX(gx), y, this.space.toWorldZ(gz));
+      puff.vx = Math.cos(a) * speed;
+      puff.vz = Math.sin(a) * speed;
+      puff.age = 0;
+      puff.mesh.visible = true;
+      this.dust.push(puff);
+    }
+  }
+
   /** Dust cloud when a tile rises (grid coordinates of the tile centre). */
   spawnDust(gx: number, gz: number): void {
     const half = (MAP.tileSize - 1) / 2;
@@ -61,8 +94,10 @@ export class FxView {
           new THREE.MeshBasicMaterial({ color: COLORS.dust, transparent: true, depthWrite: false }),
         );
         this.group.add(mesh);
-        puff = { mesh, age: 0, vx: 0, vz: 0 };
+        puff = { mesh, age: 0, vx: 0, vz: 0, size: 1 };
       }
+      puff.mesh.material.color.setHex(COLORS.dust);
+      puff.size = 1;
       // Around the tile border, drifting outward.
       const a = (i / TILE_ANIM.dustPuffs) * Math.PI * 2 + Math.random() * 0.4;
       const r = half + 0.3;
@@ -94,7 +129,7 @@ export class FxView {
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.z += p.vz * dt;
       p.mesh.position.y += 0.6 * dt;
-      p.mesh.scale.setScalar(0.25 + 0.5 * k);
+      p.mesh.scale.setScalar((0.25 + 0.5 * k) * p.size);
       p.mesh.material.opacity = 0.55 * (1 - k);
     }
     for (let i = this.explosions.length - 1; i >= 0; i--) {

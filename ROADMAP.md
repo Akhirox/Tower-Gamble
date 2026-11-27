@@ -403,12 +403,19 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - Ajouts hors roadmap après playtest : on peut **abattre un arbre pour 30 or** (avec une animation de chute), et la touche **F lance la vague** entre deux manches (elle change la vitesse pendant une vague).
 
 ### Phase 4 — 🎲 Forge risquée
-- [ ] `core/forge.ts` : probabilités, pitié, réussite critique, Jetons et Pierres de protection. Tests unitaires, avec une vérification statistique sur 10 000 tirages.
-- [ ] Bouton « Forger » dans le panneau de tour, avec le pourcentage affiché (y compris les bonus détaillés : pitié, reliques).
-- [ ] Animation d'enclume en 3 temps, avec sons et résultats visuels distincts (réussite, échec, critique ★).
-- [ ] Visuel « Forgée ★ » sur la tour.
+- [x] `core/forge.ts` : probabilités, pitié, réussite critique, Jetons et Pierres de protection. Tests unitaires, avec une vérification statistique sur 10 000 tirages.
+- [x] Bouton « Forger » dans le panneau de tour, avec le pourcentage affiché (y compris les bonus détaillés : pitié, reliques).
+- [x] Animation d'enclume en 3 temps, avec sons et résultats visuels distincts (réussite, échec, critique ★).
+- [x] Visuel « Forgée ★ » sur la tour.
 
 **Terminé quand :** on peut forger une tour pendant une vague, que les trois issues sont lisibles en moins de 2 s, et que les tests statistiques passent.
+
+> **Notes de la Phase 4**
+> - Le pourcentage affiché détaille la base, la pitié et l'Autel de forge (bonus de +10 % pour une tour à 2 cases ou moins d'un autel). Les reliques viendront s'y ajouter en Phase 6.
+> - Jetons et Pierres de protection existent déjà. On les obtient pour l'instant avec la carte « Trousse du forgeron » (+1 de chaque), et plus tard via le loot (Phase 6) et la machine à sous (Phase 7). Une pierre s'équipe sur une tour depuis son panneau.
+> - Pendant l'animation de l'enclume (environ 1,9 s, verdict à 1,05 s), le panneau de la tour se masque, et l'éclat 3D et l'étoile n'apparaissent qu'au verdict, pour garder le suspense.
+> - Les sons sont synthétisés en direct (WebAudio), sans fichier.
+> - Debug (F1) : `J` = +3 jetons et pierres, `O` = forcer la prochaine forge (réussite, critique ou échec).
 
 ### Phase 5 — 🎯 Paris de performance
 - [ ] `core/bets.ts` : pool de paris, tirage de 3, mise bloquée, suivi des conditions pendant la vague, résolution.

@@ -9,6 +9,8 @@ import {
   type TowerId,
 } from '../data/towers';
 import { CARD_RULES, CARDS, type CardId } from '../data/cards';
+import { FORGE } from '../data/forge';
+import { forgeChance, rollForge, type ForgeChance, type ForgeOutcome } from './forge';
 import { DECOR, type DecorId } from '../data/map';
 import { CURSE, MINE, TILE_DECK } from '../data/tiles';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
@@ -73,6 +75,17 @@ export interface RunOptions {
 
 export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
 export type MineError = 'gameOver' | 'noVein' | 'built' | 'gold';
+export type ForgePayment = 'gold' | 'token';
+export type ForgeError = 'gameOver' | 'noTower' | 'max' | 'locked' | 'gold' | 'noToken';
+
+export interface ForgeResult {
+  towerId: number;
+  path: PathIndex;
+  outcome: ForgeOutcome;
+  chance: number;
+  levelBefore: number;
+  levelAfter: number;
+}
 
 /** Running totals shown on the end screen. */
 export interface RunStats {
@@ -81,6 +94,13 @@ export interface RunStats {
   tilesPlaced: number;
   cards: CardId[];
   leaked: number;
+  forges: {
+    attempts: number;
+    successes: number;
+    crits: number;
+    fails: number;
+    protectedSaves: number;
+  };
 }
 
 /** A pending expansion: the offered tiles and how many rerolls were bought. */
@@ -120,12 +140,17 @@ export class Run {
   };
   /** Mines built on gold veins. */
   readonly mines: GridPoint[] = [];
+  /** Forge tokens: pay a forge attempt instead of gold. */
+  forgeTokens = 0;
+  /** Protection stones in the inventory (equip one on a tower). */
+  protectionStones = 0;
   readonly stats: RunStats = {
     goldEarned: 0,
     killsByTower: { crossbow: 0, cannon: 0, wizard: 0 },
     tilesPlaced: 0,
     cards: [],
     leaked: 0,
+    forges: { attempts: 0, successes: 0, crits: 0, fails: 0, protectedSaves: 0 },
   };
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
   nextWave: WaveDef | null = null;
@@ -427,12 +452,129 @@ export class Run {
       case 'wizardChain':
         this.towerBonuses.wizard.extraChain += CARD_RULES.wizardExtraChain;
         break;
+      case 'forgeKit':
+        this.forgeTokens += CARD_RULES.forgeKitTokens;
+        this.protectionStones += CARD_RULES.forgeKitStones;
+        break;
       case 'allFireRate':
         for (const t of ALL_TOWERS) this.towerBonuses[t].fireRateMult *= CARD_RULES.allFireRateMult;
         break;
     }
     this.events.emit('cardTaken', { id });
     return true;
+  }
+
+  // --- forge -------------------------------------------------------------------
+
+  /** True if the tower stands within FORGE.altarRadius of a forge altar. */
+  isNearAltar(tower: Tower): boolean {
+    const r = FORGE.altarRadius;
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dz * dz > r * r) continue;
+        if (this.map.getCell(tower.x + dx, tower.z + dz)?.feature === 'forgeAltar') return true;
+      }
+    }
+    return false;
+  }
+
+  /** Price in gold of a forge attempt on this path (half the normal upgrade price). */
+  forgeCost(tower: Tower, path: PathIndex): number {
+    return Math.round(upgradeCost(tower.type, tower.levels[path] + 1) * FORGE.costFactor);
+  }
+
+  /** Success chance (with its breakdown) of forging the next level of a path. */
+  forgeChanceFor(tower: Tower, path: PathIndex): ForgeChance {
+    return forgeChance({
+      level: tower.levels[path] + 1,
+      pityStacks: tower.pity,
+      nearAltar: this.isNearAltar(tower),
+    });
+  }
+
+  checkForge(towerId: number, path: PathIndex, pay: ForgePayment): ForgeError | null {
+    if (this.isOver) return 'gameOver';
+    const tower = this.towerById(towerId);
+    if (!tower) return 'noTower';
+    const block = upgradeBlock(tower, path);
+    if (block) return block;
+    if (pay === 'token') return this.forgeTokens > 0 ? null : 'noToken';
+    return this.gold >= this.forgeCost(tower, path) ? null : 'gold';
+  }
+
+  /**
+   * Risky forge: half price (or one forge token), success chance by level, pity after each
+   * failure, 5 % critical "Forgée ★". A failure loses one level on that path, unless a
+   * protection stone is equipped (it breaks instead). Allowed at any time, even mid-wave.
+   */
+  forge(towerId: number, path: PathIndex, pay: ForgePayment = 'gold'): ForgeResult | ForgeError {
+    const error = this.checkForge(towerId, path, pay);
+    if (error) return error;
+    const tower = this.towerById(towerId) as Tower;
+    const chance = this.forgeChanceFor(tower, path);
+    if (pay === 'token') {
+      this.forgeTokens--;
+    } else {
+      const cost = this.forgeCost(tower, path);
+      this.addGold(-cost);
+      tower.invested += cost;
+    }
+    const outcome =
+      this.debugForgeOutcome ??
+      rollForge(chance.total, this.rng.gamble, !tower.starred, tower.protected);
+    const before = tower.levels[path];
+    this.stats.forges.attempts++;
+    switch (outcome) {
+      case 'crit':
+      case 'success':
+        // A critical is a success that also makes the tower "Forgée ★".
+        if (outcome === 'crit') {
+          tower.starred = true;
+          this.stats.forges.crits++;
+        }
+        tower.levels[path]++;
+        tower.pity = 0;
+        this.stats.forges.successes++;
+        break;
+      case 'protected':
+        tower.protected = false;
+        tower.pity++;
+        this.stats.forges.protectedSaves++;
+        break;
+      case 'fail':
+        tower.levels[path] = Math.max(0, tower.levels[path] - 1);
+        tower.pity++;
+        this.stats.forges.fails++;
+        break;
+    }
+    const result: ForgeResult = {
+      towerId,
+      path,
+      outcome,
+      chance: chance.total,
+      levelBefore: before,
+      levelAfter: tower.levels[path],
+    };
+    this.events.emit('forgeResult', result);
+    return result;
+  }
+
+  /** Puts a protection stone from the inventory on a tower. */
+  equipProtection(towerId: number): boolean {
+    const tower = this.towerById(towerId);
+    if (!tower || tower.protected || this.protectionStones <= 0 || this.isOver) return false;
+    this.protectionStones--;
+    tower.protected = true;
+    return true;
+  }
+
+  /** Debug: next forges all give this outcome (null = real roll). */
+  debugForgeOutcome: ForgeOutcome | null = null;
+
+  /** Debug: adds forge tokens and protection stones. */
+  debugAddForgeItems(n: number): void {
+    this.forgeTokens += n;
+    this.protectionStones += n;
   }
 
   // --- mines -------------------------------------------------------------------

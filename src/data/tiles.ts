@@ -42,7 +42,7 @@ export const FEATURES: Record<FeatureId, FeatureDef> = {
   forgeAltar: {
     name: 'Autel de forge',
     icon: '🔥',
-    description: 'Les tours à 2 cases ou moins auront +10 % de réussite à la forge (Phase 4).',
+    description: 'Les tours à 2 cases ou moins ont +10 % de réussite à la forge.',
     blocksTowers: true,
   },
   ruins: {

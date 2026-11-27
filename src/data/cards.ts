@@ -10,7 +10,8 @@ export type CardId =
   | 'crossbowRange'
   | 'cannonDamage'
   | 'wizardChain'
-  | 'allFireRate';
+  | 'allFireRate'
+  | 'forgeKit';
 
 export interface CardDef {
   readonly name: string;
@@ -67,6 +68,12 @@ export const CARDS: Record<CardId, CardDef> = {
     description: 'Toutes les tours : +8 % de cadence.',
     weight: 8,
   },
+  forgeKit: {
+    name: 'Trousse du forgeron',
+    icon: '🔨',
+    description: '+1 Jeton de forge et +1 Pierre de protection.',
+    weight: 10,
+  },
 };
 
 export const CARD_RULES = {
@@ -80,4 +87,6 @@ export const CARD_RULES = {
   cannonDamageMult: 1.15,
   wizardExtraChain: 1,
   allFireRateMult: 1.08,
+  forgeKitTokens: 1,
+  forgeKitStones: 1,
 } as const;

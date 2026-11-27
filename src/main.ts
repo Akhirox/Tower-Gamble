@@ -1,4 +1,5 @@
 import './ui/style.css';
+import { Sfx } from './audio/sfx';
 import { createGameEventBus } from './core/events';
 import { GameLoop } from './core/gameLoop';
 import type { GridCell } from './core/map/grid';
@@ -19,7 +20,8 @@ import { ExpansionPanel } from './ui/expansionPanel';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
 import { MysteryReveal } from './ui/reveal';
-import { TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
+import { AnvilAnimation } from './ui/anvil';
+import { FORGE_ERRORS, TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
 
 const appEl = document.getElementById('app');
 const uiEl = document.getElementById('ui');
@@ -28,6 +30,10 @@ if (!appEl || !uiEl) throw new Error('Missing #app or #ui container');
 const ctx = createRenderContext(appEl);
 const lights = new SceneLights(ctx.scene);
 const cameraController = new IsoCameraController(ctx.camera, ctx.canvas);
+const sfx = new Sfx();
+// Browsers only allow audio after a user gesture.
+window.addEventListener('pointerdown', () => sfx.unlock());
+window.addEventListener('keydown', () => sfx.unlock());
 
 const PLACE_ERRORS: Record<PlaceError, string> = {
   gameOver: 'La partie est terminée',
@@ -85,6 +91,15 @@ const towerPanel = new TowerPanel(uiEl, {
     const error = session?.run.upgradeTower(id, path);
     if (error) hud.toast(UPGRADE_ERRORS[error]);
   },
+  onForge: (id, path, pay) => {
+    if (!session || anvil.playing) return;
+    const result = session.run.forge(id, path, pay);
+    if (typeof result === 'string') hud.toast(FORGE_ERRORS[result]);
+    else anvil.play(result);
+  },
+  onEquipProtection: (id) => {
+    if (!session?.run.equipProtection(id)) hud.toast('Aucune Pierre de protection');
+  },
   onSell: (id) => {
     session?.run.sellTower(id);
     if (session) session.selectedId = null;
@@ -130,6 +145,7 @@ const expansionPanel = new ExpansionPanel(uiEl, {
 
 const cardPicker = new CardPicker(uiEl, (index) => session?.run.takeCard(index));
 const reveal = new MysteryReveal(uiEl);
+const anvil = new AnvilAnimation(uiEl, sfx);
 
 const menu = new MainMenu(uiEl, (seed) => {
   menu.hide();
@@ -197,6 +213,7 @@ function startSession(seed: number | string): void {
         goldEarned: run.stats.goldEarned,
         tilesPlaced: run.stats.tilesPlaced,
         cards: run.stats.cards.length,
+        forges: run.stats.forges,
       });
     }),
   ];
@@ -232,6 +249,7 @@ function endSession(): void {
   expansionPanel.update(null, null, 0);
   cardPicker.update(null);
   reveal.hide();
+  anvil.stop();
 }
 
 function startWave(): void {
@@ -376,6 +394,17 @@ window.addEventListener('keydown', (e) => {
     case 'KeyH':
       hud.toggleHelp();
       break;
+    case 'KeyJ':
+      if (hud.isDebugVisible) run.debugAddForgeItems(3);
+      break;
+    case 'KeyO':
+      if (hud.isDebugVisible) {
+        const order = [null, 'success', 'crit', 'fail'] as const;
+        const i = order.indexOf(run.debugForgeOutcome as (typeof order)[number]);
+        run.debugForgeOutcome = order[(i + 1) % order.length] ?? null;
+        hud.toast(`Forge forcée : ${run.debugForgeOutcome ?? 'aléatoire'}`);
+      }
+      break;
     case 'KeyU':
       if (hud.isDebugVisible) run.debugUnlockAll();
       break;
@@ -422,7 +451,9 @@ function frame(now: number): void {
     if (!selected) s.selectedId = null;
     view.update(loop.paused || run.isOver ? 1 : loop.alpha, dt, ctx.camera);
     view.showHover(s.hovered, dt, s.building, selected);
-    towerPanel.update(run, selected);
+    // The panel hides during the anvil animation, to keep the suspense.
+    towerPanel.update(run, anvil.playing ? undefined : selected);
+    anvil.update(dt);
     const cell = s.selectedCell ? run.map.getCell(s.selectedCell.x, s.selectedCell.z) : undefined;
     if (!hasCellInfo(cell)) s.selectedCell = null;
     cellPanel.update(run, cell);

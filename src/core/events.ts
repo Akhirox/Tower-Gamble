@@ -8,6 +8,7 @@ import type { TowerId } from '../data/towers';
 import type { CardId } from '../data/cards';
 import type { TileOffer } from './map/tileDeck';
 import type { TileMeta } from './map/worldMap';
+import type { ForgeResult } from './runState';
 
 export type GameOverResult = 'victory' | 'defeat';
 
@@ -36,6 +37,7 @@ export interface GameEvents {
   cardsOffered: { cards: CardId[] };
   cardTaken: { id: CardId };
   mineBuilt: { x: number; z: number };
+  forgeResult: ForgeResult;
   decorCleared: { x: number; z: number; decor: DecorId; cost: number };
   gameOver: { result: GameOverResult; wave: number };
 }
