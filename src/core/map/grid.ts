@@ -1,4 +1,5 @@
 import { DECOR, type DecorId } from '../../data/map';
+import { FEATURES, type FeatureId } from '../../data/tiles';
 
 export type CellKind = 'grass' | 'rock' | 'path' | 'castle';
 
@@ -9,6 +10,8 @@ export interface GridCell {
   readonly h: number;
   readonly kind: CellKind;
   readonly decor?: DecorId;
+  /** Special feature of a rare tile (gold vein, forge altar, ruins, promontory). */
+  readonly feature?: FeatureId;
 }
 
 export interface GridPoint {
@@ -24,7 +27,8 @@ export function isPathKind(kind: CellKind): boolean {
   return kind === 'path' || kind === 'castle';
 }
 
-/** True when the decor on this cell prevents building. */
+/** True when decor or a feature on this cell prevents building a tower. */
 export function isBlocked(cell: GridCell): boolean {
-  return cell.decor !== undefined && DECOR[cell.decor].blocking;
+  if (cell.decor !== undefined && DECOR[cell.decor].blocking) return true;
+  return cell.feature !== undefined && FEATURES[cell.feature].blocksTowers;
 }

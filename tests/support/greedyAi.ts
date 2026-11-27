@@ -1,6 +1,8 @@
 import { isPathKind } from '../../src/core/map/grid';
 import type { Run } from '../../src/core/runState';
 import { towerStats, upgradeBlock, upgradeCost, type PathIndex } from '../../src/core/towers';
+import type { CardId } from '../../src/data/cards';
+import type { ExpansionType } from '../../src/data/tiles';
 import { TOWERS, type TowerId } from '../../src/data/towers';
 
 const DT = 1 / 60;
@@ -44,6 +46,7 @@ export function bestCells(run: Run, range = 3.5): { x: number; z: number }[] {
 export function spendGold(run: Run, maxTowers = 14): void {
   for (let guard = 0; guard < 100; guard++) {
     let nextType = BUILD_ORDER[run.towers.length % BUILD_ORDER.length] as TowerId;
+    if (!run.unlockedTowers.has(nextType)) nextType = 'crossbow';
     // Can't afford the planned tower: a cheap crossbow now beats waiting.
     if (run.gold < TOWERS[nextType].cost && run.towers.length < 2) nextType = 'crossbow';
     const buildCost = run.towers.length < maxTowers ? TOWERS[nextType].cost : Infinity;
@@ -81,15 +84,60 @@ export function spendGold(run: Run, maxTowers = 14): void {
   }
 }
 
+/** Tile types the AI prefers (long single paths first, extra portals last). */
+const TILE_PREFERENCE: readonly ExpansionType[] = [
+  'serpent',
+  'turn',
+  'straight',
+  'fork',
+  'crossroads',
+];
+const CARD_PREFERENCE: readonly CardId[] = [
+  'unlockWizard',
+  'unlockCannon',
+  'allFireRate',
+  'wizardChain',
+  'cannonDamage',
+  'crossbowRange',
+  'castleHp',
+  'gold',
+];
+
+/** Picks a tile (safe and long paths first) and a card, so the next wave can start. */
+export function resolveChoices(run: Run): void {
+  if (run.tileChoice) {
+    const offers = run.tileChoice.offers;
+    const score = (i: number) => {
+      const o = offers[i]!;
+      return (o.cursed ? 100 : 0) + (o.mystery ? 50 : 0) + TILE_PREFERENCE.indexOf(o.type);
+    };
+    const best = offers.map((_, i) => i).sort((a, b) => score(a) - score(b))[0]!;
+    run.placeOffer(best, 0, 0);
+  }
+  if (run.cardChoice) {
+    const cards = run.cardChoice;
+    const best = cards
+      .map((id, i) => ({ i, rank: CARD_PREFERENCE.indexOf(id) }))
+      .sort((a, b) => a.rank - b.rank)[0]!;
+    run.takeCard(best.i);
+  }
+}
+
+/** Resolves pending choices, then starts the next wave. */
+export function nextWave(run: Run): boolean {
+  resolveChoices(run);
+  return run.startWave();
+}
+
 export function runWave(run: Run, maxSeconds = 600): void {
   for (let i = 0; i < maxSeconds * 60 && run.phase === 'wave'; i++) run.tick(DT);
 }
 
 /** Plays a full run with the greedy strategy. */
 export function playGreedy(run: Run): void {
-  while (!run.isOver) {
+  for (let guard = 0; !run.isOver && guard < 100; guard++) {
     spendGold(run);
-    run.startWave();
+    nextWave(run);
     runWave(run);
   }
 }

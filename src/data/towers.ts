@@ -260,8 +260,5 @@ export const TOWERS: Record<TowerId, TowerDef> = {
 /** Build-bar order. */
 export const ALL_TOWERS: readonly TowerId[] = ['crossbow', 'cannon', 'wizard'];
 
-/**
- * Towers available at the start of a run. Phase 2: all of them (the card system that
- * unlocks Cannon and Wizard arrives in Phase 3b, which will set this to ['crossbow']).
- */
-export const STARTING_TOWERS: readonly TowerId[] = ['crossbow', 'cannon', 'wizard'];
+/** Towers available at the start of a run. Cannon and Wizard are unlocked by cards. */
+export const STARTING_TOWERS: readonly TowerId[] = ['crossbow'];

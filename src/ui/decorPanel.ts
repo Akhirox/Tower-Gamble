@@ -1,6 +1,7 @@
 import type { GridCell } from '../core/map/grid';
-import type { ClearError, Run } from '../core/runState';
+import type { ClearError, MineError, Run } from '../core/runState';
 import { DECOR } from '../data/map';
+import { FEATURES, MINE } from '../data/tiles';
 
 export const CLEAR_ERRORS: Record<ClearError, string> = {
   gameOver: 'La partie est terminée',
@@ -9,14 +10,33 @@ export const CLEAR_ERRORS: Record<ClearError, string> = {
   gold: "Pas assez d'or",
 };
 
-/** Small panel shown when the player clicks a decor element (a tree) to remove it. */
+export const MINE_ERRORS: Record<MineError, string> = {
+  gameOver: 'La partie est terminée',
+  noVein: 'Il faut un filon d’or',
+  built: 'Une mine est déjà construite ici',
+  gold: "Pas assez d'or",
+};
+
+/** True if clicking this cell should open the panel (decor or special feature). */
+export function hasCellInfo(cell: GridCell | undefined): boolean {
+  return !!cell && (cell.decor !== undefined || cell.feature !== undefined);
+}
+
+/**
+ * Small panel for a clicked cell: cut a tree, build a mine on a gold vein, or read what
+ * a forge altar / ruins / promontory does.
+ */
 export class DecorPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
 
   constructor(
     parent: HTMLElement,
-    private readonly cb: { onClear(x: number, z: number): void; onClose(): void },
+    private readonly cb: {
+      onClear(x: number, z: number): void;
+      onBuildMine(x: number, z: number): void;
+      onClose(): void;
+    },
   ) {
     this.element = document.createElement('div');
     this.element.className = 'tower-panel decor-panel';
@@ -24,39 +44,59 @@ export class DecorPanel {
     this.element.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (!btn || btn.classList.contains('is-disabled')) return;
+      const x = Number(this.element.dataset.x);
+      const z = Number(this.element.dataset.z);
       if (btn.dataset.action === 'close') this.cb.onClose();
-      if (btn.dataset.action === 'clear') {
-        this.cb.onClear(Number(this.element.dataset.x), Number(this.element.dataset.z));
-      }
+      if (btn.dataset.action === 'clear') this.cb.onClear(x, z);
+      if (btn.dataset.action === 'mine') this.cb.onBuildMine(x, z);
     });
     parent.appendChild(this.element);
   }
 
   update(run: Run | null, cell: GridCell | undefined): void {
-    if (!run || !cell?.decor) {
+    if (!run || !hasCellInfo(cell) || !cell) {
       this.element.hidden = true;
       this.renderedKey = '';
       return;
     }
     this.element.hidden = false;
-    const def = DECOR[cell.decor];
-    const key = `${cell.x},${cell.z}|${run.gold}`;
+    const mine = run.hasMine(cell.x, cell.z);
+    const key = `${cell.x},${cell.z}|${run.gold}|${cell.decor}|${cell.feature}|${mine}`;
     if (key === this.renderedKey) return;
     this.renderedKey = key;
     this.element.dataset.x = String(cell.x);
     this.element.dataset.z = String(cell.z);
-    const cost = def.clearCost;
-    const action =
-      cost === undefined
-        ? `<p class="tower-panel__desc">On ne peut pas retirer cet élément.</p>`
-        : `<p class="tower-panel__desc">Libère la case pour y construire une tour.</p>
-           <button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
-             data-action="clear">🪓 Abattre · 🪙 ${cost}</button>`;
+
+    let title = '';
+    let body = '';
+    if (cell.feature) {
+      const f = FEATURES[cell.feature];
+      title = `${f.icon} ${f.name}`;
+      if (cell.feature === 'goldVein' && mine) {
+        body = `<p class="tower-panel__desc">⛏️ Mine en activité : +${MINE.goldPerWave} 🪙 à la fin de chaque vague.</p>`;
+      } else if (cell.feature === 'goldVein') {
+        body = `<p class="tower-panel__desc">${f.description} (+${MINE.goldPerWave} 🪙 par vague)</p>
+          <button type="button" class="btn btn--upgrade ${run.gold < MINE.cost ? 'is-disabled' : ''}"
+            data-action="mine">⛏️ Construire une Mine · 🪙 ${MINE.cost}</button>`;
+      } else {
+        body = `<p class="tower-panel__desc">${f.description}</p>`;
+      }
+    } else if (cell.decor) {
+      const def = DECOR[cell.decor];
+      title = def.name;
+      const cost = def.clearCost;
+      body =
+        cost === undefined
+          ? `<p class="tower-panel__desc">On ne peut pas retirer cet élément.</p>`
+          : `<p class="tower-panel__desc">Libère la case pour y construire une tour.</p>
+             <button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
+               data-action="clear">🪓 Abattre · 🪙 ${cost}</button>`;
+    }
     this.element.innerHTML = `
       <div class="tower-panel__head">
-        <div class="tower-panel__name">${def.name}</div>
+        <div class="tower-panel__name">${title}</div>
         <button type="button" class="tower-panel__close" data-action="close" title="Fermer (Échap)">✕</button>
       </div>
-      ${action}`;
+      ${body}`;
   }
 }

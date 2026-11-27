@@ -5,6 +5,9 @@
 import type { EnemyId } from '../data/enemies';
 import type { DecorId, TileType } from '../data/map';
 import type { TowerId } from '../data/towers';
+import type { CardId } from '../data/cards';
+import type { TileOffer } from './map/tileDeck';
+import type { TileMeta } from './map/worldMap';
 
 export type GameOverResult = 'victory' | 'defeat';
 
@@ -15,7 +18,7 @@ export interface GameEvents {
   goldChanged: { gold: number; delta: number };
   castleDamaged: { hp: number; damage: number };
   waveStarted: { wave: number; total: number };
-  waveCompleted: { wave: number; bonus: number };
+  waveCompleted: { wave: number; bonus: number; mineGold: number };
   enemySpawned: { id: number; type: EnemyId };
   enemyKilled: { id: number; type: EnemyId; gold: number; x: number; z: number; towerId: number };
   enemyLeaked: { id: number; type: EnemyId; damage: number };
@@ -27,7 +30,12 @@ export interface GameEvents {
   lightning: { towerId: number; points: { x: number; z: number }[] };
   explosion: { x: number; z: number; radius: number };
   /** A tile was added to the map (tile coordinates). */
-  tilePlaced: { tx: number; tz: number; index: number; type: TileType };
+  tilePlaced: { tx: number; tz: number; index: number; type: TileType; meta: TileMeta };
+  /** The player must pick 1 of these tiles (or rerolled them). */
+  tilesOffered: { offers: TileOffer[]; rerolled: boolean };
+  cardsOffered: { cards: CardId[] };
+  cardTaken: { id: CardId };
+  mineBuilt: { x: number; z: number };
   decorCleared: { x: number; z: number; decor: DecorId; cost: number };
   gameOver: { result: GameOverResult; wave: number };
 }

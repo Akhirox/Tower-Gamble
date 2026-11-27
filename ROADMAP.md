@@ -384,15 +384,23 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - Ajout hors roadmap : une vitesse ×4 (en plus de ×1 et ×2), à la demande après le premier playtest.
 
 ### Phase 3b — Expansion choisie et boucle roguelite
-- [ ] `map/tileDeck.ts` : tirage de 3 tuiles avec raretés (§3.1), relance payante.
-- [ ] UI d'expansion : 3 cartes de tuile avec aperçu, choix de la sortie, rotation avec `R`, fantôme de prévisualisation, validation.
-- [ ] Caractéristiques spéciales : Filon d'or et Mine, Autel de forge (effet branché en Phase 4), Ruines et coffre (branché en Phase 6), Promontoire.
-- [ ] Tuile Mystère (animation de retournement) et Tuile Maudite (lumière violette, +50 % d'ennemis, or doublé sur la branche).
-- [ ] Système de cartes (§3.10) : on démarre avec l'Arbalète seulement.
-- [ ] Seed affiché, option « rejouer ce seed ».
-- [ ] Écran de fin de run : vague atteinte, kills par tour, or total, nombre de tuiles posées et statistiques de gambling (préparation pour la suite).
+- [x] `map/tileDeck.ts` : tirage de 3 tuiles avec raretés (§3.1), relance payante.
+- [x] UI d'expansion : 3 cartes de tuile avec aperçu, choix de la sortie, rotation avec `R`, fantôme de prévisualisation, validation.
+- [x] Caractéristiques spéciales : Filon d'or et Mine, Autel de forge (effet branché en Phase 4), Ruines et coffre (branché en Phase 6), Promontoire.
+- [x] Tuile Mystère (animation de retournement) et Tuile Maudite (lumière violette, +50 % d'ennemis, or doublé sur la branche).
+- [x] Système de cartes (§3.10) : on démarre avec l'Arbalète seulement.
+- [x] Seed affiché, option « rejouer ce seed ».
+- [x] Écran de fin de run : vague atteinte, kills par tour, or total, nombre de tuiles posées et statistiques de gambling (préparation pour la suite).
 
 **Terminé quand :** un run complet de 20 vagues se joue avec environ 10 expansions choisies, et deux joueurs avec le même seed qui font des choix différents obtiennent des maps différentes.
+
+> **Notes de la Phase 3b**
+> - Un run de 20 vagues compte **9 expansions** : une après chaque vague paire, sauf après la victoire. La tuile doit être posée avant de lancer la vague suivante.
+> - Les cartes arrivent après les vagues 4, 8, 12 et 16 (choix obligatoire, toutes positives). La carte relique et la carte Jeton + Pierre de protection attendront les Phases 4 et 6, où ces objets existeront. Bonus globaux disponibles : Arbalètes +10 % de portée, Canons +15 % de dégâts, Sorciers +1 cible, toutes les tours +8 % de cadence, plus +150 or et +3 PV.
+> - Une tuile Maudite peut aussi être proposée face visible (5 %) ; une tuile Mystère a 25 % de chances d'être Maudite.
+> - Le Promontoire est une case de hauteur 4, donc +40 % de portée.
+> - Mine : 150 or, rapporte +25 or à la fin de chaque vague. L'Autel de forge et les Ruines sont visibles et cliquables, mais leurs effets seront branchés en Phases 4 et 6.
+> - Ajouts hors roadmap après playtest : on peut **abattre un arbre pour 30 or** (avec une animation de chute), et la touche **F lance la vague** entre deux manches (elle change la vitesse pendant une vague).
 
 ### Phase 4 — 🎲 Forge risquée
 - [ ] `core/forge.ts` : probabilités, pitié, réussite critique, Jetons et Pierres de protection. Tests unitaires, avec une vérification statistique sur 10 000 tirages.

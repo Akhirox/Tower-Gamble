@@ -25,6 +25,8 @@ export interface Enemy {
   /** Seconds of stun left (0 = not stunned). */
   stunLeft: number;
   enraged: boolean;
+  /** Gold multiplier on kill (x2 on a cursed branch). */
+  readonly goldMult: number;
 }
 
 export function scaledHp(type: EnemyId, wave: number): number {
@@ -36,6 +38,7 @@ export function createEnemy(
   type: EnemyId,
   wave: number,
   route: readonly GridPoint[],
+  goldMult = 1,
 ): Enemy {
   const def = ENEMIES[type];
   const start = route[0];
@@ -60,6 +63,7 @@ export function createEnemy(
     burnTowerId: 0,
     stunLeft: 0,
     enraged: false,
+    goldMult,
   };
 }
 

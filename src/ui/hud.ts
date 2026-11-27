@@ -18,6 +18,7 @@ export interface HudCallbacks {
   onCycleSpeed(): void;
   onSelectTower(type: TowerId): void;
   onRestart(): void;
+  onReplaySeed(): void;
   onMenu(): void;
 }
 
@@ -31,11 +32,15 @@ export interface HudState {
 }
 
 export interface EndStats {
+  seed: number;
   wave: number;
   totalWaves: number;
-  kills: number;
-  towers: number;
   castleHp: number;
+  killsByTower: Record<TowerId, number>;
+  towersBuilt: TowerId[];
+  goldEarned: number;
+  tilesPlaced: number;
+  cards: number;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -181,8 +186,11 @@ export class Hud {
     this.bannerTimer = 2.2;
   }
 
-  showEnd(result: GameOverResult, stats: EndStats): void {
+  showEnd(result: GameOverResult, s: EndStats): void {
     const win = result === 'victory';
+    const kills = ALL_TOWERS.filter((t) => s.killsByTower[t] > 0 || s.towersBuilt.includes(t))
+      .map((t) => `<li><span>Kills · ${TOWERS[t].name}</span><b>${s.killsByTower[t]}</b></li>`)
+      .join('');
     this.end.className = `end ${win ? 'end--win' : 'end--lose'}`;
     this.end.innerHTML = `
       <div class="end__panel">
@@ -193,19 +201,27 @@ export class Hud {
             : 'Les gobelins ont envahi le château.'
         }</p>
         <ul class="end__stats">
-          <li><span>Vague atteinte</span><b>${stats.wave} / ${stats.totalWaves}</b></li>
-          <li><span>Ennemis tués</span><b>${stats.kills}</b></li>
-          <li><span>Tours construites</span><b>${stats.towers}</b></li>
-          <li><span>PV du château</span><b>${stats.castleHp}</b></li>
+          <li><span>Vague atteinte</span><b>${s.wave} / ${s.totalWaves}</b></li>
+          <li><span>PV du château</span><b>${s.castleHp}</b></li>
+          ${kills}
+          <li><span>Or gagné</span><b>${s.goldEarned} 🪙</b></li>
+          <li><span>Tuiles posées</span><b>${s.tilesPlaced}</b></li>
+          <li><span>Cartes choisies</span><b>${s.cards}</b></li>
+          <li class="end__soon"><span>Paris, forges, machine à sous</span><b>bientôt</b></li>
         </ul>
+        <p class="end__seed">Seed : <b>${s.seed}</b></p>
         <div class="end__actions">
-          <button type="button" class="btn btn--primary" data-action="restart">Rejouer</button>
+          <button type="button" class="btn btn--primary" data-action="restart">Nouvelle partie</button>
+          <button type="button" class="btn btn--ghost" data-action="replay" title="Même carte de départ et mêmes tirages si vous faites les mêmes choix">Rejouer ce seed</button>
           <button type="button" class="btn btn--ghost" data-action="menu">Menu</button>
         </div>
       </div>`;
     this.end
       .querySelector('[data-action="restart"]')
       ?.addEventListener('click', () => this.cb.onRestart());
+    this.end
+      .querySelector('[data-action="replay"]')
+      ?.addEventListener('click', () => this.cb.onReplaySeed());
     this.end
       .querySelector('[data-action="menu"]')
       ?.addEventListener('click', () => this.cb.onMenu());
@@ -224,7 +240,16 @@ export class Hud {
 
     const prep = run.phase === 'prep';
     this.startBtn.hidden = !prep;
-    this.setText(this.startBtn, `Lancer la vague ${run.wave + 1} ▶`);
+    this.startBtn.disabled = run.choicePending;
+    this.startBtn.classList.toggle('is-disabled', run.choicePending);
+    this.setText(
+      this.startBtn,
+      run.tileChoice
+        ? 'Choisissez une tuile'
+        : run.cardChoice
+          ? 'Choisissez une carte'
+          : `Lancer la vague ${run.wave + 1} ▶`,
+    );
     const alive = run.enemies.length;
     this.setText(
       this.waveInfo,

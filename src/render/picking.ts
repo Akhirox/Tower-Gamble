@@ -41,6 +41,14 @@ export class CellPicker {
     return hit ? this.terrain.cellFromHit(hit.object, hit.instanceId) : undefined;
   }
 
+  /** Point under the mouse on the horizontal plane at height y (world), or null. */
+  groundPoint(y: number): THREE.Vector3 | null {
+    if (!this.hasPointer) return null;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y);
+    return this.raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+  }
+
   dispose(): void {
     for (const off of this.cleanup) off();
   }

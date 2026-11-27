@@ -8,7 +8,9 @@ import {
   type TargetMode,
   type TowerId,
 } from '../data/towers';
-import { DECOR, MAP, type DecorId } from '../data/map';
+import { CARD_RULES, CARDS, type CardId } from '../data/cards';
+import { DECOR, type DecorId } from '../data/map';
+import { CURSE, MINE, TILE_DECK } from '../data/tiles';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
 import { stepProjectile, type HitPayload, type Projectile } from './combat/projectiles';
 import {
@@ -19,7 +21,15 @@ import {
   type Enemy,
 } from './enemies';
 import { createGameEventBus, type GameEventBus } from './events';
+import { drawCards, neutralBonus, type TowerBonus } from './cards';
 import { createStartMap, expandRandomly } from './map/expansion';
+import {
+  drawOffers,
+  placementsForType,
+  rerollCost,
+  type OfferPlacement,
+  type TileOffer,
+} from './map/tileDeck';
 import { isBlocked, isPathKind, type GridPoint } from './map/grid';
 import type { PlacedTile } from './map/worldMap';
 import type { WorldMap } from './map/worldMap';
@@ -52,8 +62,31 @@ export interface RunOptions {
   map?: (rng: RunRng) => WorldMap;
   /** Towers available at the start (default: data/towers STARTING_TOWERS). */
   towers?: readonly TowerId[];
-  /** Grow the map by one random tile every MAP.autoExpandEvery waves (default true). */
-  autoExpand?: boolean;
+  /**
+   * How the map grows every TILE_DECK.expandEvery waves: the player picks 1 of 3 tiles
+   * ('choice', default), a random tile is added ('random'), or it doesn't grow ('none').
+   */
+  expansion?: 'choice' | 'random' | 'none';
+  /** Offer a card every CARD_RULES.every waves (default true). */
+  cards?: boolean;
+}
+
+export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
+export type MineError = 'gameOver' | 'noVein' | 'built' | 'gold';
+
+/** Running totals shown on the end screen. */
+export interface RunStats {
+  goldEarned: number;
+  killsByTower: Record<TowerId, number>;
+  tilesPlaced: number;
+  cards: CardId[];
+  leaked: number;
+}
+
+/** A pending expansion: the offered tiles and how many rerolls were bought. */
+export interface TileChoice {
+  offers: TileOffer[];
+  rerolls: number;
 }
 
 /**
@@ -73,8 +106,27 @@ export class Run {
   wave = 0;
   gold: number = ECONOMY.startingGold;
   castleHp: number = ECONOMY.castleHp;
-  readonly maxCastleHp: number = ECONOMY.castleHp;
+  maxCastleHp: number = ECONOMY.castleHp;
   readonly unlockedTowers = new Set<TowerId>();
+  /** Expansion waiting for the player's choice (blocks the next wave). */
+  tileChoice: TileChoice | null = null;
+  /** Cards waiting for the player's choice (blocks the next wave). */
+  cardChoice: CardId[] | null = null;
+  /** Global tower bonuses from cards. */
+  readonly towerBonuses: Record<TowerId, TowerBonus> = {
+    crossbow: neutralBonus(),
+    cannon: neutralBonus(),
+    wizard: neutralBonus(),
+  };
+  /** Mines built on gold veins. */
+  readonly mines: GridPoint[] = [];
+  readonly stats: RunStats = {
+    goldEarned: 0,
+    killsByTower: { crossbow: 0, cannon: 0, wizard: 0 },
+    tilesPlaced: 0,
+    cards: [],
+    leaked: 0,
+  };
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
   nextWave: WaveDef | null = null;
 
@@ -88,7 +140,8 @@ export class Run {
   private scheduleIndex = 0;
   private nextId = 1;
   private readonly towersByCell = new Map<string, Tower>();
-  private readonly autoExpand: boolean;
+  private readonly expansion: 'choice' | 'random' | 'none';
+  private readonly cardsEnabled: boolean;
 
   constructor(seed: number | string, options: RunOptions = {}) {
     this.seed = normalizeSeed(seed);
@@ -97,7 +150,8 @@ export class Run {
     this.fixedWaves = options.waves;
     this.totalWaves = options.waves?.length ?? WAVE_GEN.totalWaves;
     this.map = (options.map ?? ((rng) => createStartMap(rng.map)))(this.rng);
-    this.autoExpand = options.autoExpand ?? true;
+    this.expansion = options.expansion ?? 'choice';
+    this.cardsEnabled = options.cards ?? true;
     for (const t of options.towers ?? STARTING_TOWERS) this.unlockedTowers.add(t);
     this.prepareNextWave();
     this.events.emit('runStarted', { seed: this.seed });
@@ -123,6 +177,36 @@ export class Run {
 
   towerById(id: number): Tower | undefined {
     return this.towers.find((t) => t.id === id);
+  }
+
+  /** Final stats of a tower: upgrades, height and card bonuses. */
+  statsOf(tower: Tower): TowerStats {
+    return towerStats(tower, this.towerBonuses[tower.type]);
+  }
+
+  /** True while the player still has a tile or a card to choose. */
+  get choicePending(): boolean {
+    return this.tileChoice !== null || this.cardChoice !== null;
+  }
+
+  hasMine(x: number, z: number): boolean {
+    return this.mines.some((m) => m.x === x && m.z === z);
+  }
+
+  /** For each portal (same order as spawnPoints), whether its branch crosses a cursed tile. */
+  cursedPortals(): boolean[] {
+    return this.spawnPoints().map((p) => this.isRouteCursed(this.map.routeFrom(p)));
+  }
+
+  private isRouteCursed(route: readonly GridPoint[]): boolean {
+    let lastTile: unknown = null;
+    for (const p of route) {
+      const tile = this.map.tileOfCell(p.x, p.z);
+      if (tile === lastTile) continue;
+      lastTile = tile;
+      if (tile?.meta.cursed) return true;
+    }
+    return false;
   }
 
   // --- commands --------------------------------------------------------------
@@ -191,13 +275,18 @@ export class Run {
     if (tower) tower.targetMode = mode;
   }
 
-  /** Starts the next wave. Only possible between waves. */
+  /** Starts the next wave. Only possible between waves, once tiles and cards are chosen. */
   startWave(): boolean {
-    if (this.phase !== 'prep' || !this.nextWave) return false;
+    if (this.phase !== 'prep' || !this.nextWave || this.choicePending) return false;
     this.wave++;
     this.phase = 'wave';
     this.waveTime = 0;
-    this.schedule = buildSpawnSchedule(this.nextWave, this.spawnPoints().length);
+    this.schedule = buildSpawnSchedule(
+      this.nextWave,
+      this.spawnPoints().length,
+      this.cursedPortals(),
+      CURSE.enemyMultiplier,
+    );
     this.scheduleIndex = 0;
     this.nextWave = null;
     this.events.emit('waveStarted', { wave: this.wave, total: this.totalWaves });
@@ -242,6 +331,130 @@ export class Run {
     for (const t of ALL_TOWERS) this.unlockedTowers.add(t);
   }
 
+  // --- expansion (tile choice) -------------------------------------------------
+
+  /** Price of the next reroll of the offered tiles. */
+  get rerollPrice(): number {
+    return rerollCost(this.tileChoice?.rerolls ?? 0);
+  }
+
+  /** Pays to replace the 3 offered tiles. The price doubles at each reroll. */
+  rerollTiles(): TileChoiceError | null {
+    if (this.isOver) return 'gameOver';
+    if (!this.tileChoice) return 'noChoice';
+    const cost = this.rerollPrice;
+    if (this.gold < cost) return 'gold';
+    this.addGold(-cost);
+    this.tileChoice = {
+      offers: drawOffers(this.map, this.rng.map),
+      rerolls: this.tileChoice.rerolls + 1,
+    };
+    this.events.emit('tilesOffered', { offers: this.tileChoice.offers, rerolled: true });
+    return null;
+  }
+
+  /** Where offered tile n can go: every open exit that fits, with its layouts. */
+  offerPlacements(offerIndex: number): OfferPlacement[] {
+    const offer = this.tileChoice?.offers[offerIndex];
+    return offer ? placementsForType(this.map, offer.type) : [];
+  }
+
+  /**
+   * Places offered tile n on placement p with layout l (see {@link offerPlacements}).
+   * A Mystery tile ignores `layoutIndex`: its orientation is drawn at random.
+   */
+  placeOffer(offerIndex: number, placementIndex: number, layoutIndex = 0): TileChoiceError | null {
+    if (this.isOver) return 'gameOver';
+    if (!this.tileChoice) return 'noChoice';
+    const offer = this.tileChoice.offers[offerIndex];
+    if (!offer) return 'badOffer';
+    const placement = this.offerPlacements(offerIndex)[placementIndex];
+    if (!placement) return 'badPlacement';
+    const layout = offer.mystery
+      ? this.rng.map.pick(placement.layouts)
+      : placement.layouts[layoutIndex];
+    if (!layout) return 'badPlacement';
+    const { type: _type, ...meta } = offer;
+    void _type;
+    this.tileChoice = null;
+    this.addTile(this.map.placeOnExit(placement.exit, layout, meta));
+    return null;
+  }
+
+  /** Adds one random tile to the map (debug key, or 'random' expansion mode). */
+  expandMap(): PlacedTile | null {
+    const tile = expandRandomly(this.map, this.rng.map);
+    if (tile) this.addTile(tile);
+    return tile;
+  }
+
+  private addTile(tile: PlacedTile): void {
+    this.stats.tilesPlaced++;
+    this.events.emit('tilePlaced', {
+      tx: tile.tx,
+      tz: tile.tz,
+      index: tile.index,
+      type: tile.layout.type,
+      meta: tile.meta,
+    });
+    // The next wave preview must account for new portals.
+    if (this.phase === 'prep' && this.nextWave && !this.fixedWaves) this.prepareNextWave();
+  }
+
+  // --- cards -------------------------------------------------------------------
+
+  takeCard(index: number): boolean {
+    const id = this.cardChoice?.[index];
+    if (!id || this.isOver) return false;
+    this.cardChoice = null;
+    this.stats.cards.push(id);
+    const def = CARDS[id];
+    if (def.unlocks) this.unlockedTowers.add(def.unlocks);
+    switch (id) {
+      case 'gold':
+        this.earnGold(CARD_RULES.goldAmount);
+        break;
+      case 'castleHp':
+        this.maxCastleHp += CARD_RULES.castleHpAmount;
+        this.castleHp += CARD_RULES.castleHpAmount;
+        break;
+      case 'crossbowRange':
+        this.towerBonuses.crossbow.rangeMult *= CARD_RULES.crossbowRangeMult;
+        break;
+      case 'cannonDamage':
+        this.towerBonuses.cannon.damageMult *= CARD_RULES.cannonDamageMult;
+        break;
+      case 'wizardChain':
+        this.towerBonuses.wizard.extraChain += CARD_RULES.wizardExtraChain;
+        break;
+      case 'allFireRate':
+        for (const t of ALL_TOWERS) this.towerBonuses[t].fireRateMult *= CARD_RULES.allFireRateMult;
+        break;
+    }
+    this.events.emit('cardTaken', { id });
+    return true;
+  }
+
+  // --- mines -------------------------------------------------------------------
+
+  checkMine(x: number, z: number): MineError | null {
+    if (this.isOver) return 'gameOver';
+    if (this.map.getCell(x, z)?.feature !== 'goldVein') return 'noVein';
+    if (this.hasMine(x, z)) return 'built';
+    if (this.gold < MINE.cost) return 'gold';
+    return null;
+  }
+
+  /** Builds a Mine on a gold vein: it pays MINE.goldPerWave at the end of every wave. */
+  buildMine(x: number, z: number): MineError | null {
+    const error = this.checkMine(x, z);
+    if (error) return error;
+    this.addGold(-MINE.cost);
+    this.mines.push({ x, z });
+    this.events.emit('mineBuilt', { x, z });
+    return null;
+  }
+
   // --- simulation ------------------------------------------------------------
 
   tick(dt: number): void {
@@ -278,7 +491,9 @@ export class Run {
       this.scheduleIndex++;
       const portal = portals[entry.spawnIndex % portals.length];
       if (!portal) continue;
-      const enemy = createEnemy(this.nextId++, entry.enemy, this.wave, this.map.routeFrom(portal));
+      const route = this.map.routeFrom(portal);
+      const goldMult = this.isRouteCursed(route) ? CURSE.goldMultiplier : 1;
+      const enemy = createEnemy(this.nextId++, entry.enemy, this.wave, route, goldMult);
       this.enemies.push(enemy);
       this.events.emit('enemySpawned', { id: enemy.id, type: enemy.type });
     }
@@ -299,6 +514,7 @@ export class Run {
       if (!e.alive) continue;
       if (moveEnemy(e, dt)) {
         e.alive = false;
+        this.stats.leaked++;
         const damage = ENEMIES[e.type].castleDamage;
         this.castleHp = Math.max(0, this.castleHp - damage);
         this.events.emit('enemyLeaked', { id: e.id, type: e.type, damage });
@@ -316,7 +532,7 @@ export class Run {
     for (const t of this.towers) {
       t.cooldown = Math.max(0, t.cooldown - dt);
       if (t.cooldown > 0) continue;
-      const stats = towerStats(t);
+      const stats = this.statsOf(t);
       const targets = selectTargets(t, stats, this.enemies, stats.multiShot);
       const first = targets[0];
       if (!first) continue;
@@ -468,10 +684,13 @@ export class Run {
   private killEnemy(enemy: Enemy, towerId: number): void {
     enemy.alive = false;
     enemy.hp = 0;
-    const gold = ENEMIES[enemy.type].gold;
-    this.addGold(gold);
+    const gold = ENEMIES[enemy.type].gold * enemy.goldMult;
+    this.earnGold(gold);
     const tower = this.towerById(towerId);
-    if (tower) tower.kills++;
+    if (tower) {
+      tower.kills++;
+      this.stats.killsByTower[tower.type]++;
+    }
     this.events.emit('enemyKilled', {
       id: enemy.id,
       type: enemy.type,
@@ -495,32 +714,37 @@ export class Run {
     if (this.phase !== 'wave') return;
     if (this.scheduleIndex < this.schedule.length || this.enemies.length > 0) return;
     const bonus = ECONOMY.waveBonusBase + ECONOMY.waveBonusPerWave * this.wave;
-    this.addGold(bonus);
-    this.events.emit('waveCompleted', { wave: this.wave, bonus });
+    const mineGold = this.mines.length * MINE.goldPerWave;
+    this.earnGold(bonus + mineGold);
+    this.events.emit('waveCompleted', { wave: this.wave, bonus, mineGold });
     if (this.wave >= this.totalWaves) {
       this.phase = 'victory';
       this.events.emit('gameOver', { result: 'victory', wave: this.wave });
-    } else {
-      this.phase = 'prep';
-      // Grow the map before generating the next wave: new portals raise its budget.
-      if (this.autoExpand && this.wave % MAP.autoExpandEvery === 0) this.expandMap();
-      this.prepareNextWave();
+      return;
     }
+    this.phase = 'prep';
+    // Grow the map before generating the next wave: new portals raise its budget.
+    if (this.wave % TILE_DECK.expandEvery === 0) {
+      if (this.expansion === 'random') this.expandMap();
+      if (this.expansion === 'choice') {
+        const offers = drawOffers(this.map, this.rng.map);
+        if (offers.length > 0) {
+          this.tileChoice = { offers, rerolls: 0 };
+          this.events.emit('tilesOffered', { offers, rerolled: false });
+        }
+      }
+    }
+    if (this.cardsEnabled && this.wave % CARD_RULES.every === 0) {
+      this.cardChoice = drawCards(this.unlockedTowers, this.rng.loot);
+      this.events.emit('cardsOffered', { cards: this.cardChoice });
+    }
+    this.prepareNextWave();
   }
 
-  /** Adds one random tile to the map (auto-expansion, or the debug key). */
-  expandMap(): PlacedTile | null {
-    const tile = expandRandomly(this.map, this.rng.map);
-    if (!tile) return null;
-    this.events.emit('tilePlaced', {
-      tx: tile.tx,
-      tz: tile.tz,
-      index: tile.index,
-      type: tile.layout.type,
-    });
-    // The next wave preview must account for new portals.
-    if (this.phase === 'prep' && this.nextWave && !this.fixedWaves) this.prepareNextWave();
-    return tile;
+  /** Gold the player earns (counts in the end-of-run stats). */
+  private earnGold(amount: number): void {
+    this.stats.goldEarned += amount;
+    this.addGold(amount);
   }
 
   private addGold(delta: number): void {

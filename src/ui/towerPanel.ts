@@ -1,12 +1,5 @@
 import type { Run, UpgradeError } from '../core/runState';
-import {
-  sellValue,
-  towerStats,
-  upgradeBlock,
-  upgradeCost,
-  type PathIndex,
-  type Tower,
-} from '../core/towers';
+import { sellValue, upgradeBlock, upgradeCost, type PathIndex, type Tower } from '../core/towers';
 import { MAP } from '../data/map';
 import { TARGET_MODE_LABELS, TARGET_MODES, TOWERS, type TargetMode } from '../data/towers';
 
@@ -63,8 +56,8 @@ export class TowerPanel {
   }
 
   /** Shows the panel for `tower` (or hides it). Cheap to call every frame. */
-  update(run: Run, tower: Tower | undefined): void {
-    if (!tower) {
+  update(run: Run | null, tower: Tower | undefined): void {
+    if (!tower || !run) {
       this.element.hidden = true;
       this.renderedKey = '';
       return;
@@ -79,7 +72,7 @@ export class TowerPanel {
 
   private render(run: Run, tower: Tower): string {
     const def = TOWERS[tower.type];
-    const s = towerStats(tower);
+    const s = run.statsOf(tower);
     const dmgType = s.damageType === 'magic' ? 'Magique' : 'Physique';
     const extras: string[] = [];
     if (s.splashRadius > 0) extras.push(`Zone ${fmt(s.splashRadius)} case`);

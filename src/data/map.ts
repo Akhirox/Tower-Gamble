@@ -18,8 +18,6 @@ export const MAP = {
   castleClearRadius: 1,
   /** A tower gets +this fraction of range per height level of its cell. */
   rangeBonusPerHeight: 0.1,
-  /** The map grows by one random tile after every N waves (Phase 3; player choice in 3b). */
-  autoExpandEvery: 2,
 } as const;
 
 /** Relative weight of each tile type when a tile is drawn at random. */

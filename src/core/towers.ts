@@ -7,6 +7,7 @@ import {
 } from '../data/towers';
 import { MAP } from '../data/map';
 import type { DamageType } from '../data/enemies';
+import type { TowerBonus } from './cards';
 import { remainingDistance, type Enemy } from './enemies';
 
 export type PathIndex = 0 | 1;
@@ -70,7 +71,12 @@ export function createTower(id: number, type: TowerId, x: number, z: number, h =
 }
 
 /** Stats with upgrades applied. `h` = height level of the tower cell (+range per level). */
-export function computeStats(type: TowerId, levels: readonly [number, number], h = 0): TowerStats {
+export function computeStats(
+  type: TowerId,
+  levels: readonly [number, number],
+  h = 0,
+  bonus?: TowerBonus,
+): TowerStats {
   const def = TOWERS[type];
   let damage = def.damage;
   let fireRateMult = 1;
@@ -103,9 +109,10 @@ export function computeStats(type: TowerId, levels: readonly [number, number], h
     globalRange ||= m.globalRange ?? false;
   });
   return {
-    damage,
-    fireRate: def.fireRate * fireRateMult,
-    range: range * (1 + MAP.rangeBonusPerHeight * h),
+    damage: damage * (bonus?.damageMult ?? 1),
+    fireRate: def.fireRate * fireRateMult * (bonus?.fireRateMult ?? 1),
+    range: range * (1 + MAP.rangeBonusPerHeight * h) * (bonus?.rangeMult ?? 1),
+
     damageType: def.damageType,
     attack: def.attack,
     projectileSpeed: def.projectileSpeed,
@@ -115,7 +122,8 @@ export function computeStats(type: TowerId, levels: readonly [number, number], h
     pierceExtra,
     multiShot,
     burnDps,
-    chainTargets,
+    chainTargets:
+      def.attack === 'lightning' ? chainTargets + (bonus?.extraChain ?? 0) : chainTargets,
     chainFalloff: def.chainFalloff ?? 0,
     chainRange: def.chainRange ?? 0,
     stunChance,
@@ -123,8 +131,8 @@ export function computeStats(type: TowerId, levels: readonly [number, number], h
   };
 }
 
-export function towerStats(tower: Tower): TowerStats {
-  return computeStats(tower.type, tower.levels, tower.h);
+export function towerStats(tower: Tower, bonus?: TowerBonus): TowerStats {
+  return computeStats(tower.type, tower.levels, tower.h, bonus);
 }
 
 /** Price of the next level on a path (level = the level being bought, 1..3). */

@@ -73,9 +73,38 @@ export function waveComposition(wave: WaveDef): { enemy: EnemyId; count: number 
 
 /**
  * Turns a wave definition into a timed spawn list. Enemies are dealt round-robin
- * across the open portals.
+ * across the open portals. Portals flagged in `cursed` send `curseMultiplier` times more
+ * enemies (extra copies spawn shortly after the originals). Bosses are never duplicated.
  */
-export function buildSpawnSchedule(wave: WaveDef, spawnCount: number): SpawnEntry[] {
+export function buildSpawnSchedule(
+  wave: WaveDef,
+  spawnCount: number,
+  cursed: readonly boolean[] = [],
+  curseMultiplier = 1,
+): SpawnEntry[] {
+  const base = buildBaseSchedule(wave, spawnCount);
+  if (curseMultiplier <= 1 || !cursed.some(Boolean)) return base;
+  const out = [...base];
+  const extraRatio = curseMultiplier - 1;
+  for (let portal = 0; portal < spawnCount; portal++) {
+    if (!cursed[portal]) continue;
+    const mine = base.filter((e) => e.spawnIndex === portal && !ENEMIES[e.enemy].boss);
+    let acc = 0;
+    for (const e of mine) {
+      acc += extraRatio;
+      if (acc >= 1 - 1e-9) {
+        acc -= 1;
+        out.push({ ...e, time: e.time + CURSE_EXTRA_DELAY });
+      }
+    }
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
+/** Delay (s) between an enemy and its extra copy from a cursed portal. */
+const CURSE_EXTRA_DELAY = 0.35;
+
+function buildBaseSchedule(wave: WaveDef, spawnCount: number): SpawnEntry[] {
   if (spawnCount < 1) throw new Error('A wave needs at least one spawn point');
   const out: SpawnEntry[] = [];
   let t = 0;

@@ -25,7 +25,7 @@ import {
   waveBudget,
 } from '../src/core/waves';
 import { ENEMIES, ENEMY_RULES } from '../src/data/enemies';
-import { TOWERS } from '../src/data/towers';
+import { ALL_TOWERS, TOWERS } from '../src/data/towers';
 import { WAVE_GEN, type WaveDef } from '../src/data/waves';
 
 const DT = 1 / 60;
@@ -152,7 +152,7 @@ describe('combat in a run', () => {
     type: 'crossbow' | 'cannon' | 'wizard',
     levels: [number, number],
   ) {
-    const run = new Run(1, { waves });
+    const run = new Run(1, { waves, towers: ALL_TOWERS });
     run.gold = 100_000;
     const route = run.map.routeFrom(run.spawnPoints()[0]!);
     const p = route[4]!;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cellKey, type CellKind, type GridCell } from '../core/map/grid';
 import type { DecorId } from '../data/map';
+import type { FeatureId } from '../data/tiles';
 import { COLORS, TILE_ANIM, WORLD } from '../data/render';
 import type { GridSpace } from './coords';
 
@@ -192,6 +193,62 @@ export class TerrainView {
   }
 
   private createDecorBatches(): void {
+    const glow = (color: number, emissive: number) =>
+      new THREE.MeshLambertMaterial({ color, emissive });
+    this.addBatch(
+      'feature:vein',
+      new THREE.DodecahedronGeometry(0.22).translate(0, 0.12, 0),
+      glow(COLORS.boulder, 0x000000),
+      true,
+    );
+    this.addBatch(
+      'feature:nugget',
+      new THREE.OctahedronGeometry(0.07),
+      glow(COLORS.crown, 0x5a4000),
+      false,
+    );
+    this.addBatch(
+      'feature:altar',
+      new THREE.BoxGeometry(0.5, 0.45, 0.4).translate(0, 0.225, 0),
+      glow(0x3a3640, 0x000000),
+      true,
+    );
+    this.addBatch(
+      'feature:altarFire',
+      new THREE.OctahedronGeometry(0.13),
+      glow(0xff8a2a, 0xff5a00),
+      false,
+    );
+    this.addBatch(
+      'feature:column',
+      new THREE.CylinderGeometry(0.1, 0.12, 0.8, 8).translate(0, 0.4, 0),
+      glow(0xd8d2c0, 0x000000),
+      true,
+    );
+    this.addBatch(
+      'feature:columnBroken',
+      new THREE.CylinderGeometry(0.1, 0.12, 0.35, 8).translate(0, 0.175, 0),
+      glow(0xd8d2c0, 0x000000),
+      true,
+    );
+    this.addBatch(
+      'feature:chest',
+      new THREE.BoxGeometry(0.32, 0.22, 0.22).translate(0, 0.11, 0),
+      glow(0x8a5a2b, 0x2a1500),
+      true,
+    );
+    this.addBatch(
+      'feature:pole',
+      new THREE.CylinderGeometry(0.025, 0.025, 0.8, 5).translate(0, 0.4, 0),
+      glow(COLORS.treeTrunk, 0x000000),
+      true,
+    );
+    this.addBatch(
+      'feature:flag',
+      new THREE.BoxGeometry(0.02, 0.18, 0.28).translate(0, 0, 0.14),
+      glow(0xd23c3c, 0x300000),
+      true,
+    );
     const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
     this.addBatch(
       'tree:trunk',
@@ -249,6 +306,7 @@ export class TerrainView {
       list.push(c);
       blockCells.set(c.kind, list);
       if (c.decor) this.addDecor(c.decor, c, key, wx, top, wz);
+      if (c.feature) this.addFeature(c.feature, c, key, wx, top, wz);
     }
 
     for (const b of this.batches.values()) {
@@ -320,6 +378,46 @@ export class TerrainView {
             1,
           );
         }
+        break;
+    }
+  }
+
+  /** Special features of rare tiles, built from primitives (instanced like the decor). */
+  private addFeature(
+    feature: FeatureId,
+    c: GridCell,
+    key: string,
+    wx: number,
+    top: number,
+    wz: number,
+  ): void {
+    const put = (name: string, dx = 0, dy = 0, dz = 0, rotY = 0, color?: THREE.Color) => {
+      const b = this.batches.get(name) as Batch;
+      const m = new THREE.Matrix4().makeRotationY(rotY);
+      m.setPosition(wx + dx, top + dy, wz + dz);
+      b.instances.push({ key, base: m });
+      b.colors.push(color ?? new THREE.Color(0xffffff));
+    };
+    switch (feature) {
+      case 'goldVein':
+        put('feature:vein', 0, 0, 0, hash(c.x, c.z, 7) * 3);
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + hash(c.x, c.z, 8 + i);
+          put('feature:nugget', Math.cos(a) * 0.22, 0.04, Math.sin(a) * 0.22, a);
+        }
+        break;
+      case 'forgeAltar':
+        put('feature:altar');
+        put('feature:altarFire', 0, 0.5, 0, Math.PI / 4);
+        break;
+      case 'ruins':
+        put('feature:column', -0.25, 0, -0.2);
+        put('feature:columnBroken', 0.25, 0, -0.25);
+        put('feature:chest', 0.05, 0, 0.18, 0.3);
+        break;
+      case 'promontory':
+        put('feature:pole', 0.3, 0, 0.3);
+        put('feature:flag', 0.3, 0.55, 0.3);
         break;
     }
   }

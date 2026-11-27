@@ -1,8 +1,10 @@
 /** Main menu overlay (HTML on top of the canvas). */
 export class MainMenu {
   readonly element: HTMLDivElement;
+  private readonly seedInput: HTMLInputElement;
 
-  constructor(parent: HTMLElement, onNewGame: () => void) {
+  /** `onNewGame(seed)`: seed is the text typed by the player, or null for a random one. */
+  constructor(parent: HTMLElement, onNewGame: (seed: string | null) => void) {
     this.element = document.createElement('div');
     this.element.className = 'menu';
     this.element.innerHTML = `
@@ -10,10 +12,21 @@ export class MainMenu {
         <h1 class="menu__title">Tour de Chance</h1>
         <p class="menu__subtitle">Défendez le château. Pariez. Forgez. Risquez.</p>
         <button type="button" class="btn btn--primary" data-action="new-game">Nouvelle partie</button>
-        <p class="menu__hint">Prototype · Phase 1</p>
+        <label class="menu__seed">
+          <span>Seed (facultatif)</span>
+          <input type="text" maxlength="24" placeholder="aléatoire" spellcheck="false" />
+        </label>
+        <p class="menu__hint">Prototype · Phase 3b</p>
       </div>`;
-    const button = this.element.querySelector<HTMLButtonElement>('[data-action="new-game"]');
-    button?.addEventListener('click', () => onNewGame());
+    this.seedInput = this.element.querySelector('input') as HTMLInputElement;
+    const start = () => {
+      const seed = this.seedInput.value.trim();
+      onNewGame(seed === '' ? null : seed);
+    };
+    this.element.querySelector('[data-action="new-game"]')?.addEventListener('click', start);
+    this.seedInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') start();
+    });
     parent.appendChild(this.element);
   }
 

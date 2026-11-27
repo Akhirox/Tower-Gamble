@@ -10,6 +10,8 @@ import { EnemyViews } from './enemyViews';
 import { FxView } from './fx';
 import { PathArrows } from './pathArrows';
 import { TreeFellFx } from './treeFellFx';
+import { CurseViews, MineViews } from './mapExtras';
+import { ExpansionPreview } from './expansionPreview';
 import { MAP } from '../data/map';
 import { computeStats, type Tower } from '../core/towers';
 import { CellHighlight } from './picking';
@@ -36,6 +38,10 @@ export class WorldView {
   private readonly offTile: () => void;
   private readonly offDecor: () => void;
   private readonly treeFell: TreeFellFx;
+  private readonly mines: MineViews;
+  private readonly curses: CurseViews;
+  /** Tile placement preview (frames + ghost), driven by the controller. */
+  readonly expansion: ExpansionPreview;
   private readonly cameraPosition = new THREE.Vector3(0, 20, 20);
   private time = 0;
 
@@ -62,6 +68,9 @@ export class WorldView {
     this.arrows = new PathArrows(map, this.space);
     this.offTile = run.events.on('tilePlaced', ({ tx, tz }) => this.onTilePlaced(tx, tz));
     this.treeFell = new TreeFellFx(this.space);
+    this.mines = new MineViews(this.space, heightAt);
+    this.curses = new CurseViews(this.space);
+    this.expansion = new ExpansionPreview(this.space);
     this.offDecor = run.events.on('decorCleared', ({ x, z }) => {
       const cell = map.getCell(x, z);
       if (!cell) return;
@@ -69,11 +78,15 @@ export class WorldView {
       this.treeFell.spawn(x, z, cell.h, this.cameraPosition);
     });
     this.refreshPortals();
+    this.curses.sync(map);
 
     scene.add(
       this.portalGroup,
       this.arrows.group,
       this.treeFell.group,
+      this.mines.group,
+      this.curses.group,
+      this.expansion.group,
       this.fx.group,
       this.terrain.group,
       this.castle,
@@ -100,6 +113,7 @@ export class WorldView {
     this.terrain.addCells(cells);
     this.fx.spawnDust(tx * size + (size - 1) / 2, tz * size + (size - 1) / 2);
     this.refreshPortals();
+    this.curses.sync(this.run.map);
     this.arrows.rebuild();
   }
 
@@ -127,6 +141,9 @@ export class WorldView {
     this.cameraPosition.copy(camera.position);
     for (const p of this.portals) p.update(this.time);
     this.towers.sync(this.run.towers, dt);
+    this.mines.sync(this.run.mines);
+    this.curses.update(dt);
+    this.expansion.update(dt);
     this.enemies.sync(this.run.enemies, alpha, this.time, camera);
     this.projectiles.sync(this.run.projectiles, alpha);
     this.fx.update(dt);
@@ -152,7 +169,7 @@ export class WorldView {
       const color = valid ? COLORS.valid : COLORS.invalid;
       this.highlight.show(cell, dt, color);
       this.ghost.show(building, wx, top, wz, valid);
-      const range = computeStats(building, [0, 0], cell.h).range;
+      const range = computeStats(building, [0, 0], cell.h, this.run.towerBonuses[building]).range;
       this.range.show(wx, top + 0.02, wz, this.space.toWorldLength(range), color);
       return;
     }
@@ -163,7 +180,7 @@ export class WorldView {
   }
 
   private showTowerRange(tower: Tower, color: number): void {
-    const stats = computeStats(tower.type, tower.levels);
+    const stats = this.run.statsOf(tower);
     if (stats.globalRange) return;
     const h = this.run.map.getCell(tower.x, tower.z)?.h ?? 0;
     this.range.show(
@@ -196,6 +213,9 @@ export class WorldView {
     this.offTile();
     this.offDecor();
     this.treeFell.dispose();
+    this.mines.dispose();
+    this.curses.dispose();
+    this.expansion.dispose();
     this.portalGroup.removeFromParent();
   }
 }

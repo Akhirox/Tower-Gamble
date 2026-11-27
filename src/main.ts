@@ -2,20 +2,24 @@ import './ui/style.css';
 import { createGameEventBus } from './core/events';
 import { GameLoop } from './core/gameLoop';
 import type { GridCell } from './core/map/grid';
+import type { TileSlot } from './core/map/worldMap';
 import { randomSeed } from './core/rng';
 import { Run, type PlaceError } from './core/runState';
-import { ALL_TOWERS, type TowerId } from './data/towers';
 import { MAP } from './data/map';
 import { CAMERA } from './data/render';
+import { ALL_TOWERS, type TowerId } from './data/towers';
 import { IsoCameraController } from './render/camera';
 import { SceneLights } from './render/lights';
 import { CellPicker } from './render/picking';
 import { createRenderContext } from './render/renderer';
 import { WorldView } from './render/worldView';
+import { CardPicker } from './ui/cardPicker';
+import { CLEAR_ERRORS, DecorPanel, hasCellInfo, MINE_ERRORS } from './ui/decorPanel';
+import { ExpansionPanel } from './ui/expansionPanel';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
+import { MysteryReveal } from './ui/reveal';
 import { TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
-import { CLEAR_ERRORS, DecorPanel } from './ui/decorPanel';
 
 const appEl = document.getElementById('app');
 const uiEl = document.getElementById('ui');
@@ -30,10 +34,18 @@ const PLACE_ERRORS: Record<PlaceError, string> = {
   locked: 'Cette tour n’est pas encore débloquée',
   noCell: 'Hors de la carte',
   path: 'Impossible de construire sur le chemin',
-  blocked: 'Case occupée par le décor (clique sur un arbre pour l’abattre)',
+  blocked: 'Case occupée (clique sur un arbre pour l’abattre)',
   occupied: 'Il y a déjà une tour ici',
   gold: "Pas assez d'or",
 };
+
+/** Placing an offered tile: which offer, which slot is aimed at, which orientation. */
+interface TilePlacing {
+  offer: number;
+  /** Index in run.offerPlacements(offer) of the slot under the mouse, or null. */
+  placement: number | null;
+  layout: number;
+}
 
 interface Session {
   run: Run;
@@ -44,8 +56,9 @@ interface Session {
   building: TowerId | null;
   /** Id of the tower whose panel is open, or null. */
   selectedId: number | null;
-  /** Decor cell (tree) whose panel is open, or null. */
-  selectedDecor: { x: number; z: number } | null;
+  /** Cell (tree, gold vein…) whose panel is open, or null. */
+  selectedCell: { x: number; z: number } | null;
+  placing: TilePlacing | null;
   hovered: GridCell | undefined;
   cleanup: (() => void)[];
 }
@@ -57,16 +70,17 @@ const hud = new Hud(uiEl, {
   onCycleSpeed: () => session?.loop.cycleSpeed(),
   onSelectTower: (type) => selectBuild(type),
   onRestart: () => startSession(randomSeed()),
+  onReplaySeed: () => {
+    if (session) startSession(session.run.seed);
+  },
   onMenu: () => {
     endSession();
     hud.hide();
-    panel.update(null as unknown as Run, undefined);
-    decorPanel.update(null, undefined);
     menu.show();
   },
 });
 
-const panel = new TowerPanel(uiEl, {
+const towerPanel = new TowerPanel(uiEl, {
   onUpgrade: (id, path) => {
     const error = session?.run.upgradeTower(id, path);
     if (error) hud.toast(UPGRADE_ERRORS[error]);
@@ -81,24 +95,48 @@ const panel = new TowerPanel(uiEl, {
   },
 });
 
-const decorPanel = new DecorPanel(uiEl, {
+const cellPanel = new DecorPanel(uiEl, {
   onClear: (x, z) => {
     if (!session) return;
     const error = session.run.clearDecor(x, z);
     if (error) hud.toast(CLEAR_ERRORS[error]);
-    else session.selectedDecor = null;
+    else session.selectedCell = null;
+  },
+  onBuildMine: (x, z) => {
+    const error = session?.run.buildMine(x, z);
+    if (error) hud.toast(MINE_ERRORS[error]);
   },
   onClose: () => {
-    if (session) session.selectedDecor = null;
+    if (session) session.selectedCell = null;
   },
 });
 
-const menu = new MainMenu(uiEl, () => {
-  menu.hide();
-  startSession(randomSeed());
+const expansionPanel = new ExpansionPanel(uiEl, {
+  onPick: (index) => {
+    if (!session) return;
+    session.placing = { offer: index, placement: null, layout: 0 };
+    session.building = null;
+    session.selectedId = null;
+    session.selectedCell = null;
+  },
+  onReroll: () => {
+    const error = session?.run.rerollTiles();
+    if (error === 'gold') hud.toast("Pas assez d'or pour relancer");
+  },
+  onBack: () => {
+    if (session) session.placing = null;
+  },
 });
 
-function startSession(seed: number): void {
+const cardPicker = new CardPicker(uiEl, (index) => session?.run.takeCard(index));
+const reveal = new MysteryReveal(uiEl);
+
+const menu = new MainMenu(uiEl, (seed) => {
+  menu.hide();
+  startSession(seed ?? randomSeed());
+});
+
+function startSession(seed: number | string): void {
   endSession();
   const events = createGameEventBus();
   const run = new Run(seed, { events });
@@ -130,14 +168,15 @@ function startSession(seed: number): void {
       hud.banner(wave === total ? 'Dernière vague !' : `Vague ${wave}`);
       if (wave === 1) hud.setHelpVisible(false);
     }),
-    events.on('waveCompleted', ({ wave, bonus }) => {
+    events.on('waveCompleted', ({ wave, bonus, mineGold }) => {
       if (wave >= run.totalWaves) return;
-      const grows = wave % MAP.autoExpandEvery === 0;
-      hud.banner(
-        `Vague ${wave} repoussée · +${bonus} 🪙${grows ? ' · 🗺️ Le territoire s’agrandit' : ''}`,
-      );
+      const mines = mineGold > 0 ? ` · ⛏️ +${mineGold}` : '';
+      hud.banner(`Vague ${wave} repoussée · +${bonus} 🪙${mines}`);
     }),
-    events.on('tilePlaced', () => updateBounds()),
+    events.on('tilePlaced', ({ type, meta }) => {
+      updateBounds();
+      if (meta.mystery) reveal.show(type as Exclude<typeof type, 'castle'>, meta);
+    }),
     events.on('enemySpawned', ({ type }) => {
       if (type === 'warlord') hud.banner('👑 Le Chef de guerre arrive !');
     }),
@@ -145,15 +184,19 @@ function startSession(seed: number): void {
       if (session) {
         session.building = null;
         session.selectedId = null;
-        session.selectedDecor = null;
+        session.selectedCell = null;
+        session.placing = null;
       }
-      const kills = run.towers.reduce((sum, t) => sum + t.kills, 0);
       hud.showEnd(result, {
+        seed: run.seed,
         wave: run.wave,
         totalWaves: run.totalWaves,
-        kills,
-        towers: run.towers.length,
         castleHp: run.castleHp,
+        killsByTower: run.stats.killsByTower,
+        towersBuilt: [...new Set(run.towers.map((t) => t.type))],
+        goldEarned: run.stats.goldEarned,
+        tilesPlaced: run.stats.tilesPlaced,
+        cards: run.stats.cards.length,
       });
     }),
   ];
@@ -165,7 +208,8 @@ function startSession(seed: number): void {
     loop,
     building: null,
     selectedId: null,
-    selectedDecor: null,
+    selectedCell: null,
+    placing: null,
     hovered: undefined,
     cleanup,
   };
@@ -183,12 +227,26 @@ function endSession(): void {
   session.view.dispose();
   session.picker.dispose();
   session = null;
+  towerPanel.update(null, undefined);
+  cellPanel.update(null, undefined);
+  expansionPanel.update(null, null, 0);
+  cardPicker.update(null);
+  reveal.hide();
 }
 
 function startWave(): void {
   if (!session) return;
+  const { run } = session;
+  if (run.tileChoice) {
+    hud.toast('Choisissez d’abord une tuile');
+    return;
+  }
+  if (run.cardChoice) {
+    hud.toast('Choisissez d’abord une carte');
+    return;
+  }
   if (session.loop.paused) session.loop.setPaused(false);
-  session.run.startWave();
+  run.startWave();
 }
 
 function selectBuild(type: TowerId): void {
@@ -196,37 +254,75 @@ function selectBuild(type: TowerId): void {
   session.building = session.building === type ? null : type;
   if (session.building) {
     session.selectedId = null;
-    session.selectedDecor = null;
+    session.selectedCell = null;
+    session.placing = null;
   }
 }
 
-/** Left click on the map: place the tower being built, or select/deselect a tower. */
+/** Tile slot under the mouse (ground plane), or null. */
+function slotUnderMouse(s: Session): TileSlot | null {
+  const p = s.picker.groundPoint(s.view.space.topY(0));
+  if (!p) return null;
+  const gx = Math.round(s.view.space.toGridX(p.x));
+  const gz = Math.round(s.view.space.toGridZ(p.z));
+  return { tx: Math.floor(gx / MAP.tileSize), tz: Math.floor(gz / MAP.tileSize) };
+}
+
+/** While placing a tile: which placement (if any) is under the mouse. */
+function updatePlacingTarget(s: Session): void {
+  if (!s.placing) return;
+  const slot = slotUnderMouse(s);
+  const placements = s.run.offerPlacements(s.placing.offer);
+  const index = slot
+    ? placements.findIndex((p) => p.exit.slot.tx === slot.tx && p.exit.slot.tz === slot.tz)
+    : -1;
+  const next = index >= 0 ? index : null;
+  if (next !== s.placing.placement) {
+    s.placing.placement = next;
+    s.placing.layout = 0;
+  }
+}
+
+/** Left click on the map. */
 function onMapClick(): void {
   if (!session) return;
+  const s = session;
+  if (s.placing) {
+    updatePlacingTarget(s);
+    if (s.placing.placement === null) {
+      hud.toast('Cliquez sur un emplacement doré');
+      return;
+    }
+    const error = s.run.placeOffer(s.placing.offer, s.placing.placement, s.placing.layout);
+    if (error) hud.toast('Impossible de poser la tuile ici');
+    else s.placing = null;
+    return;
+  }
   // Pick again now: the per-frame hover may be stale if the frame rate is low.
-  const cell = session.picker.pick() ?? session.hovered;
-  if (session.building) {
+  const cell = s.picker.pick() ?? s.hovered;
+  if (s.building) {
     if (!cell) return;
-    const result = session.run.placeTower(session.building, cell.x, cell.z);
+    const result = s.run.placeTower(s.building, cell.x, cell.z);
     if (typeof result === 'string') {
       hud.toast(PLACE_ERRORS[result]);
       return;
     }
     // Shift keeps build mode on to place several towers in a row.
-    if (!keysDown.has('ShiftLeft') && !keysDown.has('ShiftRight')) session.building = null;
+    if (!keysDown.has('ShiftLeft') && !keysDown.has('ShiftRight')) s.building = null;
     return;
   }
-  const tower = cell ? session.run.towerAt(cell.x, cell.z) : undefined;
-  session.selectedId = tower ? tower.id : null;
-  // Clicking a tree (or other decor) opens the panel to remove it.
-  session.selectedDecor = !tower && cell?.decor ? { x: cell.x, z: cell.z } : null;
+  const tower = cell ? s.run.towerAt(cell.x, cell.z) : undefined;
+  s.selectedId = tower ? tower.id : null;
+  // Clicking a tree, a gold vein, an altar… opens the cell panel.
+  s.selectedCell = !tower && hasCellInfo(cell) && cell ? { x: cell.x, z: cell.z } : null;
 }
 
 function cancel(): void {
   if (!session) return;
   session.building = null;
   session.selectedId = null;
-  session.selectedDecor = null;
+  session.selectedCell = null;
+  session.placing = null;
 }
 
 const keysDown = new Set<string>();
@@ -236,6 +332,7 @@ cameraController.onRightClick = () => cancel();
 window.addEventListener('keyup', (e) => keysDown.delete(e.code));
 window.addEventListener('blur', () => keysDown.clear());
 window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   keysDown.add(e.code);
   if (e.code === 'F1') {
     e.preventDefault();
@@ -257,6 +354,9 @@ window.addEventListener('keydown', (e) => {
       // Between waves F launches the next one; during a wave it changes the speed.
       if (run.phase === 'prep') startWave();
       else loop.cycleSpeed();
+      break;
+    case 'KeyR':
+      if (session.placing) session.placing.layout++;
       break;
     case 'Escape':
       cancel();
@@ -294,30 +394,50 @@ function frame(now: number): void {
   const dt = dtMs / 1000;
 
   if (session) {
-    const { run, loop, view, picker } = session;
+    const s = session;
+    const { run, loop, view, picker } = s;
     if (!run.isOver) loop.advance(dtMs);
     cameraController.update(dt);
     lights.update(cameraController.target, cameraController.currentDistance);
-    session.hovered = cameraController.isDragging ? undefined : picker.pick();
-    const selected = session.selectedId !== null ? run.towerById(session.selectedId) : undefined;
-    if (!selected) session.selectedId = null;
+    if (!run.tileChoice) s.placing = null;
+    s.hovered = cameraController.isDragging || s.placing ? undefined : picker.pick();
+
+    // Tile placement preview.
+    let layoutCount = 0;
+    if (s.placing) {
+      updatePlacingTarget(s);
+      const placements = run.offerPlacements(s.placing.offer);
+      const offer = run.tileChoice?.offers[s.placing.offer] ?? null;
+      const current = s.placing.placement !== null ? placements[s.placing.placement] : undefined;
+      layoutCount = current?.layouts.length ?? 0;
+      const layout = current ? current.layouts[s.placing.layout % layoutCount] : undefined;
+      if (current && layoutCount > 0) s.placing.layout %= layoutCount;
+      view.expansion.setPlacementsOnce(placements);
+      view.expansion.showGhost(current?.exit.slot ?? null, layout ?? null, offer);
+    } else {
+      view.expansion.setPlacementsOnce(null);
+    }
+
+    const selected = s.selectedId !== null ? run.towerById(s.selectedId) : undefined;
+    if (!selected) s.selectedId = null;
     view.update(loop.paused || run.isOver ? 1 : loop.alpha, dt, ctx.camera);
-    view.showHover(session.hovered, dt, session.building, selected);
-    panel.update(run, selected);
-    const decorCell = session.selectedDecor
-      ? run.map.getCell(session.selectedDecor.x, session.selectedDecor.z)
-      : undefined;
-    if (!decorCell?.decor) session.selectedDecor = null;
-    decorPanel.update(run, decorCell);
+    view.showHover(s.hovered, dt, s.building, selected);
+    towerPanel.update(run, selected);
+    const cell = s.selectedCell ? run.map.getCell(s.selectedCell.x, s.selectedCell.z) : undefined;
+    if (!hasCellInfo(cell)) s.selectedCell = null;
+    cellPanel.update(run, cell);
+    expansionPanel.update(run, s.placing?.offer ?? null, layoutCount);
+    cardPicker.update(run);
+    reveal.update(dt);
     hud.update(dt, {
       run,
       paused: loop.paused,
       speed: loop.speed,
-      building: session.building,
-      cell: session.hovered,
+      building: s.building,
+      cell: s.hovered,
       zoom: cameraController.currentDistance,
     });
-    ctx.canvas.style.cursor = session.building ? 'crosshair' : '';
+    ctx.canvas.style.cursor = s.building || s.placing ? 'crosshair' : '';
     ctx.renderer.render(ctx.scene, ctx.camera);
   }
   requestAnimationFrame(frame);

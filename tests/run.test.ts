@@ -5,7 +5,7 @@ import { DECOR } from '../src/data/map';
 import { ENEMIES } from '../src/data/enemies';
 import { TOWERS } from '../src/data/towers';
 import type { WaveDef } from '../src/data/waves';
-import { bestCells, playGreedy, runWave, spendGold } from './support/greedyAi';
+import { bestCells, nextWave, playGreedy, runWave, spendGold } from './support/greedyAi';
 
 const SIX_GOBLINS: WaveDef[] = [{ groups: [{ enemy: 'goblin', count: 6, interval: 1.5 }] }];
 
@@ -107,7 +107,7 @@ describe('Full runs', () => {
   it('loses when enemies reach the castle with no defence', () => {
     const run = new Run(1);
     for (let guard = 0; !run.isOver && guard < 30; guard++) {
-      run.startWave();
+      nextWave(run);
       runWave(run);
     }
     expect(run.phase).toBe('defeat');
@@ -123,7 +123,7 @@ describe('Full runs', () => {
     while (!run.isOver) {
       run.debugAddGold(300);
       spendGold(run, 20);
-      run.startWave();
+      nextWave(run);
       runWave(run);
     }
     expect(run.phase).toBe('victory');
@@ -141,7 +141,7 @@ describe('Full runs', () => {
           run.placeTower('crossbow', cells[k]!.x, cells[k]!.z);
           k += 6;
         }
-        run.startWave();
+        nextWave(run);
         runWave(run);
       }
       expect(run.castleHp, `seed ${seed}`).toBe(run.maxCastleHp);
@@ -152,7 +152,7 @@ describe('Full runs', () => {
     const run = new Run(3);
     while (!run.isOver) {
       spendGold(run, 20);
-      run.startWave();
+      nextWave(run);
       runWave(run);
     }
     expect(run.phase).toBe('victory');
@@ -168,7 +168,7 @@ describe('Full runs', () => {
         k += 6;
         run.placeTower('crossbow', c.x, c.z);
       }
-      run.startWave();
+      nextWave(run);
       runWave(run);
     }
     expect(run.phase).toBe('defeat');
