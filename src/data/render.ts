@@ -61,6 +61,26 @@ export const COLORS = {
   explosion: 0xff9a2a,
   pipA: 0xe05a4a,
   pipB: 0x4a8ae0,
+  treeTrunk: 0x6b4a2b,
+  treeLeaves: 0x2f7a3a,
+  boulder: 0x7c7f86,
+  grave: 0x9a9aa2,
+  flowerColors: [0xf2d24b, 0xe86a8a, 0xffffff, 0xb07ae8] as readonly number[],
+  dust: 0xc9b896,
+  pathArrow: 0xff4fd8,
+} as const;
+
+/** New-tile animation: cubes rise from below in a wave. */
+export const TILE_ANIM = {
+  duration: 0.6,
+  /** Extra delay per cell of distance from the tile centre (seconds). */
+  delayPerCell: 0.035,
+  /** How deep the cubes start below their final position (world units). */
+  depth: 2.2,
+  /** easeOutBack overshoot. */
+  overshoot: 1.6,
+  dustPuffs: 10,
+  dustDuration: 0.8,
 } as const;
 
 /** Entity look & feel (world units unless noted). */

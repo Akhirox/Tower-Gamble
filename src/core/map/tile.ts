@@ -1,4 +1,6 @@
-import { MAP } from '../../data/map';
+import { MAP, type TileType } from '../../data/map';
+
+export type { TileType };
 
 /** Cardinal directions in grid space: N = -z, E = +x, S = +z, W = -x. */
 export type Dir = 'N' | 'E' | 'S' | 'W';
@@ -20,7 +22,10 @@ export function rotateDir(dir: Dir, quarterTurns: number): Dir {
   return DIRS[(((i + quarterTurns) % 4) + 4) % 4] as Dir;
 }
 
-export type TileType = 'castle' | 'straight' | 'turn';
+/** Mirror left/right (x axis flipped): E <-> W. */
+export function mirrorDir(dir: Dir): Dir {
+  return dir === 'E' ? 'W' : dir === 'W' ? 'E' : dir;
+}
 
 export type TileCellKind = 'terrain' | 'path' | 'castle';
 
@@ -42,11 +47,12 @@ export interface TileCell {
   readonly kind: TileCellKind;
 }
 
-/** A template after parsing and rotation: local cells plus connection sides. */
+/** A template after parsing, mirroring and rotation: local cells plus connection sides. */
 export interface TileLayout {
   readonly templateId: string;
   readonly type: TileType;
   readonly rotation: number;
+  readonly mirrored: boolean;
   readonly cells: readonly TileCell[];
   /** Side connected to the existing path (toward the castle). Null for the castle tile. */
   readonly entry: Dir | null;
@@ -68,6 +74,10 @@ export function edgeMidpoint(dir: Dir): { x: number; z: number } {
     case 'W':
       return { x: 0, z: MID };
   }
+}
+
+function sortCells(cells: TileCell[]): TileCell[] {
+  return cells.sort((a, b) => a.z - b.z || a.x - b.x);
 }
 
 export function parseTemplate(template: TileTemplate): TileLayout {
@@ -92,7 +102,27 @@ export function parseTemplate(template: TileTemplate): TileLayout {
     throw new Error(`Template ${template.id}: no path at the south entry`);
   }
   const exits = DIRS.filter((d) => d !== entry && isPathAt(edgeMidpoint(d)));
-  return { templateId: template.id, type: template.type, rotation: 0, cells, entry, exits };
+  return {
+    templateId: template.id,
+    type: template.type,
+    rotation: 0,
+    mirrored: false,
+    cells,
+    entry,
+    exits,
+  };
+}
+
+/** Mirrors a layout left/right: local x -> size-1-x. */
+export function mirrorLayout(layout: TileLayout): TileLayout {
+  const last = MAP.tileSize - 1;
+  return {
+    ...layout,
+    mirrored: !layout.mirrored,
+    cells: sortCells(layout.cells.map((c) => ({ x: last - c.x, z: c.z, kind: c.kind }))),
+    entry: layout.entry ? mirrorDir(layout.entry) : null,
+    exits: layout.exits.map(mirrorDir),
+  };
 }
 
 /** Rotates a layout clockwise by quarter turns: local (x, z) -> (size-1-z, x) per turn. */
@@ -103,20 +133,24 @@ export function rotateLayout(layout: TileLayout, quarterTurns: number): TileLayo
   for (let t = 0; t < turns; t++) {
     cells = cells.map((c) => ({ x: last - c.z, z: c.x, kind: c.kind }));
   }
-  const sorted = [...cells].sort((a, b) => a.z - b.z || a.x - b.x);
   return {
-    templateId: layout.templateId,
-    type: layout.type,
+    ...layout,
     rotation: (layout.rotation + turns) % 4,
-    cells: sorted,
+    cells: sortCells([...cells]),
     entry: layout.entry ? rotateDir(layout.entry, turns) : null,
     exits: layout.exits.map((d) => rotateDir(d, turns)),
   };
 }
 
-/** Returns the layout of a template rotated so that its entry faces `entrySide`. */
-export function orientTemplate(template: TileTemplate, entrySide: Dir): TileLayout {
-  const base = parseTemplate(template);
+/**
+ * Layout of a template (optionally mirrored first) rotated so its entry faces `entrySide`.
+ */
+export function orientTemplate(
+  template: TileTemplate,
+  entrySide: Dir,
+  mirrored = false,
+): TileLayout {
+  const base = mirrored ? mirrorLayout(parseTemplate(template)) : parseTemplate(template);
   const turns = (DIRS.indexOf(entrySide) - DIRS.indexOf('S') + 4) % 4;
   return rotateLayout(base, turns);
 }

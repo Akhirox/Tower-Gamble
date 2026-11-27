@@ -45,6 +45,8 @@ describe('GameLoop', () => {
     loop.cycleSpeed();
     expect(loop.speed).toBe(2);
     loop.cycleSpeed();
+    expect(loop.speed).toBe(4);
+    loop.cycleSpeed();
     expect(loop.speed).toBe(1);
   });
 

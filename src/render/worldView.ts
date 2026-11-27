@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import type { GridCell } from '../core/map/grid';
 import { DIR_VECTORS } from '../core/map/tile';
 import type { Run } from '../core/runState';
-import { TOWERS, type TowerId } from '../data/towers';
+import type { TowerId } from '../data/towers';
 import { COLORS } from '../data/render';
 import { createCastleMesh } from './castleView';
 import { GridSpace } from './coords';
 import { EnemyViews } from './enemyViews';
 import { FxView } from './fx';
+import { PathArrows } from './pathArrows';
+import { MAP } from '../data/map';
 import { computeStats, type Tower } from '../core/towers';
 import { CellHighlight } from './picking';
 import { PortalView } from './portalView';
@@ -28,6 +30,9 @@ export class WorldView {
   private readonly range = new RangeIndicator();
   private readonly ghost = new TowerGhost();
   private readonly fx: FxView;
+  private readonly arrows: PathArrows;
+  private readonly portalGroup = new THREE.Group();
+  private readonly offTile: () => void;
   private time = 0;
 
   constructor(
@@ -45,28 +50,21 @@ export class WorldView {
       this.space.topY(0),
       this.space.toWorldZ(map.castle.z),
     );
-    for (const exit of map.openExits()) {
-      const v = DIR_VECTORS[exit.dir];
-      this.portals.push(
-        new PortalView(
-          this.space.toWorldX(exit.cell.x + v.dx * 0.5),
-          this.space.topY(0),
-          this.space.toWorldZ(exit.cell.z + v.dz * 0.5),
-          exit.dir,
-        ),
-      );
-    }
     this.towers = new TowerViews(this.space, heightAt);
     this.enemies = new EnemyViews(this.space);
     this.projectiles = new ProjectileViews(this.space, heightAt);
     this.highlight = new CellHighlight(this.space);
     this.fx = new FxView(run.events, this.space, heightAt);
+    this.arrows = new PathArrows(map, this.space);
+    this.offTile = run.events.on('tilePlaced', ({ tx, tz }) => this.onTilePlaced(tx, tz));
+    this.refreshPortals();
 
     scene.add(
+      this.portalGroup,
+      this.arrows.group,
       this.fx.group,
       this.terrain.group,
       this.castle,
-      ...this.portals.map((p) => p.root),
       this.towers.group,
       this.enemies.group,
       this.projectiles.group,
@@ -77,8 +75,42 @@ export class WorldView {
   }
 
   /** Called every rendered frame. alpha = interpolation between the last two ticks. */
+  /** Debug: shows/hides the "next cell" arrows. */
+  togglePathArrows(): void {
+    this.arrows.setVisible(!this.arrows.visible);
+  }
+
+  private onTilePlaced(tx: number, tz: number): void {
+    const size = MAP.tileSize;
+    const cells = this.run.map.cellList.filter(
+      (c) => Math.floor(c.x / size) === tx && Math.floor(c.z / size) === tz,
+    );
+    this.terrain.addCells(cells);
+    this.fx.spawnDust(tx * size + (size - 1) / 2, tz * size + (size - 1) / 2);
+    this.refreshPortals();
+    this.arrows.rebuild();
+  }
+
+  /** One orc portal per open exit, placed half a cell outside the tile. */
+  private refreshPortals(): void {
+    for (const p of this.portals) p.dispose();
+    this.portals.length = 0;
+    for (const exit of this.run.map.openExits()) {
+      const v = DIR_VECTORS[exit.dir];
+      const portal = new PortalView(
+        this.space.toWorldX(exit.cell.x + v.dx * 0.5),
+        this.space.topY(0),
+        this.space.toWorldZ(exit.cell.z + v.dz * 0.5),
+        exit.dir,
+      );
+      this.portals.push(portal);
+      this.portalGroup.add(portal.root);
+    }
+  }
+
   update(alpha: number, dt: number, camera: THREE.Camera): void {
     this.time += dt;
+    this.terrain.update(dt);
     for (const p of this.portals) p.update(this.time);
     this.towers.sync(this.run.towers, dt);
     this.enemies.sync(this.run.enemies, alpha, this.time, camera);
@@ -106,7 +138,8 @@ export class WorldView {
       const color = valid ? COLORS.valid : COLORS.invalid;
       this.highlight.show(cell, dt, color);
       this.ghost.show(building, wx, top, wz, valid);
-      this.range.show(wx, top + 0.02, wz, this.space.toWorldLength(TOWERS[building].range), color);
+      const range = computeStats(building, [0, 0], cell.h).range;
+      this.range.show(wx, top + 0.02, wz, this.space.toWorldLength(range), color);
       return;
     }
     this.highlight.show(cell, dt);
@@ -145,5 +178,8 @@ export class WorldView {
     this.range.dispose();
     this.ghost.dispose();
     this.fx.dispose();
+    this.arrows.dispose();
+    this.offTile();
+    this.portalGroup.removeFromParent();
   }
 }

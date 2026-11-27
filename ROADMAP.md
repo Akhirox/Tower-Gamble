@@ -365,15 +365,23 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - Reste à faire : le bouton « Lancer la vague en avance » (+10 % d'or, §3.3) et le ciblage manuel du Mortier niveau 3 (pour l'instant, il tire automatiquement n'importe où sur la carte).
 
 ### Phase 3 — Map procédurale par tuiles
-- [ ] `map/tile.ts` et `map/tileTemplates.ts` : format de tuile 7 × 7, gabarits ASCII pour les 5 types, rotation et miroir.
-- [ ] `map/terrain.ts` : hauteurs et décor seedés des cases hors chemin. Bonus de portée selon la hauteur.
-- [ ] `map/worldMap.ts` : grille de tuiles, sorties ouvertes, validation de pose, arbre des chemins (« case suivante »), culs-de-sac.
-- [ ] **Plusieurs portails** : les ennemis sont répartis entre les sorties ouvertes, et le budget de vague augmente avec le nombre de portails.
-- [ ] Tests de §3.1 (« Ce qui doit être testé »).
-- [ ] Rendu : chaque tuile ajoutée met à jour les `InstancedMesh`, avec l'animation de montée des cubes. Portails orcs visibles aux extrémités.
-- [ ] Mode debug : touche pour ajouter une tuile aléatoire instantanément, et affichage des liens « case suivante » sous forme de flèches.
+- [x] `map/tile.ts` et `map/tileTemplates.ts` : format de tuile 7 × 7, gabarits ASCII pour les 5 types, rotation et miroir.
+- [x] `map/terrain.ts` : hauteurs et décor seedés des cases hors chemin. Bonus de portée selon la hauteur.
+- [x] `map/worldMap.ts` : grille de tuiles, sorties ouvertes, validation de pose, arbre des chemins (« case suivante »), culs-de-sac.
+- [x] **Plusieurs portails** : les ennemis sont répartis entre les sorties ouvertes, et le budget de vague augmente avec le nombre de portails.
+- [x] Tests de §3.1 (« Ce qui doit être testé »).
+- [x] Rendu : chaque tuile ajoutée met à jour les `InstancedMesh`, avec l'animation de montée des cubes. Portails orcs visibles aux extrémités.
+- [x] Mode debug : touche pour ajouter une tuile aléatoire instantanément, et affichage des liens « case suivante » sous forme de flèches.
 
 **Terminé quand :** en mode debug, on peut enchaîner 30 expansions aléatoires sans aucun bug de chemin, les ennemis arrivent bien de chaque portail, et le même seed reproduit la même map.
+
+> **Notes de la Phase 3**
+> - En attendant le choix des tuiles par le joueur (Phase 3b), la carte s'agrandit **toute seule d'une tuile aléatoire toutes les 2 vagues** (`MAP.autoExpandEvery`). Les types sont tirés selon les poids de `TILE_WEIGHTS` : Ligne droite 30, Virage 30, Serpent 20, Fourche 12, Carrefour 3.
+> - Il y a 14 gabarits (3 par type, 1 Carrefour) et chacun est aussi utilisé en miroir.
+> - Décor : arbres, rochers et pierres tombales (bloquants), fleurs (non bloquantes).
+> - Une sortie qui fait face à une case déjà occupée devient un cul-de-sac : son portail reste en place pour le reste de la partie.
+> - Les forks tirées au hasard rendent l'équilibrage très variable d'une carte à l'autre. C'est attendu tant que le joueur ne choisit pas ses tuiles (3b).
+> - Ajout hors roadmap : une vitesse ×4 (en plus de ×1 et ×2), à la demande après le premier playtest.
 
 ### Phase 3b — Expansion choisie et boucle roguelite
 - [ ] `map/tileDeck.ts` : tirage de 3 tuiles avec raretés (§3.1), relance payante.

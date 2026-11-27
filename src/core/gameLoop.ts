@@ -70,7 +70,7 @@ export class GameLoop {
     this.events?.emit('speedChanged', { speed });
   }
 
-  /** Cycles through the allowed speeds (x1 -> x2 -> x1). */
+  /** Cycles through the allowed speeds (x1 -> x2 -> x4 -> x1). */
   cycleSpeed(): void {
     const i = this.speeds.indexOf(this._speed);
     this.setSpeed(this.speeds[(i + 1) % this.speeds.length] ?? 1);

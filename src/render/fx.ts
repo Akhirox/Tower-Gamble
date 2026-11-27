@@ -1,12 +1,20 @@
 import * as THREE from 'three';
 import type { GameEventBus } from '../core/events';
-import { COLORS, ENTITY_VIEW } from '../data/render';
+import { MAP } from '../data/map';
+import { COLORS, ENTITY_VIEW, TILE_ANIM } from '../data/render';
 import type { GridSpace } from './coords';
 
 interface Explosion {
   mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   age: number;
   radius: number;
+}
+
+interface Dust {
+  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  age: number;
+  vx: number;
+  vz: number;
 }
 
 interface Bolt {
@@ -26,6 +34,8 @@ export class FxView {
   private readonly freeExplosions: Explosion[] = [];
   private readonly bolts: Bolt[] = [];
   private readonly freeBolts: Bolt[] = [];
+  private readonly dust: Dust[] = [];
+  private readonly freeDust: Dust[] = [];
   private readonly sphere = new THREE.SphereGeometry(1, 16, 12);
   private readonly offs: (() => void)[];
 
@@ -40,7 +50,53 @@ export class FxView {
     ];
   }
 
+  /** Dust cloud when a tile rises (grid coordinates of the tile centre). */
+  spawnDust(gx: number, gz: number): void {
+    const half = (MAP.tileSize - 1) / 2;
+    for (let i = 0; i < TILE_ANIM.dustPuffs; i++) {
+      let puff = this.freeDust.pop();
+      if (!puff) {
+        const mesh = new THREE.Mesh(
+          this.sphere,
+          new THREE.MeshBasicMaterial({ color: COLORS.dust, transparent: true, depthWrite: false }),
+        );
+        this.group.add(mesh);
+        puff = { mesh, age: 0, vx: 0, vz: 0 };
+      }
+      // Around the tile border, drifting outward.
+      const a = (i / TILE_ANIM.dustPuffs) * Math.PI * 2 + Math.random() * 0.4;
+      const r = half + 0.3;
+      puff.mesh.position.set(
+        this.space.toWorldX(gx + Math.cos(a) * r),
+        this.space.topY(0),
+        this.space.toWorldZ(gz + Math.sin(a) * r),
+      );
+      puff.vx = Math.cos(a) * 0.8;
+      puff.vz = Math.sin(a) * 0.8;
+      puff.age = -Math.random() * 0.15;
+      puff.mesh.visible = true;
+      this.dust.push(puff);
+    }
+  }
+
   update(dt: number): void {
+    for (let i = this.dust.length - 1; i >= 0; i--) {
+      const p = this.dust[i] as Dust;
+      p.age += dt;
+      const t = p.age / TILE_ANIM.dustDuration;
+      if (t >= 1) {
+        p.mesh.visible = false;
+        this.dust.splice(i, 1);
+        this.freeDust.push(p);
+        continue;
+      }
+      const k = Math.max(0, t);
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.position.y += 0.6 * dt;
+      p.mesh.scale.setScalar(0.25 + 0.5 * k);
+      p.mesh.material.opacity = 0.55 * (1 - k);
+    }
     for (let i = this.explosions.length - 1; i >= 0; i--) {
       const ex = this.explosions[i] as Explosion;
       ex.age += dt;
@@ -72,6 +128,7 @@ export class FxView {
   dispose(): void {
     for (const off of this.offs) off();
     for (const e of [...this.explosions, ...this.freeExplosions]) e.mesh.material.dispose();
+    for (const d of [...this.dust, ...this.freeDust]) d.mesh.material.dispose();
     for (const b of [...this.bolts, ...this.freeBolts]) {
       b.line.geometry.dispose();
       b.line.material.dispose();

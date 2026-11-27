@@ -5,6 +5,7 @@ import type { GridCell } from './core/map/grid';
 import { randomSeed } from './core/rng';
 import { Run, type PlaceError } from './core/runState';
 import { ALL_TOWERS, type TowerId } from './data/towers';
+import { MAP } from './data/map';
 import { CAMERA } from './data/render';
 import { IsoCameraController } from './render/camera';
 import { SceneLights } from './render/lights';
@@ -28,6 +29,7 @@ const PLACE_ERRORS: Record<PlaceError, string> = {
   locked: 'Cette tour n’est pas encore débloquée',
   noCell: 'Hors de la carte',
   path: 'Impossible de construire sur le chemin',
+  blocked: 'Cette case est occupée par le décor',
   occupied: 'Il y a déjà une tour ici',
   gold: "Pas assez d'or",
 };
@@ -88,13 +90,17 @@ function startSession(seed: number): void {
   const picker = new CellPicker(ctx.camera, ctx.canvas, view.terrain);
   const loop = new GameLoop((dt) => run.tick(dt), { events });
 
+  const updateBounds = () => {
+    const bb = run.map.bounds();
+    cameraController.setBounds(
+      view.space.toWorldX(bb.minX),
+      view.space.toWorldX(bb.maxX),
+      view.space.toWorldZ(bb.minZ),
+      view.space.toWorldZ(bb.maxZ),
+    );
+  };
+  updateBounds();
   const b = run.map.bounds();
-  cameraController.setBounds(
-    view.space.toWorldX(b.minX),
-    view.space.toWorldX(b.maxX),
-    view.space.toWorldZ(b.minZ),
-    view.space.toWorldZ(b.maxZ),
-  );
   // Frame the whole map: zoom out with the size of the map.
   const extent = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 1;
   cameraController.setHome(
@@ -109,8 +115,13 @@ function startSession(seed: number): void {
       if (wave === 1) hud.setHelpVisible(false);
     }),
     events.on('waveCompleted', ({ wave, bonus }) => {
-      if (wave < run.totalWaves) hud.banner(`Vague ${wave} repoussée · +${bonus} 🪙`);
+      if (wave >= run.totalWaves) return;
+      const grows = wave % MAP.autoExpandEvery === 0;
+      hud.banner(
+        `Vague ${wave} repoussée · +${bonus} 🪙${grows ? ' · 🗺️ Le territoire s’agrandit' : ''}`,
+      );
     }),
+    events.on('tilePlaced', () => updateBounds()),
     events.on('enemySpawned', ({ type }) => {
       if (type === 'warlord') hud.banner('👑 Le Chef de guerre arrive !');
     }),
@@ -229,6 +240,12 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyK':
       if (hud.isDebugVisible) run.debugKillAll();
+      break;
+    case 'KeyT':
+      if (hud.isDebugVisible && !run.expandMap()) hud.toast('La carte ne peut plus s’agrandir');
+      break;
+    case 'KeyP':
+      if (hud.isDebugVisible) session.view.togglePathArrows();
       break;
     case 'KeyH':
       hud.toggleHelp();

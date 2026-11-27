@@ -270,7 +270,8 @@ export class Hud {
       this.debug,
       `Seed : ${run.seed}\nFPS : ${this.fps}\nCase : ${cell}\nZoom : ${s.zoom.toFixed(1)}\n` +
         `Ennemis : ${run.enemies.length} · Projectiles : ${run.projectiles.length}\n\n` +
-        `[G] +500 or   [K] tuer tous les ennemis   [U] débloquer les tours`,
+        `[G] +500 or   [K] tuer les ennemis   [U] débloquer les tours
+[T] ajouter une tuile   [P] flèches du chemin`,
     );
   }
 

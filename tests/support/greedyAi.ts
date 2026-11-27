@@ -18,9 +18,18 @@ const BUILD_ORDER: readonly TowerId[] = [
 
 /** Buildable cells sorted by how many path cells they cover (best first). */
 export function bestCells(run: Run, range = 3.5): { x: number; z: number }[] {
-  const portal = run.spawnPoints()[0];
-  if (!portal) return [];
-  const route = run.map.routeFrom(portal);
+  // Every path cell, counted once (routes from several portals share their end).
+  const seen = new Set<string>();
+  const route: { x: number; z: number }[] = [];
+  for (const portal of run.spawnPoints()) {
+    for (const p of run.map.routeFrom(portal)) {
+      const k = `${p.x},${p.z}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        route.push(p);
+      }
+    }
+  }
   return run.map.cellList
     .filter((c) => !isPathKind(c.kind))
     .map((c) => ({

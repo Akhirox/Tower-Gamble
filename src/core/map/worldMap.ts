@@ -2,21 +2,39 @@ import { MAP } from '../../data/map';
 import type { RandomStream } from '../rng';
 import { cellKey, isPathKind, type GridCell, type GridPoint } from './grid';
 import { generateTileTerrain } from './terrain';
-import { DIR_VECTORS, DIRS, edgeMidpoint, type Dir, type TileLayout } from './tile';
+import {
+  DIR_VECTORS,
+  DIRS,
+  edgeMidpoint,
+  OPPOSITE,
+  orientTemplate,
+  type Dir,
+  type TileLayout,
+  type TileTemplate,
+} from './tile';
 
-export interface PlacedTile {
-  /** Tile coordinates (a tile spans tileSize cells). */
+export interface TileSlot {
   readonly tx: number;
   readonly tz: number;
-  readonly layout: TileLayout;
 }
 
-/** An exit with no tile behind it yet: enemies spawn here (orc portal). */
-export interface OpenExit {
+export interface PlacedTile extends TileSlot {
+  readonly layout: TileLayout;
+  /** Order of placement (0 = castle). */
+  readonly index: number;
+}
+
+/**
+ * An exit of a placed tile that no tile has been connected to. Enemies spawn here
+ * (orc portal). If no tile can ever be placed on it, it is a dead end (cul-de-sac).
+ */
+export interface MapExit {
   readonly tile: PlacedTile;
   readonly dir: Dir;
   /** Path cell on the tile edge. */
   readonly cell: GridPoint;
+  /** Tile slot in front of the exit. */
+  readonly slot: TileSlot;
 }
 
 export interface MapBounds {
@@ -26,15 +44,20 @@ export interface MapBounds {
   readonly maxZ: number;
 }
 
+const slotKey = (tx: number, tz: number) => `${tx},${tz}`;
+const exitKey = (tx: number, tz: number, dir: Dir) => `${tx},${tz},${dir}`;
+
 /**
- * The world: a set of tiles on a tile grid, flattened into a sparse cell grid.
- * Tiles form a tree, so each path cell has exactly one "next" cell toward the castle
- * and enemies simply follow that chain (no pathfinding).
+ * The world: tiles on a tile grid, flattened into a sparse cell grid.
+ * Tiles always connect entry-to-exit, so the tiles form a tree: each path cell has exactly
+ * one "next" cell toward the castle and enemies simply follow that chain (no pathfinding).
  */
 export class WorldMap {
   private readonly tiles = new Map<string, PlacedTile>();
   private readonly cells = new Map<string, GridCell>();
   private readonly next = new Map<string, GridPoint | null>();
+  /** Exits that already have a child tile. */
+  private readonly connected = new Set<string>();
   private _castle: GridPoint | null = null;
 
   constructor(private readonly rng: RandomStream) {}
@@ -53,7 +76,7 @@ export class WorldMap {
   }
 
   hasTile(tx: number, tz: number): boolean {
-    return this.tiles.has(cellKey(tx, tz));
+    return this.tiles.has(slotKey(tx, tz));
   }
 
   getCell(x: number, z: number): GridCell | undefined {
@@ -65,44 +88,77 @@ export class WorldMap {
     return this.next.get(cellKey(x, z));
   }
 
-  placeTile(tx: number, tz: number, layout: TileLayout): PlacedTile {
-    const key = cellKey(tx, tz);
-    if (this.tiles.has(key)) throw new Error(`Tile slot ${key} is already used`);
-    const tile: PlacedTile = { tx, tz, layout };
-    this.tiles.set(key, tile);
-
-    const ox = tx * MAP.tileSize;
-    const oz = tz * MAP.tileSize;
-    for (const c of generateTileTerrain(layout, this.rng)) {
-      const cell: GridCell = { x: ox + c.x, z: oz + c.z, h: c.h, kind: c.kind };
-      this.cells.set(cellKey(cell.x, cell.z), cell);
-      if (cell.kind === 'castle') this._castle = { x: cell.x, z: cell.z };
-    }
-    this.rebuildPathTree();
-    return tile;
+  /** Places the castle tile (first tile, at slot 0,0). */
+  placeCastle(layout: TileLayout): PlacedTile {
+    if (this.tiles.size > 0) throw new Error('The castle must be the first tile');
+    return this.addTile(0, 0, layout);
   }
 
-  openExits(): OpenExit[] {
-    const out: OpenExit[] = [];
+  /** Every exit without a child tile, in placement order. These are the portals. */
+  openExits(): MapExit[] {
+    const out: MapExit[] = [];
     for (const tile of this.tiles.values()) {
-      for (const dir of tile.layout.exits) {
+      for (const dir of DIRS) {
+        if (!tile.layout.exits.includes(dir)) continue;
+        if (this.connected.has(exitKey(tile.tx, tile.tz, dir))) continue;
         const v = DIR_VECTORS[dir];
-        if (this.hasTile(tile.tx + v.dx, tile.tz + v.dz)) continue;
         const mid = edgeMidpoint(dir);
         out.push({
           tile,
           dir,
           cell: { x: tile.tx * MAP.tileSize + mid.x, z: tile.tz * MAP.tileSize + mid.z },
+          slot: { tx: tile.tx + v.dx, tz: tile.tz + v.dz },
         });
       }
     }
     return out;
   }
 
+  /**
+   * A layout fits on an exit when its entry faces the exit, the slot is free, and each of
+   * its own exits opens onto a free slot.
+   */
+  canPlace(exit: MapExit, layout: TileLayout): boolean {
+    if (this.connected.has(exitKey(exit.tile.tx, exit.tile.tz, exit.dir))) return false;
+    if (layout.entry !== OPPOSITE[exit.dir]) return false;
+    if (this.hasTile(exit.slot.tx, exit.slot.tz)) return false;
+    for (const d of layout.exits) {
+      const v = DIR_VECTORS[d];
+      if (this.hasTile(exit.slot.tx + v.dx, exit.slot.tz + v.dz)) return false;
+    }
+    return true;
+  }
+
+  /** Every valid layout of these templates on this exit (each template plain and mirrored). */
+  validLayouts(exit: MapExit, templates: readonly TileTemplate[]): TileLayout[] {
+    const out: TileLayout[] = [];
+    for (const t of templates) {
+      for (const mirrored of [false, true]) {
+        const layout = orientTemplate(t, OPPOSITE[exit.dir], mirrored);
+        if (this.canPlace(exit, layout)) out.push(layout);
+      }
+    }
+    return out;
+  }
+
+  /** Open exits where at least one of the templates fits. The others are dead ends. */
+  expandableExits(templates: readonly TileTemplate[]): MapExit[] {
+    return this.openExits().filter((e) => this.validLayouts(e, templates).length > 0);
+  }
+
+  /** Connects a new tile to an open exit. Throws if it does not fit. */
+  placeOnExit(exit: MapExit, layout: TileLayout): PlacedTile {
+    if (!this.canPlace(exit, layout)) {
+      throw new Error(`Tile ${layout.templateId} does not fit on exit ${exit.dir}`);
+    }
+    this.connected.add(exitKey(exit.tile.tx, exit.tile.tz, exit.dir));
+    return this.addTile(exit.slot.tx, exit.slot.tz, layout);
+  }
+
   /** Cells from `start` to the castle (both included), following the "next" chain. */
   routeFrom(start: GridPoint): GridPoint[] {
     const route: GridPoint[] = [];
-    let current: GridPoint | null | undefined = start;
+    let current: GridPoint | null | undefined = { x: start.x, z: start.z };
     const limit = this.cells.size + 1;
     while (current) {
       route.push(current);
@@ -125,6 +181,23 @@ export class WorldMap {
       maxZ = Math.max(maxZ, c.z);
     }
     return { minX, maxX, minZ, maxZ };
+  }
+
+  private addTile(tx: number, tz: number, layout: TileLayout): PlacedTile {
+    const key = slotKey(tx, tz);
+    if (this.tiles.has(key)) throw new Error(`Tile slot ${key} is already used`);
+    const tile: PlacedTile = { tx, tz, layout, index: this.tiles.size };
+    this.tiles.set(key, tile);
+
+    const ox = tx * MAP.tileSize;
+    const oz = tz * MAP.tileSize;
+    for (const c of generateTileTerrain(layout, this.rng)) {
+      const cell: GridCell = { ...c, x: ox + c.x, z: oz + c.z };
+      this.cells.set(cellKey(cell.x, cell.z), cell);
+      if (cell.kind === 'castle') this._castle = { x: cell.x, z: cell.z };
+    }
+    this.rebuildPathTree();
+    return tile;
   }
 
   /** Breadth-first search from the castle over path cells. */

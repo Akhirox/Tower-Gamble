@@ -7,6 +7,7 @@ import {
   type PathIndex,
   type Tower,
 } from '../core/towers';
+import { MAP } from '../data/map';
 import { TARGET_MODE_LABELS, TARGET_MODES, TOWERS, type TargetMode } from '../data/towers';
 
 export interface TowerPanelCallbacks {
@@ -137,7 +138,7 @@ export class TowerPanel {
       <dl class="tower-panel__stats">
         <div><dt>Dégâts</dt><dd>${fmt(s.damage)} <small>${dmgType}</small></dd></div>
         <div><dt>Cadence</dt><dd>${fmt(s.fireRate)} /s</dd></div>
-        <div><dt>Portée</dt><dd>${s.globalRange ? 'Toute la carte' : `${fmt(s.range)} cases`}</dd></div>
+        <div><dt>Portée</dt><dd>${s.globalRange ? 'Toute la carte' : `${fmt(s.range)} cases`}${tower.h > 0 && !s.globalRange ? ` <small>+${Math.round(tower.h * MAP.rangeBonusPerHeight * 100)} % hauteur</small>` : ''}</dd></div>
         <div><dt>Ennemis tués</dt><dd>${tower.kills}</dd></div>
       </dl>
       ${extras.length ? `<div class="tower-panel__extras">${extras.map((e) => `<span>${e}</span>`).join('')}</div>` : ''}

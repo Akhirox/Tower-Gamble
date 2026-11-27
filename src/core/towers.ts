@@ -5,6 +5,7 @@ import {
   type TargetMode,
   type TowerId,
 } from '../data/towers';
+import { MAP } from '../data/map';
 import type { DamageType } from '../data/enemies';
 import { remainingDistance, type Enemy } from './enemies';
 
@@ -26,6 +27,8 @@ export interface Tower {
   /** Upgrade level of path A and path B (0..3). */
   levels: [number, number];
   targetMode: TargetMode;
+  /** Height level of the cell the tower stands on (range bonus). */
+  readonly h: number;
 }
 
 /** Final stats of a tower once its upgrades are applied. */
@@ -49,7 +52,7 @@ export interface TowerStats {
   readonly globalRange: boolean;
 }
 
-export function createTower(id: number, type: TowerId, x: number, z: number): Tower {
+export function createTower(id: number, type: TowerId, x: number, z: number, h = 0): Tower {
   return {
     id,
     type,
@@ -61,11 +64,13 @@ export function createTower(id: number, type: TowerId, x: number, z: number): To
     kills: 0,
     invested: TOWERS[type].cost,
     levels: [0, 0],
+    h,
     targetMode: 'first',
   };
 }
 
-export function computeStats(type: TowerId, levels: readonly [number, number]): TowerStats {
+/** Stats with upgrades applied. `h` = height level of the tower cell (+range per level). */
+export function computeStats(type: TowerId, levels: readonly [number, number], h = 0): TowerStats {
   const def = TOWERS[type];
   let damage = def.damage;
   let fireRateMult = 1;
@@ -100,7 +105,7 @@ export function computeStats(type: TowerId, levels: readonly [number, number]): 
   return {
     damage,
     fireRate: def.fireRate * fireRateMult,
-    range,
+    range: range * (1 + MAP.rangeBonusPerHeight * h),
     damageType: def.damageType,
     attack: def.attack,
     projectileSpeed: def.projectileSpeed,
@@ -119,7 +124,7 @@ export function computeStats(type: TowerId, levels: readonly [number, number]): 
 }
 
 export function towerStats(tower: Tower): TowerStats {
-  return computeStats(tower.type, tower.levels);
+  return computeStats(tower.type, tower.levels, tower.h);
 }
 
 /** Price of the next level on a path (level = the level being bought, 1..3). */

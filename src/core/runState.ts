@@ -8,6 +8,7 @@ import {
   type TargetMode,
   type TowerId,
 } from '../data/towers';
+import { MAP } from '../data/map';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
 import { stepProjectile, type HitPayload, type Projectile } from './combat/projectiles';
 import {
@@ -18,8 +19,9 @@ import {
   type Enemy,
 } from './enemies';
 import { createGameEventBus, type GameEventBus } from './events';
-import { createFixedMap } from './map/fixedMap';
-import { isPathKind, type GridPoint } from './map/grid';
+import { createStartMap, expandRandomly } from './map/expansion';
+import { isBlocked, isPathKind, type GridPoint } from './map/grid';
+import type { PlacedTile } from './map/worldMap';
 import type { WorldMap } from './map/worldMap';
 import { createRunRng, normalizeSeed, type RunRng } from './rng';
 import {
@@ -38,7 +40,8 @@ import { buildSpawnSchedule, generateWave, type SpawnEntry } from './waves';
 /** prep = between waves (build), wave = enemies on the field. */
 export type GamePhase = 'prep' | 'wave' | 'victory' | 'defeat';
 
-export type PlaceError = 'gameOver' | 'locked' | 'noCell' | 'path' | 'occupied' | 'gold';
+export type PlaceError =
+  'gameOver' | 'locked' | 'noCell' | 'path' | 'blocked' | 'occupied' | 'gold';
 export type UpgradeError = 'gameOver' | 'noTower' | 'max' | 'locked' | 'gold';
 
 export interface RunOptions {
@@ -48,6 +51,8 @@ export interface RunOptions {
   map?: (rng: RunRng) => WorldMap;
   /** Towers available at the start (default: data/towers STARTING_TOWERS). */
   towers?: readonly TowerId[];
+  /** Grow the map by one random tile every MAP.autoExpandEvery waves (default true). */
+  autoExpand?: boolean;
 }
 
 /**
@@ -82,6 +87,7 @@ export class Run {
   private scheduleIndex = 0;
   private nextId = 1;
   private readonly towersByCell = new Map<string, Tower>();
+  private readonly autoExpand: boolean;
 
   constructor(seed: number | string, options: RunOptions = {}) {
     this.seed = normalizeSeed(seed);
@@ -89,7 +95,8 @@ export class Run {
     this.events = options.events ?? createGameEventBus();
     this.fixedWaves = options.waves;
     this.totalWaves = options.waves?.length ?? WAVE_GEN.totalWaves;
-    this.map = (options.map ?? ((rng) => createFixedMap(rng.map)))(this.rng);
+    this.map = (options.map ?? ((rng) => createStartMap(rng.map)))(this.rng);
+    this.autoExpand = options.autoExpand ?? true;
     for (const t of options.towers ?? STARTING_TOWERS) this.unlockedTowers.add(t);
     this.prepareNextWave();
     this.events.emit('runStarted', { seed: this.seed });
@@ -125,6 +132,7 @@ export class Run {
     const cell = this.map.getCell(x, z);
     if (!cell) return 'noCell';
     if (isPathKind(cell.kind)) return 'path';
+    if (isBlocked(cell)) return 'blocked';
     if (this.towerAt(x, z)) return 'occupied';
     if (this.gold < TOWERS[type].cost) return 'gold';
     return null;
@@ -133,7 +141,8 @@ export class Run {
   placeTower(type: TowerId, x: number, z: number): Tower | PlaceError {
     const error = this.checkPlacement(type, x, z);
     if (error) return error;
-    const tower = createTower(this.nextId++, type, x, z);
+    const h = this.map.getCell(x, z)?.h ?? 0;
+    const tower = createTower(this.nextId++, type, x, z, h);
     this.towers.push(tower);
     this.towersByCell.set(`${x},${z}`, tower);
     this.addGold(-TOWERS[type].cost);
@@ -470,8 +479,25 @@ export class Run {
       this.events.emit('gameOver', { result: 'victory', wave: this.wave });
     } else {
       this.phase = 'prep';
+      // Grow the map before generating the next wave: new portals raise its budget.
+      if (this.autoExpand && this.wave % MAP.autoExpandEvery === 0) this.expandMap();
       this.prepareNextWave();
     }
+  }
+
+  /** Adds one random tile to the map (auto-expansion, or the debug key). */
+  expandMap(): PlacedTile | null {
+    const tile = expandRandomly(this.map, this.rng.map);
+    if (!tile) return null;
+    this.events.emit('tilePlaced', {
+      tx: tile.tx,
+      tz: tile.tz,
+      index: tile.index,
+      type: tile.layout.type,
+    });
+    // The next wave preview must account for new portals.
+    if (this.phase === 'prep' && this.nextWave && !this.fixedWaves) this.prepareNextWave();
+    return tile;
   }
 
   private addGold(delta: number): void {
