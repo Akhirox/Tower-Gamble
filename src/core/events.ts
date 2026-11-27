@@ -3,7 +3,7 @@
  * Add new events to {@link GameEvents} as phases introduce them.
  */
 import type { EnemyId } from '../data/enemies';
-import type { TileType } from '../data/map';
+import type { DecorId, TileType } from '../data/map';
 import type { TowerId } from '../data/towers';
 
 export type GameOverResult = 'victory' | 'defeat';
@@ -28,6 +28,7 @@ export interface GameEvents {
   explosion: { x: number; z: number; radius: number };
   /** A tile was added to the map (tile coordinates). */
   tilePlaced: { tx: number; tz: number; index: number; type: TileType };
+  decorCleared: { x: number; z: number; decor: DecorId; cost: number };
   gameOver: { result: GameOverResult; wave: number };
 }
 

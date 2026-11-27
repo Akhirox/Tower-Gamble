@@ -8,7 +8,7 @@ import {
   type TargetMode,
   type TowerId,
 } from '../data/towers';
-import { MAP } from '../data/map';
+import { DECOR, MAP, type DecorId } from '../data/map';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
 import { stepProjectile, type HitPayload, type Projectile } from './combat/projectiles';
 import {
@@ -42,6 +42,7 @@ export type GamePhase = 'prep' | 'wave' | 'victory' | 'defeat';
 
 export type PlaceError =
   'gameOver' | 'locked' | 'noCell' | 'path' | 'blocked' | 'occupied' | 'gold';
+export type ClearError = 'gameOver' | 'noDecor' | 'notClearable' | 'gold';
 export type UpgradeError = 'gameOver' | 'noTower' | 'max' | 'locked' | 'gold';
 
 export interface RunOptions {
@@ -212,6 +213,28 @@ export class Run {
   debugKillAll(): void {
     for (const e of this.enemies) if (e.alive) this.killEnemy(e, 0);
     this.cleanup();
+  }
+
+  checkClearDecor(x: number, z: number): ClearError | null {
+    if (this.isOver) return 'gameOver';
+    const decor = this.map.getCell(x, z)?.decor;
+    if (!decor) return 'noDecor';
+    const cost = DECOR[decor].clearCost;
+    if (cost === undefined) return 'notClearable';
+    if (this.gold < cost) return 'gold';
+    return null;
+  }
+
+  /** Pays to remove a decor element (cut a tree) so the cell becomes buildable. */
+  clearDecor(x: number, z: number): ClearError | null {
+    const error = this.checkClearDecor(x, z);
+    if (error) return error;
+    const decor = this.map.getCell(x, z)?.decor as DecorId;
+    const cost = DECOR[decor].clearCost as number;
+    this.map.removeDecor(x, z);
+    this.addGold(-cost);
+    this.events.emit('decorCleared', { x, z, decor, cost });
+    return null;
   }
 
   /** Debug: unlocks every tower. */

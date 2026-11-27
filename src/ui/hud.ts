@@ -91,14 +91,14 @@ export class Hud {
 
     const controls = el('div', 'hud__controls');
     this.pauseBtn.title = 'Pause (Espace)';
-    this.speedBtn.title = 'Vitesse (F)';
+    this.speedBtn.title = 'Vitesse ×1 / ×2 / ×4 (F pendant une vague)';
     this.pauseBtn.addEventListener('click', () => cb.onTogglePause());
     this.speedBtn.addEventListener('click', () => cb.onCycleSpeed());
     controls.append(this.pauseBtn, this.speedBtn);
 
     const waveBox = el('div', 'hud__wave');
     this.startBtn.addEventListener('click', () => cb.onStartWave());
-    this.startBtn.title = 'Lancer la vague (Entrée)';
+    this.startBtn.title = 'Lancer la vague (F ou Entrée)';
     waveBox.append(this.waveInfo, this.startBtn);
 
     const build = el('div', 'hud__build');
@@ -120,7 +120,7 @@ export class Hud {
     const help = this.help;
     help.innerHTML = `<kbd>ZQSD</kbd> ou glisser : déplacer · <kbd>Molette</kbd> : zoom ·
        <kbd>A</kbd>/<kbd>E</kbd> : rotation · <kbd>C</kbd> : recentrer ·
-       Clic sur une tour : l’améliorer · <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler ·
+       Clic sur une tour : l’améliorer · Clic sur un arbre : l’abattre · <kbd>F</kbd> : lancer la vague / vitesse · <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler ·
        <kbd>H</kbd> : cacher l’aide · <kbd>F1</kbd> : debug`;
 
     this.debug.hidden = true;

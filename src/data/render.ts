@@ -152,3 +152,13 @@ export const LIGHTS = {
   /** Shadow frustum half-size = camera distance * this factor. */
   shadowExtentPerDistance: 0.85,
 } as const;
+
+/** Tree-felling effect. */
+export const TREE_FELL = {
+  /** Seconds for the tree to tip over (accelerating). */
+  fallDuration: 0.7,
+  /** Seconds to sink and fade once on the ground. */
+  fadeDuration: 0.5,
+  /** Wood chips flying off the stump. */
+  chips: 8,
+} as const;

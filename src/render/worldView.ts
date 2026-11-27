@@ -9,6 +9,7 @@ import { GridSpace } from './coords';
 import { EnemyViews } from './enemyViews';
 import { FxView } from './fx';
 import { PathArrows } from './pathArrows';
+import { TreeFellFx } from './treeFellFx';
 import { MAP } from '../data/map';
 import { computeStats, type Tower } from '../core/towers';
 import { CellHighlight } from './picking';
@@ -33,6 +34,9 @@ export class WorldView {
   private readonly arrows: PathArrows;
   private readonly portalGroup = new THREE.Group();
   private readonly offTile: () => void;
+  private readonly offDecor: () => void;
+  private readonly treeFell: TreeFellFx;
+  private readonly cameraPosition = new THREE.Vector3(0, 20, 20);
   private time = 0;
 
   constructor(
@@ -57,11 +61,19 @@ export class WorldView {
     this.fx = new FxView(run.events, this.space, heightAt);
     this.arrows = new PathArrows(map, this.space);
     this.offTile = run.events.on('tilePlaced', ({ tx, tz }) => this.onTilePlaced(tx, tz));
+    this.treeFell = new TreeFellFx(this.space);
+    this.offDecor = run.events.on('decorCleared', ({ x, z }) => {
+      const cell = map.getCell(x, z);
+      if (!cell) return;
+      this.terrain.replaceCell(cell);
+      this.treeFell.spawn(x, z, cell.h, this.cameraPosition);
+    });
     this.refreshPortals();
 
     scene.add(
       this.portalGroup,
       this.arrows.group,
+      this.treeFell.group,
       this.fx.group,
       this.terrain.group,
       this.castle,
@@ -111,6 +123,8 @@ export class WorldView {
   update(alpha: number, dt: number, camera: THREE.Camera): void {
     this.time += dt;
     this.terrain.update(dt);
+    this.treeFell.update(dt);
+    this.cameraPosition.copy(camera.position);
     for (const p of this.portals) p.update(this.time);
     this.towers.sync(this.run.towers, dt);
     this.enemies.sync(this.run.enemies, alpha, this.time, camera);
@@ -180,6 +194,8 @@ export class WorldView {
     this.fx.dispose();
     this.arrows.dispose();
     this.offTile();
+    this.offDecor();
+    this.treeFell.dispose();
     this.portalGroup.removeFromParent();
   }
 }

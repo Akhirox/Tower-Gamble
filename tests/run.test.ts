@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Run } from '../src/core/runState';
 import { ECONOMY } from '../src/data/economy';
+import { DECOR } from '../src/data/map';
 import { ENEMIES } from '../src/data/enemies';
 import { TOWERS } from '../src/data/towers';
 import type { WaveDef } from '../src/data/waves';
@@ -61,6 +62,44 @@ describe('Run basics', () => {
     const refund = run.sellTower(tower.id);
     expect(refund).toBe(Math.floor(invested * 0.7));
     expect(run.towerAt(spot.x, spot.z)).toBeUndefined();
+  });
+});
+
+describe('Decor', () => {
+  it('a tree blocks building until it is cut for its price', () => {
+    const run = new Run(1);
+    let tree = run.map.cellList.find((c) => c.decor === 'tree');
+    for (let i = 0; !tree && i < 20; i++) {
+      run.expandMap();
+      tree = run.map.cellList.find((c) => c.decor === 'tree');
+    }
+    if (!tree) throw new Error('No tree found');
+    expect(run.placeTower('crossbow', tree.x, tree.z)).toBe('blocked');
+    const cost = DECOR.tree.clearCost!;
+    const cleared: unknown[] = [];
+    run.events.on('decorCleared', (e) => cleared.push(e));
+
+    run.gold = cost - 1;
+    expect(run.clearDecor(tree.x, tree.z)).toBe('gold');
+    run.gold = 500;
+    expect(run.clearDecor(tree.x, tree.z)).toBeNull();
+    expect(run.gold).toBe(500 - cost);
+    expect(run.map.getCell(tree.x, tree.z)?.decor).toBeUndefined();
+    expect(cleared).toEqual([{ x: tree.x, z: tree.z, decor: 'tree', cost }]);
+    expect(typeof run.placeTower('crossbow', tree.x, tree.z)).toBe('object');
+    expect(run.clearDecor(tree.x, tree.z)).toBe('noDecor');
+  });
+
+  it('boulders and graves cannot be removed', () => {
+    const run = new Run(2);
+    let rock = run.map.cellList.find((c) => c.decor === 'boulder' || c.decor === 'grave');
+    for (let i = 0; !rock && i < 30; i++) {
+      run.expandMap();
+      rock = run.map.cellList.find((c) => c.decor === 'boulder' || c.decor === 'grave');
+    }
+    if (!rock) throw new Error('No boulder/grave found');
+    run.gold = 1000;
+    expect(run.clearDecor(rock.x, rock.z)).toBe('notClearable');
   });
 });
 

@@ -15,6 +15,7 @@ import { WorldView } from './render/worldView';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
 import { TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
+import { CLEAR_ERRORS, DecorPanel } from './ui/decorPanel';
 
 const appEl = document.getElementById('app');
 const uiEl = document.getElementById('ui');
@@ -29,7 +30,7 @@ const PLACE_ERRORS: Record<PlaceError, string> = {
   locked: 'Cette tour n’est pas encore débloquée',
   noCell: 'Hors de la carte',
   path: 'Impossible de construire sur le chemin',
-  blocked: 'Cette case est occupée par le décor',
+  blocked: 'Case occupée par le décor (clique sur un arbre pour l’abattre)',
   occupied: 'Il y a déjà une tour ici',
   gold: "Pas assez d'or",
 };
@@ -43,6 +44,8 @@ interface Session {
   building: TowerId | null;
   /** Id of the tower whose panel is open, or null. */
   selectedId: number | null;
+  /** Decor cell (tree) whose panel is open, or null. */
+  selectedDecor: { x: number; z: number } | null;
   hovered: GridCell | undefined;
   cleanup: (() => void)[];
 }
@@ -58,6 +61,7 @@ const hud = new Hud(uiEl, {
     endSession();
     hud.hide();
     panel.update(null as unknown as Run, undefined);
+    decorPanel.update(null, undefined);
     menu.show();
   },
 });
@@ -74,6 +78,18 @@ const panel = new TowerPanel(uiEl, {
   onTargetMode: (id, mode) => session?.run.setTargetMode(id, mode),
   onClose: () => {
     if (session) session.selectedId = null;
+  },
+});
+
+const decorPanel = new DecorPanel(uiEl, {
+  onClear: (x, z) => {
+    if (!session) return;
+    const error = session.run.clearDecor(x, z);
+    if (error) hud.toast(CLEAR_ERRORS[error]);
+    else session.selectedDecor = null;
+  },
+  onClose: () => {
+    if (session) session.selectedDecor = null;
   },
 });
 
@@ -129,6 +145,7 @@ function startSession(seed: number): void {
       if (session) {
         session.building = null;
         session.selectedId = null;
+        session.selectedDecor = null;
       }
       const kills = run.towers.reduce((sum, t) => sum + t.kills, 0);
       hud.showEnd(result, {
@@ -148,6 +165,7 @@ function startSession(seed: number): void {
     loop,
     building: null,
     selectedId: null,
+    selectedDecor: null,
     hovered: undefined,
     cleanup,
   };
@@ -176,7 +194,10 @@ function startWave(): void {
 function selectBuild(type: TowerId): void {
   if (!session || session.run.isOver || !session.run.unlockedTowers.has(type)) return;
   session.building = session.building === type ? null : type;
-  if (session.building) session.selectedId = null;
+  if (session.building) {
+    session.selectedId = null;
+    session.selectedDecor = null;
+  }
 }
 
 /** Left click on the map: place the tower being built, or select/deselect a tower. */
@@ -197,12 +218,15 @@ function onMapClick(): void {
   }
   const tower = cell ? session.run.towerAt(cell.x, cell.z) : undefined;
   session.selectedId = tower ? tower.id : null;
+  // Clicking a tree (or other decor) opens the panel to remove it.
+  session.selectedDecor = !tower && cell?.decor ? { x: cell.x, z: cell.z } : null;
 }
 
 function cancel(): void {
   if (!session) return;
   session.building = null;
   session.selectedId = null;
+  session.selectedDecor = null;
 }
 
 const keysDown = new Set<string>();
@@ -230,7 +254,9 @@ window.addEventListener('keydown', (e) => {
       startWave();
       break;
     case 'KeyF':
-      loop.cycleSpeed();
+      // Between waves F launches the next one; during a wave it changes the speed.
+      if (run.phase === 'prep') startWave();
+      else loop.cycleSpeed();
       break;
     case 'Escape':
       cancel();
@@ -278,6 +304,11 @@ function frame(now: number): void {
     view.update(loop.paused || run.isOver ? 1 : loop.alpha, dt, ctx.camera);
     view.showHover(session.hovered, dt, session.building, selected);
     panel.update(run, selected);
+    const decorCell = session.selectedDecor
+      ? run.map.getCell(session.selectedDecor.x, session.selectedDecor.z)
+      : undefined;
+    if (!decorCell?.decor) session.selectedDecor = null;
+    decorPanel.update(run, decorCell);
     hud.update(dt, {
       run,
       paused: loop.paused,

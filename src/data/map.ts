@@ -36,10 +36,12 @@ export interface DecorDef {
   /** Chance per terrain cell (checked in this order, first hit wins). */
   readonly chance: number;
   readonly blocking: boolean;
+  /** Gold to clear it (cut the tree…). Absent = cannot be removed. */
+  readonly clearCost?: number;
 }
 
 export const DECOR: Record<DecorId, DecorDef> = {
-  tree: { name: 'Arbre', chance: 0.09, blocking: true },
+  tree: { name: 'Arbre', chance: 0.09, blocking: true, clearCost: 30 },
   boulder: { name: 'Rocher', chance: 0.035, blocking: true },
   grave: { name: 'Pierre tombale', chance: 0.015, blocking: true },
   flowers: { name: 'Fleurs', chance: 0.06, blocking: false },

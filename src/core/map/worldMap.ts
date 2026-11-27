@@ -83,6 +83,16 @@ export class WorldMap {
     return this.cells.get(cellKey(x, z));
   }
 
+  /** Removes the decor of a cell. Returns the new cell, or undefined if there was none. */
+  removeDecor(x: number, z: number): GridCell | undefined {
+    const key = cellKey(x, z);
+    const cell = this.cells.get(key);
+    if (!cell?.decor) return undefined;
+    const cleared: GridCell = { x: cell.x, z: cell.z, h: cell.h, kind: cell.kind };
+    this.cells.set(key, cleared);
+    return cleared;
+  }
+
   /** Next path cell toward the castle; null on the castle itself; undefined if not a path. */
   nextOf(x: number, z: number): GridPoint | null | undefined {
     return this.next.get(cellKey(x, z));

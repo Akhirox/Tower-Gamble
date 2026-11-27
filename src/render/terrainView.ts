@@ -17,6 +17,27 @@ function hash(x: number, z: number, salt = 0): number {
   return s - Math.floor(s); // [0, 1)
 }
 
+/**
+ * Small random offset, rotation and size of the decor on a cell, so decor doesn't look
+ * gridded. Deterministic per cell (shared with the tree-felling effect).
+ */
+export function decorPlacement(
+  x: number,
+  z: number,
+): { ox: number; oz: number; rot: number; scale: number } {
+  return {
+    ox: (hash(x, z, 1) - 0.5) * 0.3,
+    oz: (hash(x, z, 2) - 0.5) * 0.3,
+    rot: hash(x, z, 3) * Math.PI * 2,
+    scale: 0.8 + hash(x, z, 4) * 0.45,
+  };
+}
+
+/** Leaf colour of the tree on a cell (shared with the tree-felling effect). */
+export function treeLeafColor(x: number, z: number): THREE.Color {
+  return new THREE.Color(COLORS.treeLeaves).multiplyScalar(0.85 + hash(x, z, 5) * 0.3);
+}
+
 function easeOutBack(t: number): number {
   const c1 = TILE_ANIM.overshoot;
   const c3 = c1 + 1;
@@ -109,6 +130,14 @@ export class TerrainView {
         this.anim.set(cellKey(c.x, c.z), this.time + d * TILE_ANIM.delayPerCell);
       }
     }
+    this.rebuild();
+  }
+
+  /** Replaces a cell that changed (e.g. a tree was cut) and redraws. */
+  replaceCell(cell: GridCell): void {
+    const i = this.cells.findIndex((c) => c.x === cell.x && c.z === cell.z);
+    if (i < 0) return;
+    this.cells[i] = cell;
     this.rebuild();
   }
 
@@ -259,11 +288,7 @@ export class TerrainView {
     top: number,
     wz: number,
   ): void {
-    // Small random offset, rotation and size so decor doesn't look gridded.
-    const ox = (hash(c.x, c.z, 1) - 0.5) * 0.3;
-    const oz = (hash(c.x, c.z, 2) - 0.5) * 0.3;
-    const rot = hash(c.x, c.z, 3) * Math.PI * 2;
-    const scale = 0.8 + hash(c.x, c.z, 4) * 0.45;
+    const { ox, oz, rot, scale } = decorPlacement(c.x, c.z);
     const place = (name: string, color?: THREE.Color, dx = 0, dz = 0, s = scale) => {
       const b = this.batches.get(name) as Batch;
       const m = new THREE.Matrix4().makeRotationY(rot).scale(new THREE.Vector3(s, s, s));
@@ -276,7 +301,7 @@ export class TerrainView {
     switch (decor) {
       case 'tree':
         place('tree:trunk');
-        place('tree:leaves', tint(COLORS.treeLeaves, 5));
+        place('tree:leaves', treeLeafColor(c.x, c.z));
         break;
       case 'boulder':
         place('boulder', tint(COLORS.boulder, 6));
