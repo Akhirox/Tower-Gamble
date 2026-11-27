@@ -2074,3 +2074,10 @@ body {
   font-weight: 800;
   color: #8af0a8;
 }
+
+.biome-select__test {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #7fd8ff;
+}

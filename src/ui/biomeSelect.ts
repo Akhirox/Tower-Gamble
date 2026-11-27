@@ -1,11 +1,22 @@
 import { isBiomeUnlocked, maxThreatUnlocked, type MetaState } from '../core/meta';
 import { clampThreat, threatModifiers } from '../core/threat';
 import { BIOME_ORDER, BIOMES, type BiomeId } from '../data/biomes';
+import { PLAYTEST } from '../data/playtest';
 import { MAX_THREAT, THREAT_LEVELS } from '../data/threat';
 
 export interface BiomeChoice {
   readonly biome: BiomeId;
   readonly threat: number;
+}
+
+/** Unlocked biome (or any playable one while the playtest switch is on). */
+function canPickBiome(state: MetaState, id: BiomeId): boolean {
+  return PLAYTEST.unlockAllBiomes ? BIOMES[id].playable : isBiomeUnlocked(state, id);
+}
+
+/** Highest Threat level that can be chosen (all of them while the playtest switch is on). */
+function maxPickableThreat(state: MetaState, id: BiomeId): number {
+  return PLAYTEST.unlockAllBiomes ? MAX_THREAT : maxThreatUnlocked(state, id);
 }
 
 /** "×1,25" */
@@ -34,15 +45,15 @@ export class BiomeSelect {
       else if (action === 'start') this.cb.onStart(this.choice);
       else if (action === 'biome' && el.dataset.biome) {
         const biome = el.dataset.biome as BiomeId;
-        if (!isBiomeUnlocked(this.state, biome)) return;
+        if (!canPickBiome(this.state, biome)) return;
         this.choice = {
           biome,
-          threat: Math.min(this.choice.threat, maxThreatUnlocked(this.state, biome)),
+          threat: Math.min(this.choice.threat, maxPickableThreat(this.state, biome)),
         };
         this.render();
       } else if (action === 'threat' && el.dataset.threat) {
         const threat = clampThreat(Number(el.dataset.threat));
-        if (threat > maxThreatUnlocked(this.state, this.choice.biome)) return;
+        if (threat > maxPickableThreat(this.state, this.choice.biome)) return;
         this.choice = { ...this.choice, threat };
         this.render();
       }
@@ -58,10 +69,10 @@ export class BiomeSelect {
   show(state: MetaState): void {
     this.state = state;
     // The saved progress may have changed since the last visit.
-    if (!isBiomeUnlocked(state, this.choice.biome)) this.choice = { biome: 'plains', threat: 0 };
+    if (!canPickBiome(state, this.choice.biome)) this.choice = { biome: 'plains', threat: 0 };
     this.choice = {
       ...this.choice,
-      threat: Math.min(this.choice.threat, maxThreatUnlocked(state, this.choice.biome)),
+      threat: Math.min(this.choice.threat, maxPickableThreat(state, this.choice.biome)),
     };
     this.element.hidden = false;
     this.render();
@@ -76,7 +87,7 @@ export class BiomeSelect {
     if (!s) return;
     const cards = BIOME_ORDER.map((id, i) => {
       const b = BIOMES[id];
-      const open = isBiomeUnlocked(s, id);
+      const open = canPickBiome(s, id);
       const rec = s.biomes[id];
       const previous = BIOME_ORDER[i - 1];
       const lock = !b.playable
@@ -99,7 +110,7 @@ export class BiomeSelect {
     }).join('');
 
     const biome = BIOMES[this.choice.biome];
-    const maxOpen = maxThreatUnlocked(s, this.choice.biome);
+    const maxOpen = maxPickableThreat(s, this.choice.biome);
     const threats = THREAT_LEVELS.map((t, i) => {
       const open = i <= maxOpen;
       const title = open
@@ -120,6 +131,7 @@ export class BiomeSelect {
     this.element.innerHTML = `
       <div class="camp__panel">
         <h2 class="camp__title">🗺️ Choisissez votre champ de bataille</h2>
+        ${PLAYTEST.unlockAllBiomes ? '<p class="biome-select__test">🧪 Mode test : tous les biomes et niveaux de Menace sont ouverts.</p>' : ''}
         <div class="biome-cards">${cards}</div>
         <div class="biome-detail">
           <h3>${biome.icon} ${biome.name}</h3>
