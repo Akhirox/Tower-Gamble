@@ -357,6 +357,40 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 - **Doublons** : un bonus déjà au niveau maximum est remplacé par des Crânes (la moitié du prix du coffre). Jamais de tirage « perdu ».
 - **Option sûre** : chaque bonus peut aussi s'acheter directement, sans hasard, pour 2 × le prix du coffre par niveau (Commun), ×3 (Rare), ×4 (Épique), ×6 (Légendaire).
 
+### 3.13 🗺️ BIOMES ET NIVEAUX DE MENACE
+> Ajouté après playtest : il faut d'autres niveaux. Le choix retenu : 3 biomes séparés, chacun avec plusieurs niveaux de difficulté, débloqués en réussissant le précédent.
+
+- **Une partie = un biome** (20 vagues, comme aujourd'hui). La carte reste générée par tuiles, mais chaque biome a son ambiance, ses tuiles spéciales, ses ennemis et son boss.
+- Les tours, la forge, les paris, la machine à sous, les reliques et le Camp sont **les mêmes dans tous les biomes** : on change de défi, pas de règles.
+
+| Biome | Ambiance | Tuiles spéciales | Nouveaux ennemis | Boss (vague 20) |
+|---|---|---|---|---|
+| 🌾 **Plaine des gobelins** (le niveau actuel) | Herbe, forêts | Arbres, filons d'or, ruines, autels | — (gobelins, loups, orcs, chamans, trolls) | Chef de guerre |
+| 🐸 **Marais des trolls** | Eau sombre, brume, roseaux | **Tourbière** (case non constructible) · **Îlot** (une tour posée dessus gagne +15 % de portée) · **Nappe de brume** (−15 % de portée pour les tours dedans) | **Crapaud bondissant** (rapide, saute quelques cases de temps en temps) · **Troll des marais** (régénère beaucoup ; la brûlure empêche sa régénération) · **Sorcière des marais** (soigne ses voisins et leur donne un bouclier magique) | **Roi troll** : se régénère vite ; à sa mort, il se divise en 2 trolls des marais |
+| 🏰 **Forteresse orque** | Roche noire, lave, palissades | **Rempart** (une tour posée dessus gagne +1 hauteur, donc plus de portée) · **Coulée de lave** (brûle les ennemis qui passent à côté) · **Forge orque** (comme un autel de forge, pour 1 tour) | **Orc à bouclier** (très blindé, sensible à la magie) · **Bélier** (lent et très résistant ; s'il atteint le château, il enlève 5 PV) · **Tambour de guerre** (accélère ses voisins de 25 %) | **Seigneur de guerre orc** : 2 phases ; à 50 % de PV, il appelle des renforts et devient plus rapide |
+
+- Le premier boss (vague 10) reste le Chef de guerre dans tous les biomes, en version renforcée selon le biome.
+
+**Niveaux de Menace** (la difficulté, dans chaque biome) :
+
+| Menace | Ce qui s'ajoute (cumulatif) | Crânes d'or gagnés |
+|---|---|---|
+| 0 · Normal | — | ×1 |
+| 1 | Ennemis +15 % de PV | ×1,25 |
+| 2 | Tours et améliorations +10 % plus chères | ×1,5 |
+| 3 | Ennemis +10 % de vitesse | ×1,75 |
+| 4 | Château à 15 PV au lieu de 20 | ×2 |
+| 5 | Les boss ont +50 % de PV et la vague 20 est une vague d'élite | ×2,5 |
+
+- Les malus de Menace sont toujours affichés avant de lancer la partie. La Menace ne touche jamais aux probabilités du gambling (garde-fou : les cotes affichées restent vraies).
+- Bonus de biome sur les Crânes d'or : Plaine ×1, Marais ×1,25, Forteresse ×1,5 (cumulé avec la Menace).
+
+**Déblocage** (sauvegardé avec le Camp) :
+- Gagner un biome en Menace *n* débloque la Menace *n + 1* de ce biome.
+- Gagner un biome en Menace 0 débloque le biome suivant (Plaine → Marais → Forteresse), en Menace 0.
+- **Écran de sélection** (après « Nouvelle partie ») : les 3 biomes en cartes (verrouillés = grisés avec la condition affichée), un sélecteur de Menace, et pour chaque biome le meilleur résultat (Menace la plus haute gagnée, meilleure vague).
+- La saisie d'un seed reste possible ; un seed rejoué dans le même biome et la même Menace redonne la même partie.
+
 ---
 
 ## 4. Phases de développement
@@ -537,10 +571,27 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 
 **Terminé quand :** un testeur qui n'a jamais joué comprend les 3 mécaniques de gambling sans explication orale.
 
+### Phase 8b — 🗺️ Biomes et niveaux de Menace (système + Marais des trolls)
+- [ ] Données de biome (`src/data/biomes.ts`) : palette de couleurs, décor, tuiles spéciales, ennemis autorisés et leurs poids, boss. La Plaine actuelle devient le premier biome sans rien changer à son équilibrage.
+- [ ] Niveaux de Menace 0 à 5 (`src/data/threat.ts`) appliqués à la partie (PV et vitesse des ennemis, prix, PV du château, boss), et multiplicateurs de Crânes d'or.
+- [ ] Progression sauvegardée (biomes et Menaces débloqués, meilleurs résultats), avec migration de la sauvegarde existante sans rien perdre.
+- [ ] Écran de sélection du biome et de la Menace, malus affichés, conditions de déblocage affichées.
+- [ ] Biome **Marais des trolls** : ambiance 3D, tuiles Tourbière / Îlot / Brume, Crapaud bondissant, Troll des marais, Sorcière des marais, boss Roi troll.
+- [ ] Tests : déblocages, cumul des malus, multiplicateurs de Crânes, nouveaux ennemis (saut, régénération bloquée par la brûlure, division du Roi troll), déterminisme par biome et Menace.
+
+**Terminé quand :** on peut gagner la Plaine, voir le Marais se débloquer, y jouer une partie complète, et monter en Menace dans un biome.
+
+### Phase 8c — 🏰 Forteresse orque
+- [ ] Ambiance 3D, tuiles Rempart / Coulée de lave / Forge orque.
+- [ ] Orc à bouclier, Bélier, Tambour de guerre, boss Seigneur de guerre orc (2 phases, renforts).
+- [ ] Tests des nouveaux ennemis et tuiles.
+
+**Terminé quand :** les 3 biomes et leurs 6 niveaux de Menace sont jouables et débloquables.
+
 ### Phase 9 — Équilibrage et simulation
 - [ ] **Simulateur headless** (`npm run sim`) qui utilise `src/core/` sans Three.js : il joue N runs avec une IA simple (par ex. une stratégie gloutonne) et exporte un CSV (vague atteinte, or, résultats des paris, des forges et de la machine à sous).
 - [ ] Ajuster les cotes des paris pour que l'espérance soit d'environ +5 à +15 % pour un joueur compétent (le skill doit payer).
-- [ ] Ajuster la difficulté pour qu'un joueur novice atteigne en moyenne les vagues 10 à 14.
+- [ ] Ajuster la difficulté pour qu'un joueur novice atteigne en moyenne les vagues 10 à 14 dans la Plaine en Menace 0, et que chaque biome et chaque Menace soient un cran au-dessus du précédent.
 - [ ] Session de playtest : noter les moments « wow » et les moments « injuste ».
 
 **Terminé quand :** le prototype est envoyé à 3 personnes et que leurs retours sont notés dans `PLAYTEST.md`.
@@ -554,7 +605,7 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 - **Contrats du Diable** : accepter un malus en échange de récompenses ×3.
 - **Séries de paris** : un multiplicateur qui monte à chaque pari gagné d'affilée.
 - Héros (comme dans BTD6) : un Seigneur nain, une Sorcière...
-- Plusieurs biomes (marais des trolls, forteresse orque), chacun avec son boss et ses propres tuiles. Les tuiles de biome pourraient apparaître au fil de l'expansion.
+- Biomes : voir §3.13 et Phases 8b / 8c. Idées de suite : un 4e biome, un mode « Expédition » qui enchaîne les 3 biomes dans une seule longue partie.
 - Génération de l'intérieur des tuiles par Wave Function Collapse, au lieu des gabarits faits à la main.
 - Tuiles qui ne sont pas du chemin (forêts, lacs) posables pour gagner de l'espace de construction sans ajouter de portail.
 - Défis quotidiens avec un seed commun et un classement.
