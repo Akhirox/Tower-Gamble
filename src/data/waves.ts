@@ -17,17 +17,25 @@ export interface WaveDef {
 export const WAVE_GEN = {
   /** Number of waves in a run. Surviving the last one wins. */
   totalWaves: 20,
-  /** Budget = base + perWave * wave. */
-  budgetBase: 4,
-  budgetPerWave: 7,
+  /**
+   * Budget = base + perWave * wave + perWaveSquared * wave².
+   * The squared term keeps the first waves light and makes the difficulty ramp up later.
+   */
+  budgetBase: 3,
+  budgetPerWave: 3,
+  budgetPerWaveSquared: 0.25,
   /** Budget multiplier per extra portal: 1 + extraPortalBonus * (portals - 1). */
   extraPortalBonus: 0.15,
   /** Group size range for normal enemies, and for heavy ones (cost >= heavyCost). */
   groupSize: { min: 3, max: 7 },
   heavyGroupSize: { min: 1, max: 2 },
   heavyCost: 10,
-  /** Seconds between two enemies of the same group. */
-  interval: { min: 0.9, max: 1.4 },
+  /**
+   * Seconds between two enemies of the same group: relaxed on wave 1,
+   * tight on the last wave, blended linearly in between.
+   */
+  intervalFirstWave: { min: 1.5, max: 2.0 },
+  intervalLastWave: { min: 0.6, max: 1.0 },
   /** Waves ending with the boss, which comes alone after the others. */
   bossWaves: [10, 20] as readonly number[],
   boss: 'warlord' as EnemyId,

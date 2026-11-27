@@ -17,7 +17,13 @@ import {
   upgradeBlock,
   upgradeCost,
 } from '../src/core/towers';
-import { buildSpawnSchedule, generateWave, isBossWave, waveBudget } from '../src/core/waves';
+import {
+  buildSpawnSchedule,
+  generateWave,
+  intervalRange,
+  isBossWave,
+  waveBudget,
+} from '../src/core/waves';
 import { ENEMIES, ENEMY_RULES } from '../src/data/enemies';
 import { TOWERS } from '../src/data/towers';
 import { WAVE_GEN, type WaveDef } from '../src/data/waves';
@@ -240,10 +246,19 @@ describe('combat in a run', () => {
 
 describe('wave generator', () => {
   it('budget follows the formula and grows with portals', () => {
-    expect(waveBudget(1, 1)).toBe(WAVE_GEN.budgetBase + WAVE_GEN.budgetPerWave);
-    expect(waveBudget(5, 3)).toBe(
-      Math.round((WAVE_GEN.budgetBase + WAVE_GEN.budgetPerWave * 5) * 1.3),
-    );
+    const raw = (w: number) =>
+      WAVE_GEN.budgetBase + WAVE_GEN.budgetPerWave * w + WAVE_GEN.budgetPerWaveSquared * w * w;
+    expect(waveBudget(1, 1)).toBe(Math.round(raw(1)));
+    expect(waveBudget(5, 3)).toBe(Math.round(raw(5) * 1.3));
+  });
+
+  it('difficulty ramps up: budgets grow faster and faster, spawns get tighter', () => {
+    const b = Array.from({ length: 20 }, (_, i) => waveBudget(i + 1, 1));
+    for (let i = 2; i < b.length; i++) {
+      expect(b[i]! - b[i - 1]!).toBeGreaterThanOrEqual(b[i - 1]! - b[i - 2]! - 1);
+    }
+    expect(b[0]).toBeLessThan(10);
+    expect(intervalRange(1).min).toBeGreaterThan(intervalRange(20).max);
   });
 
   it('spends exactly the budget with unlocked enemies only', () => {

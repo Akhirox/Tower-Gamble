@@ -92,15 +92,48 @@ describe('Full runs', () => {
     expect(bosses).toBe(2);
   });
 
-  it('the plain greedy strategy survives the first waves', () => {
-    const run = new Run(5);
-    while (!run.isOver && run.wave < 5) {
-      spendGold(run);
+  it('the first waves are trivial: crossbows only, average spots, no upgrades, no HP lost', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const run = new Run(seed);
+      const cells = bestCells(run).slice(6);
+      let k = 0;
+      for (let w = 0; w < 3; w++) {
+        while (run.gold >= 100 && cells[k]) {
+          run.placeTower('crossbow', cells[k]!.x, cells[k]!.z);
+          k += 6;
+        }
+        run.startWave();
+        runWave(run);
+      }
+      expect(run.castleHp, `seed ${seed}`).toBe(run.maxCastleHp);
+    }
+  });
+
+  it('a sensible strategy (no extra gold) can win all 20 waves', () => {
+    const run = new Run(3);
+    while (!run.isOver) {
+      spendGold(run, 20);
       run.startWave();
       runWave(run);
     }
-    expect(run.wave).toBe(5);
-    expect(run.castleHp).toBeGreaterThan(0);
+    expect(run.phase).toBe('victory');
+  });
+
+  it('a player who never upgrades eventually loses', () => {
+    const run = new Run(1);
+    const cells = bestCells(run).slice(6);
+    let k = 0;
+    while (!run.isOver) {
+      while (run.gold >= 100 && cells[k]) {
+        const c = cells[k]!;
+        k += 6;
+        run.placeTower('crossbow', c.x, c.z);
+      }
+      run.startWave();
+      runWave(run);
+    }
+    expect(run.phase).toBe('defeat');
+    expect(run.wave).toBeGreaterThanOrEqual(6);
   });
 
   it('is deterministic for a seed and the same actions', () => {

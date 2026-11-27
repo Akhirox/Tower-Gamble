@@ -12,8 +12,19 @@ export interface SpawnEntry {
 
 /** Budget of a wave (ROADMAP 3.3), including the bonus for extra portals. */
 export function waveBudget(wave: number, portals: number): number {
-  const base = WAVE_GEN.budgetBase + WAVE_GEN.budgetPerWave * wave;
+  const base =
+    WAVE_GEN.budgetBase +
+    WAVE_GEN.budgetPerWave * wave +
+    WAVE_GEN.budgetPerWaveSquared * wave * wave;
   return Math.round(base * (1 + WAVE_GEN.extraPortalBonus * Math.max(0, portals - 1)));
+}
+
+/** Spawn interval range for a wave, blended from the first to the last wave. */
+export function intervalRange(wave: number): { min: number; max: number } {
+  const t = Math.min(1, Math.max(0, (wave - 1) / Math.max(1, WAVE_GEN.totalWaves - 1)));
+  const a = WAVE_GEN.intervalFirstWave;
+  const b = WAVE_GEN.intervalLastWave;
+  return { min: a.min + (b.min - a.min) * t, max: a.max + (b.max - a.max) * t };
 }
 
 export function isBossWave(wave: number): boolean {
@@ -38,7 +49,8 @@ export function generateWave(wave: number, portals: number, rng: RandomStream): 
     const cost = ENEMIES[enemy].cost;
     const size = cost >= WAVE_GEN.heavyCost ? WAVE_GEN.heavyGroupSize : WAVE_GEN.groupSize;
     const count = Math.min(rng.int(size.min, size.max), Math.floor(budget / cost));
-    const interval = Math.round(rng.range(WAVE_GEN.interval.min, WAVE_GEN.interval.max) * 20) / 20;
+    const range = intervalRange(wave);
+    const interval = Math.round(rng.range(range.min, range.max) * 20) / 20;
     groups.push({ enemy, count, interval });
     budget -= count * cost;
   }

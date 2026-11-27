@@ -351,7 +351,15 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 **Terminé quand :** un run de 20 vagues est jouable avec les 3 tours toutes débloquées (option de debug) et les deux boss.
 
 > **Notes de la Phase 2**
-> - **Équilibrage modifié** (dans `src/data/`) : avec les valeurs de §3, la vague 1 envoyait 32 gobelins, impossible à tenir avec l'or de départ. Valeurs actuelles : budget de vague 4 + 7 × vague (au lieu de 20 + 12 ×), intervalle entre ennemis 0,9 à 1,4 s (au lieu de 0,4 à 0,8 s), PV × (1 + 0,08 × (vague − 1)) (au lieu de 0,12), Chef de guerre 1800 PV (au lieu de 3000), or de départ 300 (au lieu de 250), bonus de fin de vague 80 + 15 × vague (au lieu de 50 + 10 ×). À reprendre en Phase 9 avec le simulateur.
+> - **Équilibrage modifié** (dans `src/data/`) : avec les valeurs de §3, la vague 1 envoyait 32 gobelins, impossible à tenir avec l'or de départ. Après un premier playtest (« trop dur dès la vague 2 »), l'objectif est d'avoir des **premières vagues triviales, puis une difficulté qui monte progressivement**. Valeurs actuelles :
+>   - budget de vague 3 + 3 × vague + 0,25 × vague² (6 à la vague 1, 58 à la 10, 163 à la 20), au lieu de 20 + 12 × vague ;
+>   - intervalle entre ennemis de 1,5 à 2 s à la vague 1, puis de 0,6 à 1 s à la vague 20 (au lieu de 0,4 à 0,8 s partout) ;
+>   - arrivée des ennemis repoussée : Loups à la vague 3, Orcs à la 4, Chamans à la 6, Trolls à la 8 ;
+>   - PV × (1 + 0,08 × (vague − 1)) au lieu de 0,12 ;
+>   - Chef de guerre : 800 PV (au lieu de 3000) et 10 dégâts au château (au lieu de 20, qui faisait perdre la partie d'un coup) ;
+>   - or de départ 300 (au lieu de 250), bonus de fin de vague 80 + 15 × vague (au lieu de 50 + 10 ×).
+>
+>   En simulation, un joueur qui n'achète que des Arbalètes sans jamais les améliorer ne perd aucun PV au début, puis perd vers les vagues 8 à 10. Une stratégie raisonnable gagne les 20 vagues. À affiner en Phase 9 avec le simulateur.
 > - Pour l'instant, les 3 tours sont disponibles dès le départ (`STARTING_TOWERS`). La Phase 3b repassera à l'Arbalète seule, débloquée ensuite par les cartes.
 > - La map fixe passe à 6 tuiles (environ 40 cases de chemin) pour laisser de la place aux 20 vagues.
 > - Reste à faire : le bouton « Lancer la vague en avance » (+10 % d'or, §3.3) et le ciblage manuel du Mortier niveau 3 (pour l'instant, il tire automatiquement n'importe où sur la carte).
