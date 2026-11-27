@@ -65,10 +65,17 @@ export const TILE_DECK = {
   /** The map grows by one chosen tile after every N waves. */
   expandEvery: 2,
   /** Type weights for common/uncommon/rare tiles (crossroads only comes as a rare). */
-  typeWeights: { straight: 30, turn: 30, serpent: 20, fork: 12, crossroads: 0 } as Record<
+  typeWeights: { straight: 16, turn: 36, serpent: 22, fork: 12, crossroads: 0 } as Record<
     ExpansionType,
     number
   >,
+  /** Every set of offers contains at least one Turn (when one fits). */
+  guaranteeTurn: true,
+  /**
+   * After this many tiles in a row that go straight through (entry and exit facing each
+   * other), Straight tiles are no longer offered until the path bends again.
+   */
+  maxStraightStreak: 2,
   /** A rare tile is a Crossroads with this chance, otherwise a tile with 2 features. */
   rareCrossroadsChance: 0.5,
   /** Features per rarity (rare non-crossroads and legendary use their own rules below). */

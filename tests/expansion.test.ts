@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { drawCards } from '../src/core/cards';
 import { createStartMap } from '../src/core/map/expansion';
 import { isBlocked } from '../src/core/map/grid';
-import { drawOffer, placementsForType, rerollCost } from '../src/core/map/tileDeck';
-import { orientTemplate } from '../src/core/map/tile';
+import {
+  drawOffer,
+  drawOffers,
+  placementsForType,
+  rerollCost,
+  straightStreak,
+} from '../src/core/map/tileDeck';
+import { OPPOSITE, orientTemplate } from '../src/core/map/tile';
 import { TEMPLATES_BY_TYPE } from '../src/core/map/tileTemplates';
 import { RandomStream } from '../src/core/rng';
 import { Run } from '../src/core/runState';
@@ -261,5 +267,38 @@ describe('roguelite loop', () => {
   it('greedy helper always resolves choices', () => {
     const run = reachTileChoice(8);
     expect(nextWave(run)).toBe(true);
+  });
+});
+
+describe('fewer long straight lines', () => {
+  it('every set of offers contains a visible Turn when one fits', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const rng = new RandomStream(seed);
+      const map = createStartMap(rng);
+      const offers = drawOffers(map, rng);
+      expect(
+        offers.some((o) => o.type === 'turn' && !o.mystery),
+        `seed ${seed}`,
+      ).toBe(true);
+    }
+  });
+
+  it('after 2 straight-through tiles in a row, no Straight tile is offered', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const rng = new RandomStream(seed);
+      const map = createStartMap(rng); // castle + 1 straight = streak 1
+      const exit = map.openExits()[0]!;
+      map.placeOnExit(exit, orientTemplate(TEMPLATES_BY_TYPE.straight[0]!, OPPOSITE[exit.dir]));
+      expect(straightStreak(map)).toBeGreaterThanOrEqual(2);
+      for (const o of drawOffers(map, rng)) expect(o.type).not.toBe('straight');
+    }
+  });
+
+  it('a turn breaks the streak', () => {
+    const rng = new RandomStream(1);
+    const map = createStartMap(rng);
+    const exit = map.openExits()[0]!;
+    map.placeOnExit(exit, orientTemplate(TEMPLATES_BY_TYPE.turn[0]!, OPPOSITE[exit.dir]));
+    expect(straightStreak(map)).toBe(0);
   });
 });

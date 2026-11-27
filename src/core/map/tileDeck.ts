@@ -8,7 +8,7 @@ import {
   type Rarity,
 } from '../../data/tiles';
 import type { RandomStream } from '../rng';
-import type { TileLayout } from './tile';
+import { OPPOSITE, type TileLayout } from './tile';
 import { TEMPLATES_BY_TYPE } from './tileTemplates';
 import type { MapExit, TileMeta, WorldMap } from './worldMap';
 
@@ -58,8 +58,14 @@ function drawRarity(rng: RandomStream, mystery: boolean): Rarity {
   );
 }
 
-function drawType(rng: RandomStream, placeable: Set<ExpansionType>): ExpansionType {
-  const entries = EXPANSION_TYPES.filter((t) => placeable.has(t) && TILE_DECK.typeWeights[t] > 0);
+function drawType(
+  rng: RandomStream,
+  placeable: Set<ExpansionType>,
+  noStraight: boolean,
+): ExpansionType {
+  const entries = EXPANSION_TYPES.filter(
+    (t) => placeable.has(t) && TILE_DECK.typeWeights[t] > 0 && !(noStraight && t === 'straight'),
+  );
   if (entries.length === 0) {
     // Only crossroads fits: offer it.
     return rng.pick([...placeable]);
@@ -71,8 +77,23 @@ function drawFeatures(rng: RandomStream, count: number): FeatureId[] {
   return rng.shuffle(FEATURE_ORDER).slice(0, count);
 }
 
-/** Draws one tile offer that is guaranteed to fit somewhere. Null if the map is full. */
-export function drawOffer(map: WorldMap, rng: RandomStream): TileOffer | null {
+/** Tiles placed last that go straight through (single exit facing the entry), in a row. */
+export function straightStreak(map: WorldMap): number {
+  const tiles = [...map.tileList].sort((a, b) => b.index - a.index);
+  let streak = 0;
+  for (const t of tiles) {
+    const { entry, exits } = t.layout;
+    if (!entry || exits.length !== 1 || exits[0] !== OPPOSITE[entry]) break;
+    streak++;
+  }
+  return streak;
+}
+
+/**
+ * Draws one tile offer that is guaranteed to fit somewhere. Null if the map is full.
+ * `noStraight` removes Straight tiles from the draw (after a long straight stretch).
+ */
+export function drawOffer(map: WorldMap, rng: RandomStream, noStraight = false): TileOffer | null {
   const placeable = placeableTypes(map);
   if (placeable.size === 0) return null;
   const mystery = rng.chance(TILE_DECK.mysteryChance);
@@ -90,7 +111,7 @@ export function drawOffer(map: WorldMap, rng: RandomStream): TileOffer | null {
   ) {
     type = 'crossroads';
   } else {
-    type = drawType(rng, placeable);
+    type = drawType(rng, placeable, noStraight);
     features = drawFeatures(rng, TILE_DECK.featuresByRarity[rarity]);
   }
   const cursed = rng.chance(mystery ? TILE_DECK.mysteryCursedChance : TILE_DECK.cursedChance);
@@ -99,12 +120,36 @@ export function drawOffer(map: WorldMap, rng: RandomStream): TileOffer | null {
 
 /** Draws the offers of one expansion (fewer if the map is almost full). */
 export function drawOffers(map: WorldMap, rng: RandomStream): TileOffer[] {
+  const noStraight = straightStreak(map) >= TILE_DECK.maxStraightStreak;
   const out: TileOffer[] = [];
   for (let i = 0; i < TILE_DECK.offers; i++) {
-    const offer = drawOffer(map, rng);
+    const offer = drawOffer(map, rng, noStraight);
     if (offer) out.push(offer);
   }
-  return out;
+  return TILE_DECK.guaranteeTurn ? ensureTurn(map, out) : out;
+}
+
+/**
+ * Makes sure at least one visible offer is a Turn: a visible Straight (or, failing that,
+ * a visible common tile) becomes a Turn, keeping its rarity and features.
+ */
+function ensureTurn(map: WorldMap, offers: TileOffer[]): TileOffer[] {
+  if (offers.some((o) => o.type === 'turn' && !o.mystery)) return offers;
+  if (placementsForType(map, 'turn').length === 0) return offers;
+  // Preference: a Straight, then a common tile, then any visible non-legendary tile.
+  const candidates = [
+    (o: TileOffer) => o.type === 'straight',
+    (o: TileOffer) => o.rarity === 'common',
+    (o: TileOffer) => o.rarity !== 'legendary',
+    () => true,
+  ];
+  let pick = -1;
+  for (const test of candidates) {
+    pick = offers.findIndex((o) => !o.mystery && test(o));
+    if (pick >= 0) break;
+  }
+  if (pick < 0) return offers;
+  return offers.map((o, i) => (i === pick ? { ...o, type: 'turn' as const } : o));
 }
 
 /** Price of the next reroll after `rerolls` rerolls in the same preparation. */
