@@ -14,6 +14,8 @@ import { FORGE, type ForgeStat, type ForgeTier } from '../data/forge';
 import { RELIC_RULES, RELICS, type RelicId } from '../data/relics';
 import { TREASURER, type LootKind } from '../data/loot';
 import { SLOTS, type SlotSymbol } from '../data/slots';
+import { PERK_VALUES } from '../data/meta';
+import { NO_PERKS, type RunPerks, type RunSummary } from './meta';
 import { evaluateSpin, rollSymbol, spinCost, type SlotOutcome } from './slots';
 import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './loot';
 import { rollCost, rollTier, tierOdds } from './forge';
@@ -88,6 +90,8 @@ export interface RunOptions {
   expansion?: 'choice' | 'random' | 'none';
   /** Offer a card every CARD_RULES.every waves (default true). */
   cards?: boolean;
+  /** Permanent Camp bonuses (meta-progression). */
+  perks?: RunPerks;
 }
 
 export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
@@ -155,6 +159,7 @@ export interface RunStats {
   leaked: number;
   treasurers: { spawned: number; killed: number };
   chestsOpened: number;
+  bossesKilled: number;
   slots: { spins: number; goldSpent: number; goldWon: number; triples: number };
   forges: { rolls: number; kept: number; legendaries: number };
 }
@@ -230,6 +235,9 @@ export class Run {
   /** Slot effects waiting for the next wave, and the ones of the current wave. */
   readonly nextWaveModifiers: WaveModifiers = { fireRateBuff: false, curse: false };
   waveModifiers: WaveModifiers = { fireRateBuff: false, curse: false };
+  /** Heritage perk: relics to choose from at the start (blocks the first wave). */
+  relicChoice: RelicId[] | null = null;
+  readonly perks: RunPerks;
   /** Debug: forces the reels of the next spin. */
   debugSlotReels: SlotSymbol[] | null = null;
   readonly stats: RunStats = {
@@ -240,6 +248,7 @@ export class Run {
     leaked: 0,
     treasurers: { spawned: 0, killed: 0 },
     chestsOpened: 0,
+    bossesKilled: 0,
     slots: { spins: 0, goldSpent: 0, goldWon: 0, triples: 0 },
     forges: { rolls: 0, kept: 0, legendaries: 0 },
   };
@@ -267,8 +276,10 @@ export class Run {
     this.totalWaves = options.waves?.length ?? WAVE_GEN.totalWaves;
     this.map = (options.map ?? ((rng) => createStartMap(rng.map)))(this.rng);
     this.expansion = options.expansion ?? 'choice';
+    this.perks = options.perks ?? NO_PERKS;
     this.cardsEnabled = options.cards ?? true;
     for (const t of options.towers ?? STARTING_TOWERS) this.unlockedTowers.add(t);
+    this.applyPerks();
     this.prepareNextWave();
     this.events.emit('runStarted', { seed: this.seed });
   }
@@ -306,7 +317,46 @@ export class Run {
 
   /** True while the player still has a tile or a card to choose. */
   get choicePending(): boolean {
-    return this.tileChoice !== null || this.cardChoice !== null;
+    return this.tileChoice !== null || this.cardChoice !== null || this.relicChoice !== null;
+  }
+
+  /** Camp bonuses at the start of the run. */
+  private applyPerks(): void {
+    const p = this.perks;
+    this.gold += p.startGold;
+    this.castleHp += p.castleHp;
+    this.maxCastleHp += p.castleHp;
+    this.forgeTokens += p.tokens;
+    this.fortuneStones += p.stones;
+    for (const t of p.towers) this.unlockedTowers.add(t);
+    if (p.heritage) {
+      const choices: RelicId[] = [];
+      for (let i = 0; i < PERK_VALUES.heritageChoices; i++) {
+        const relic = pickRelic(choices, this.rng.loot);
+        if (relic) choices.push(relic);
+      }
+      this.relicChoice = choices.length > 0 ? choices : null;
+    }
+  }
+
+  /** Heritage: takes one of the offered starting relics. */
+  takeStartingRelic(index: number): boolean {
+    const id = this.relicChoice?.[index];
+    if (!id) return false;
+    this.relicChoice = null;
+    this.gainRelic(id);
+    return true;
+  }
+
+  /** Facts of the run that give skulls at the end (meta-progression). */
+  summary(): RunSummary {
+    return {
+      wavesCompleted: this.phase === 'victory' ? this.wave : Math.max(0, this.wave - 1),
+      bossesKilled: this.stats.bossesKilled,
+      victory: this.phase === 'victory',
+      treasurersKilled: this.stats.treasurers.killed,
+      betsWon: this.betHistory.filter((b) => b.status === 'won').length,
+    };
   }
 
   hasMine(x: number, z: number): boolean {
@@ -473,6 +523,9 @@ export class Run {
   get rerollPrice(): number {
     const rerolls = this.tileChoice?.rerolls ?? 0;
     if (rerolls === 0 && this.hasRelic('compass')) return 0;
+    if (rerolls === 0 && this.perks.cartographer) {
+      return Math.round(rerollCost(0) * (1 - PERK_VALUES.cartographerDiscount));
+    }
     return rerollCost(rerolls);
   }
 
@@ -1323,6 +1376,7 @@ export class Run {
     if (this.phase === 'wave') {
       trackKill(this.waveTracker, enemy.type, tower?.type, this.waveTime);
     }
+    if (ENEMIES[enemy.type].boss) this.stats.bossesKilled++;
     if (ENEMIES[enemy.type].treasurer) {
       this.waveTracker.treasurerKilled = true;
       this.stats.treasurers.killed++;
@@ -1385,6 +1439,7 @@ export class Run {
         this.unlockedTowers,
         this.rng.loot,
         remainingRelics(this.relics).length > 0,
+        this.perks.extraCard ? PERK_VALUES.strategistCards : CARD_RULES.offers,
       );
       this.events.emit('cardsOffered', { cards: this.cardChoice });
     }

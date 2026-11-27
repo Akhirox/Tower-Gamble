@@ -1,3 +1,4 @@
+import type { SkullLine } from '../core/meta';
 import type { GameOverResult } from '../core/events';
 import type { BetRecord } from '../core/runState';
 import { BETS } from '../data/bets';
@@ -84,6 +85,15 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 /** In-game interface: resources, wave controls, build bar, messages, end screen, debug. */
+/** Crânes d'or earned by the run (meta-progression). */
+function skullBlock(k: { total: number; lines: readonly SkullLine[]; balance: number }): string {
+  const rows = k.lines.map((l) => `<li><span>${l.label}</span><b>+${l.amount}</b></li>`).join('');
+  return `<div class="end__skulls">
+    <p class="end__skulls-total">+${k.total} 💀 Crânes d'or <small>(total : ${k.balance} · à dépenser au Camp)</small></p>
+    ${rows ? `<ul>${rows}</ul>` : ''}
+  </div>`;
+}
+
 export class Hud {
   private readonly root = el('div', 'hud');
   private readonly hp = el('span', 'stat__value');
@@ -225,7 +235,11 @@ export class Hud {
     this.bannerTimer = 2.2;
   }
 
-  showEnd(result: GameOverResult, s: EndStats): void {
+  showEnd(
+    result: GameOverResult,
+    s: EndStats,
+    skulls?: { total: number; lines: readonly SkullLine[]; balance: number },
+  ): void {
     const win = result === 'victory';
     const kills = ALL_TOWERS.filter((t) => s.killsByTower[t] > 0 || s.towersBuilt.includes(t))
       .map((t) => `<li><span>Kills · ${TOWERS[t].name}</span><b>${s.killsByTower[t]}</b></li>`)
@@ -253,6 +267,7 @@ export class Hud {
           <li><span>Roue du Chaman : tirages · bilan or</span><b>${s.slots.spins} · ${s.slots.goldWon - s.slots.goldSpent >= 0 ? '+' : '−'}${Math.abs(s.slots.goldWon - s.slots.goldSpent)} 🪙</b></li>
         </ul>
         ${betHistory(s.bets)}
+        ${skulls ? skullBlock(skulls) : ''}
         <p class="end__seed">Seed : <b>${s.seed}</b></p>
         <div class="end__actions">
           <button type="button" class="btn btn--primary" data-action="restart">Nouvelle partie</button>
@@ -328,11 +343,13 @@ export class Hud {
     this.startBtn.classList.toggle('is-disabled', run.choicePending);
     this.setText(
       this.startBtn,
-      run.tileChoice
-        ? 'Choisissez une tuile'
-        : run.cardChoice
-          ? 'Choisissez une carte'
-          : `Lancer la vague ${run.wave + 1} ▶`,
+      run.relicChoice
+        ? 'Choisissez une relique'
+        : run.tileChoice
+          ? 'Choisissez une tuile'
+          : run.cardChoice
+            ? 'Choisissez une carte'
+            : `Lancer la vague ${run.wave + 1} ▶`,
     );
     const alive = run.enemies.length;
     this.setText(

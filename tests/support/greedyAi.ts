@@ -105,6 +105,7 @@ const CARD_PREFERENCE: readonly CardId[] = [
 
 /** Picks a tile (safe and long paths first) and a card, so the next wave can start. */
 export function resolveChoices(run: Run): void {
+  if (run.relicChoice) run.takeStartingRelic(0);
   if (run.tileChoice) {
     const offers = run.tileChoice.offers;
     const score = (i: number) => {

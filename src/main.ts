@@ -4,6 +4,7 @@ import { createGameEventBus } from './core/events';
 import { GameLoop } from './core/gameLoop';
 import type { GridCell } from './core/map/grid';
 import type { TileSlot } from './core/map/worldMap';
+import { addRunSkulls, runPerks, skullsForRun } from './core/meta';
 import { randomSeed } from './core/rng';
 import { Run, type PlaceError } from './core/runState';
 import { MAP } from './data/map';
@@ -21,6 +22,9 @@ import { CLEAR_ERRORS, DecorPanel, hasCellInfo, MINE_ERRORS } from './ui/decorPa
 import { ExpansionPanel } from './ui/expansionPanel';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
+import { Camp } from './ui/camp';
+import { loadMeta, saveMeta } from './ui/metaStorage';
+import { RelicPicker } from './ui/relicPicker';
 import { MysteryReveal } from './ui/reveal';
 import { ForgeRoller } from './ui/forgeRoller';
 import { ChestRoulette } from './ui/chestRoulette';
@@ -32,6 +36,7 @@ const appEl = document.getElementById('app');
 const uiEl = document.getElementById('ui');
 if (!appEl || !uiEl) throw new Error('Missing #app or #ui container');
 
+const meta = loadMeta();
 const ctx = createRenderContext(appEl);
 const lights = new SceneLights(ctx.scene);
 const cameraController = new IsoCameraController(ctx.camera, ctx.canvas);
@@ -87,6 +92,7 @@ const hud = new Hud(uiEl, {
   onMenu: () => {
     endSession();
     hud.hide();
+    menu.setSkulls(meta.skulls);
     menu.show();
   },
 });
@@ -191,15 +197,36 @@ const slotMachine = new SlotMachine(uiEl, sfx, {
 });
 const betStamp = new BetStamp(uiEl);
 
-const menu = new MainMenu(uiEl, (seed) => {
-  menu.hide();
-  startSession(seed ?? randomSeed());
+const relicPicker = new RelicPicker(uiEl, (index) => session?.run.takeStartingRelic(index));
+
+const menu = new MainMenu(
+  uiEl,
+  (seed) => {
+    menu.hide();
+    startSession(seed ?? randomSeed());
+  },
+  () => {
+    menu.hide();
+    camp.show(meta);
+  },
+);
+const camp = new Camp(uiEl, meta, sfx, {
+  onChange: () => saveMeta(meta),
+  onClose: () => {
+    camp.hide();
+    menu.setSkulls(meta.skulls);
+    menu.show();
+  },
 });
+menu.setSkulls(meta.skulls);
+// Dev-only handle on the Camp progress (e.g. `tdcMeta.skulls = 500`).
+if (import.meta.env.DEV) Object.assign(window, { tdcMeta: meta });
 
 function startSession(seed: number | string): void {
   endSession();
   const events = createGameEventBus();
-  const run = new Run(seed, { events });
+  // Camp bonuses are read at the start of each run.
+  const run = new Run(seed, { events, perks: runPerks(meta) });
   const view = new WorldView(ctx.scene, run);
   const picker = new CellPicker(ctx.camera, ctx.canvas, view.terrain);
   const loop = new GameLoop((dt) => run.tick(dt), { events });
@@ -263,23 +290,30 @@ function startSession(seed: number | string): void {
         session.selectedCell = null;
         session.placing = null;
       }
-      hud.showEnd(result, {
-        seed: run.seed,
-        wave: run.wave,
-        totalWaves: run.totalWaves,
-        castleHp: run.castleHp,
-        killsByTower: run.stats.killsByTower,
-        towersBuilt: [...new Set(run.towers.map((t) => t.type))],
-        goldEarned: run.stats.goldEarned,
-        tilesPlaced: run.stats.tilesPlaced,
-        cards: run.stats.cards.length,
-        forges: run.stats.forges,
-        bets: run.betHistory,
-        treasurers: run.stats.treasurers,
-        chestsOpened: run.stats.chestsOpened,
-        relics: run.relics,
-        slots: run.stats.slots,
-      });
+      const reward = skullsForRun(run.summary());
+      addRunSkulls(meta, reward.total);
+      saveMeta(meta);
+      hud.showEnd(
+        result,
+        {
+          seed: run.seed,
+          wave: run.wave,
+          totalWaves: run.totalWaves,
+          castleHp: run.castleHp,
+          killsByTower: run.stats.killsByTower,
+          towersBuilt: [...new Set(run.towers.map((t) => t.type))],
+          goldEarned: run.stats.goldEarned,
+          tilesPlaced: run.stats.tilesPlaced,
+          cards: run.stats.cards.length,
+          forges: run.stats.forges,
+          bets: run.betHistory,
+          treasurers: run.stats.treasurers,
+          chestsOpened: run.stats.chestsOpened,
+          relics: run.relics,
+          slots: run.stats.slots,
+        },
+        { ...reward, balance: meta.skulls },
+      );
     }),
   ];
 
@@ -313,6 +347,7 @@ function endSession(): void {
   cellPanel.update(null, undefined);
   expansionPanel.update(null, null, 0);
   cardPicker.update(null);
+  relicPicker.update(null);
   reveal.hide();
   roller.hide();
   chestRoulette.hide();
@@ -325,6 +360,10 @@ function endSession(): void {
 function startWave(): void {
   if (!session) return;
   const { run } = session;
+  if (run.relicChoice) {
+    hud.toast('Choisissez d’abord une relique');
+    return;
+  }
   if (run.tileChoice) {
     hud.toast('Choisissez d’abord une tuile');
     return;
@@ -593,6 +632,7 @@ function frame(now: number): void {
     cellPanel.update(run, cell);
     expansionPanel.update(run, s.placing?.offer ?? null, layoutCount);
     cardPicker.update(run);
+    relicPicker.update(run);
     reveal.update(dt);
     hud.update(dt, {
       run,

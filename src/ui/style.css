@@ -1642,3 +1642,187 @@ body {
   font-size: 11px;
   text-align: center;
 }
+
+/* --- Meta-progression: Camp and Crânes d'or --- */
+.menu__camp {
+  display: block;
+  margin: 12px auto 0;
+  font-size: 16px;
+  padding: 10px 24px;
+}
+
+.bonus-card.is-relic {
+  border-color: #b56cff;
+  box-shadow: 0 0 18px rgba(181, 108, 255, 0.35);
+}
+
+.end__skulls {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(226, 181, 60, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(226, 181, 60, 0.4);
+}
+
+.end__skulls-total {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.end__skulls-total small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-dim);
+}
+
+.end__skulls ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+
+.end__skulls li {
+  display: flex;
+  justify-content: space-between;
+}
+
+.end__panel {
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.camp {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  background: radial-gradient(circle at 50% 40%, #4a3c2c 0%, #1c1a16 75%);
+}
+
+.camp__panel {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 28px 32px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.camp__title {
+  margin: 0;
+  font-size: 40px;
+  color: var(--accent);
+  text-shadow: 0 3px 0 #7a5a10;
+}
+
+.camp__skulls {
+  margin: 4px 0 16px;
+  font-size: 20px;
+}
+
+.camp__chest {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  text-align: left;
+}
+
+.camp__chest h3 {
+  margin: 0 0 6px;
+}
+
+.camp__chest p {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.camp__pity {
+  color: var(--ink-dim);
+}
+
+.camp__reveal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  font-size: 52px;
+  border: 4px solid;
+  border-radius: 16px;
+  transition:
+    border-color 0.05s,
+    box-shadow 0.05s;
+}
+
+.camp__message {
+  min-height: 1.4em;
+  margin: 14px 0;
+  font-weight: 700;
+}
+
+.camp__perks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+  text-align: left;
+}
+
+.perk {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border-left: 4px solid var(--rarity);
+  background: rgba(255, 255, 255, 0.04);
+  opacity: 0.75;
+}
+
+.perk.is-owned {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.perk__icon {
+  font-size: 28px;
+}
+
+.perk__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+
+.perk__name {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.perk__name small {
+  color: var(--rarity);
+  font-weight: 700;
+}
+
+.perk__effect,
+.perk__level {
+  color: var(--ink-dim);
+}
+
+.camp button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+}

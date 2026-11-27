@@ -33,6 +33,7 @@ export function drawCards(
   unlocked: ReadonlySet<TowerId>,
   rng: RandomStream,
   relicsLeft = true,
+  count: number = CARD_RULES.offers,
 ): CardId[] {
   let pool = availableCards(unlocked, relicsLeft);
   const out: CardId[] = [];
@@ -44,7 +45,7 @@ export function drawCards(
       pool = pool.filter((id) => id !== pick);
     }
   }
-  while (out.length < CARD_RULES.offers && pool.length > 0) {
+  while (out.length < count && pool.length > 0) {
     const pick = rng.weighted(pool.map((id) => ({ item: id, weight: CARDS[id].weight })));
     out.push(pick);
     pool = pool.filter((id) => id !== pick);

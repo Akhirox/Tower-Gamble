@@ -516,14 +516,16 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - Debug (F1) : `M` = forcer les rouleaux (🪙🪙🪙, 💀💀💀, ⚡⚡⚡, 💎💎💎).
 
 ### Phase 7b — 🏕️ Camp et Crânes d'or (méta-progression)
-- [ ] `core/meta.ts` (logique pure) : Crânes gagnés en fin de partie, coffre de guerre (raretés, pitié, doublons), achat direct, bonus appliqués au début d'une partie.
-- [ ] Sauvegarde locale (navigateur), versionnée, robuste si elle est absente ou corrompue.
-- [ ] Écran de fin : détail des Crânes gagnés. Menu : bouton « Camp » avec le solde.
-- [ ] Camp : coffres de guerre avec roulette et probabilités affichées, liste des bonus avec niveau et achat direct.
-- [ ] Bonus « Héritage » : choix d'une relique de départ parmi 3 au lancement de la partie.
-- [ ] Tests : gains de Crânes, distribution des raretés, pitié, doublons, plafonds, application des bonus.
+- [x] `core/meta.ts` (logique pure) : Crânes gagnés en fin de partie, coffre de guerre (raretés, pitié, doublons), achat direct, bonus appliqués au début d'une partie.
+- [x] Sauvegarde locale (navigateur), versionnée, robuste si elle est absente ou corrompue.
+- [x] Écran de fin : détail des Crânes gagnés. Menu : bouton « Camp » avec le solde.
+- [x] Camp : coffres de guerre avec roulette et probabilités affichées, liste des bonus avec niveau et achat direct.
+- [x] Bonus « Héritage » : choix d'une relique de départ parmi 3 au lancement de la partie.
+- [x] Tests : gains de Crânes, distribution des raretés, pitié, doublons, plafonds, application des bonus.
 
 **Terminé quand :** une partie rapporte des Crânes, que l'on peut ouvrir un coffre ou acheter un bonus au Camp, et que la partie suivante démarre avec les bonus obtenus.
+
+> Notes : 9 bonus permanents (2 communs à 5 niveaux, 3 rares, 2 épiques, 2 légendaires). Coffre 30 💀, achat direct 2× à 6× ce prix selon la rareté (l'option sûre). Une partie perdue en vague 10 rapporte ~20 💀 (un coffre toutes les 1 à 2 parties), une victoire 100 💀 et plus. Sauvegarde dans le navigateur (`tour-de-chance.meta.v1`). En dev : `tdcMeta.skulls = 500` dans la console pour tester le Camp.
 
 ### Phase 8 — Juice et ressenti
 - [ ] Animations de mort des ennemis (le cube éclate en petits cubes), nombres de dégâts flottants (les critiques en plus gros), tremblement de caméra sur les boulets de canon et les boss.

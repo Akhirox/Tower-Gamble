@@ -1,0 +1,133 @@
+/** Meta-progression between runs: the Camp and the Crânes d'or (ROADMAP 3.12). */
+
+export type PerkId =
+  | 'warChest'
+  | 'ramparts'
+  | 'smithReserve'
+  | 'stoneBag'
+  | 'cartographer'
+  | 'artillery'
+  | 'mageCircle'
+  | 'heritage'
+  | 'strategist';
+
+export type MetaRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export const META_RARITY_ORDER: readonly MetaRarity[] = ['common', 'rare', 'epic', 'legendary'];
+
+export const META_RARITIES: Record<MetaRarity, { name: string; weight: number; color: string }> = {
+  common: { name: 'Commun', weight: 55, color: '#b8b8b8' },
+  rare: { name: 'Rare', weight: 30, color: '#4a9ee0' },
+  epic: { name: 'Épique', weight: 12, color: '#b56cff' },
+  legendary: { name: 'Légendaire', weight: 3, color: '#ffb020' },
+};
+
+export interface PerkDef {
+  readonly name: string;
+  readonly icon: string;
+  readonly rarity: MetaRarity;
+  readonly maxLevel: number;
+  /** Effect at a given level (1..max), for the Camp. */
+  readonly effect: (level: number) => string;
+}
+
+export const PERK_VALUES = {
+  startGoldPerLevel: 25,
+  castleHpPerLevel: 2,
+  tokensPerLevel: 1,
+  stonesPerLevel: 1,
+  /** Cartographer: discount on the first tile reroll of each preparation. */
+  cartographerDiscount: 0.5,
+  /** Heritage: relics offered at the start. */
+  heritageChoices: 3,
+  /** Strategist: cards offered instead of 3. */
+  strategistCards: 4,
+} as const;
+
+export const PERKS: Record<PerkId, PerkDef> = {
+  warChest: {
+    name: 'Trésor de guerre',
+    icon: '💰',
+    rarity: 'common',
+    maxLevel: 5,
+    effect: (l) => `+${l * PERK_VALUES.startGoldPerLevel} or de départ`,
+  },
+  ramparts: {
+    name: 'Remparts renforcés',
+    icon: '🧱',
+    rarity: 'common',
+    maxLevel: 5,
+    effect: (l) => `+${l * PERK_VALUES.castleHpPerLevel} PV au château`,
+  },
+  smithReserve: {
+    name: 'Réserve du forgeron',
+    icon: '🔨',
+    rarity: 'rare',
+    maxLevel: 3,
+    effect: (l) => `+${l} Jeton${l > 1 ? 's' : ''} de forge au départ`,
+  },
+  stoneBag: {
+    name: 'Bourse de pierres',
+    icon: '💎',
+    rarity: 'rare',
+    maxLevel: 2,
+    effect: (l) => `+${l} Pierre${l > 1 ? 's' : ''} de fortune au départ`,
+  },
+  cartographer: {
+    name: 'Cartographe',
+    icon: '🗺️',
+    rarity: 'rare',
+    maxLevel: 1,
+    effect: () => 'Première relance de tuiles de chaque préparation à −50 %',
+  },
+  artillery: {
+    name: 'Artilleurs',
+    icon: '💣',
+    rarity: 'epic',
+    maxLevel: 1,
+    effect: () => 'Le Canon est débloqué dès le départ',
+  },
+  mageCircle: {
+    name: 'Cercle des mages',
+    icon: '🔮',
+    rarity: 'epic',
+    maxLevel: 1,
+    effect: () => 'La Tour de Sorcier est débloquée dès le départ',
+  },
+  heritage: {
+    name: 'Héritage',
+    icon: '🏺',
+    rarity: 'legendary',
+    maxLevel: 1,
+    effect: () => 'Choisir 1 relique parmi 3 en début de partie',
+  },
+  strategist: {
+    name: 'Grand stratège',
+    icon: '♟️',
+    rarity: 'legendary',
+    maxLevel: 1,
+    effect: () => 'Les cartes proposent 4 choix au lieu de 3',
+  },
+};
+
+export const PERK_ORDER = Object.keys(PERKS) as PerkId[];
+
+export const META = {
+  /** Skulls earned at the end of a run. */
+  skullsPerWave: 2,
+  skullsPerBoss: 10,
+  skullsVictory: 40,
+  skullsPerTreasurer: 3,
+  skullsPerBetWon: 2,
+  /** War chest price. */
+  chestCost: 30,
+  /** A chest is at least Epic after this many chests without Epic or Legendary. */
+  pityAfter: 6,
+  /** Skulls given back when the drawn perk is already maxed (fraction of the chest price). */
+  duplicateRefund: 0.5,
+  /** Direct purchase of one level = chest price x this, by rarity (the safe option). */
+  directBuyMult: { common: 2, rare: 3, epic: 4, legendary: 6 } as Record<MetaRarity, number>,
+} as const;
+
+/** Local save key (versioned). */
+export const META_SAVE_KEY = 'tour-de-chance.meta.v1';
