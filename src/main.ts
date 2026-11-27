@@ -24,6 +24,7 @@ import { MainMenu } from './ui/menu';
 import { MysteryReveal } from './ui/reveal';
 import { ForgeRoller } from './ui/forgeRoller';
 import { ChestRoulette } from './ui/chestRoulette';
+import { SLOT_ERRORS, SlotMachine } from './ui/slotMachine';
 import { BET_ERRORS, BetGauge, BetPanel, BetStamp } from './ui/betPanel';
 import { FORGE_ERRORS, TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
 
@@ -173,6 +174,21 @@ const betPanel = new BetPanel(uiEl, {
 });
 const betGauge = new BetGauge(uiEl);
 const chestRoulette = new ChestRoulette(uiEl, sfx);
+const slotMachine = new SlotMachine(uiEl, sfx, {
+  onSpin: () => {
+    if (!session) return;
+    const spin = session.run.spinSlots();
+    if (typeof spin === 'string') hud.toast(SLOT_ERRORS[spin]);
+    else slotMachine.play(spin);
+  },
+  onReroll: (reel) => {
+    if (!session) return;
+    const error = session.run.rerollReel(reel);
+    if (error) hud.toast(SLOT_ERRORS[error]);
+    else if (session.run.slotSpin) slotMachine.play(session.run.slotSpin, reel);
+  },
+  onCollect: () => session?.run.collectSpin(),
+});
 const betStamp = new BetStamp(uiEl);
 
 const menu = new MainMenu(uiEl, (seed) => {
@@ -262,6 +278,7 @@ function startSession(seed: number | string): void {
         treasurers: run.stats.treasurers,
         chestsOpened: run.stats.chestsOpened,
         relics: run.relics,
+        slots: run.stats.slots,
       });
     }),
   ];
@@ -299,6 +316,7 @@ function endSession(): void {
   reveal.hide();
   roller.hide();
   chestRoulette.hide();
+  slotMachine.hide();
   betPanel.update(null);
   betGauge.update(null);
   betStamp.hide();
@@ -466,6 +484,21 @@ window.addEventListener('keydown', (e) => {
         hud.toast(`Forge forcée : ${name}`);
       }
       break;
+    case 'KeyM':
+      if (hud.isDebugVisible) {
+        const combos = [
+          null,
+          ['coin', 'coin', 'coin'],
+          ['skull', 'skull', 'skull'],
+          ['bolt', 'bolt', 'bolt'],
+          ['gem', 'gem', 'gem'],
+        ] as const;
+        const i = combos.findIndex((c) => JSON.stringify(c) === JSON.stringify(run.debugSlotReels));
+        const next = combos[(i + 1) % combos.length] ?? null;
+        run.debugSlotReels = next ? [...next] : null;
+        hud.toast(`Roue forcée : ${next ? next.join(' ') : 'aléatoire'}`);
+      }
+      break;
     case 'KeyY':
       if (hud.isDebugVisible) {
         run.debugSpawnTreasurer();
@@ -551,6 +584,7 @@ function frame(now: number): void {
     if (roller.active && !run.pendingRoll) roller.hide();
     roller.update(dt);
     chestRoulette.update(dt);
+    slotMachine.update(run, dt);
     betPanel.update(run);
     betGauge.update(run);
     betStamp.update(dt);

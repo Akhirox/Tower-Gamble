@@ -325,6 +325,38 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 | Double mise | Permet de prendre 2 paris par vague |
 | Enclume naine | Les rolls de forge ne donnent jamais le palier Commun |
 
+### 3.12 🏕️ MÉTA-PROGRESSION : LE CAMP ET LES CRÂNES D'OR (entre les parties)
+> Ajouté après playtest. Le gambling continue entre les parties, mais sans jamais d'argent réel : tout se gagne en jouant.
+
+- **Crânes d'or 💀** : une deuxième monnaie, **gardée d'une partie à l'autre** (sauvegarde locale du navigateur). On en gagne à la fin de chaque partie, même perdue :
+
+| Source | Crânes |
+|---|---|
+| Chaque vague terminée | 2 |
+| Chaque boss tué | 10 |
+| Victoire (vague 20) | 40 |
+| Chaque Trésorier tué | 3 |
+| Chaque pari gagné | 2 |
+
+- **Le Camp** (bouton dans le menu principal) : on y dépense ses Crânes.
+- **Coffre de guerre** (30 💀) : une roulette tire une rareté, puis un bonus permanent de cette rareté. Probabilités affichées : Commun 55 %, Rare 30 %, Épique 12 %, Légendaire 3 %. **Pitié** : un coffre au moins Épique après 6 coffres sans Épique ni Légendaire.
+- **Bonus permanents** (plafonnés, pour que le gambling en partie garde son intérêt) :
+
+| Rareté | Bonus | Effet par niveau | Niveau max |
+|---|---|---|---|
+| Commun | Trésor de guerre | +25 or de départ | 5 |
+| Commun | Remparts renforcés | +2 PV au château | 5 |
+| Rare | Réserve du forgeron | +1 Jeton de forge au départ | 3 |
+| Rare | Bourse de pierres | +1 Pierre de fortune au départ | 2 |
+| Rare | Cartographe | La première relance de tuiles de chaque préparation coûte 50 % de moins | 1 |
+| Épique | Artilleurs | Le Canon est débloqué dès le départ | 1 |
+| Épique | Cercle des mages | La Tour de Sorcier est débloquée dès le départ | 1 |
+| Légendaire | Héritage | En début de partie, choisir 1 relique parmi 3 | 1 |
+| Légendaire | Grand stratège | Les cartes proposent 4 choix au lieu de 3 | 1 |
+
+- **Doublons** : un bonus déjà au niveau maximum est remplacé par des Crânes (la moitié du prix du coffre). Jamais de tirage « perdu ».
+- **Option sûre** : chaque bonus peut aussi s'acheter directement, sans hasard, pour 2 × le prix du coffre par niveau (Commun), ×3 (Rare), ×4 (Épique), ×6 (Légendaire).
+
 ---
 
 ## 4. Phases de développement
@@ -471,11 +503,27 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - Debug (F1) : `Y` = Trésorier (tout de suite pendant une vague, sinon à la prochaine), `L` = forcer la récompense du prochain coffre, `R` = +1 relique.
 
 ### Phase 7 — 🎰 Machine à sous facultative
-- [ ] `core/slots.ts` : rouleaux pondérés et table de gains. Tests et calcul d'espérance.
-- [ ] UI « Roue du Chaman » : bouton facultatif pendant la préparation, rouleaux qui s'arrêtent l'un après l'autre et ralentissement en cas de quasi-victoire.
-- [ ] Malédiction 💀 appliquée à la vague suivante (indicateur visible).
+- [x] `core/slots.ts` : rouleaux pondérés et table de gains. Tests et calcul d'espérance.
+- [x] UI « Roue du Chaman » : bouton facultatif pendant la préparation, rouleaux qui s'arrêtent l'un après l'autre et ralentissement en cas de quasi-victoire.
+- [x] Malédiction 💀 appliquée à la vague suivante (indicateur visible).
 
 **Terminé quand :** la machine fonctionne, qu'on peut l'ignorer entièrement, et que son espérance en or est légèrement négative (vérifié par test).
+
+> **Notes de la Phase 7**
+> - Avec les gains de §3.9 (×4 et paires ×1,2), l'espérance en or était de **−44 %** : bien plus que « légèrement négative ». Gains ajustés dans `data/slots.ts` : triple 🪙 = ×7 la mise, paires = ×1,7. Espérance exacte calculée sur les 125 combinaisons : **environ −15 %** en or, le reste de la valeur venant des Jetons, du buff de cadence et des reliques.
+> - Une paire compte même si le troisième symbole est un 💀. Deux 💀 ne paient rien.
+> - L'Œil du Chaman (relique) est maintenant tirable : avec lui, le tirage attend que le joueur relance un rouleau ou encaisse (une relance par préparation). Un tirage non encaissé est payé au lancement de la vague.
+> - Debug (F1) : `M` = forcer les rouleaux (🪙🪙🪙, 💀💀💀, ⚡⚡⚡, 💎💎💎).
+
+### Phase 7b — 🏕️ Camp et Crânes d'or (méta-progression)
+- [ ] `core/meta.ts` (logique pure) : Crânes gagnés en fin de partie, coffre de guerre (raretés, pitié, doublons), achat direct, bonus appliqués au début d'une partie.
+- [ ] Sauvegarde locale (navigateur), versionnée, robuste si elle est absente ou corrompue.
+- [ ] Écran de fin : détail des Crânes gagnés. Menu : bouton « Camp » avec le solde.
+- [ ] Camp : coffres de guerre avec roulette et probabilités affichées, liste des bonus avec niveau et achat direct.
+- [ ] Bonus « Héritage » : choix d'une relique de départ parmi 3 au lancement de la partie.
+- [ ] Tests : gains de Crânes, distribution des raretés, pitié, doublons, plafonds, application des bonus.
+
+**Terminé quand :** une partie rapporte des Crânes, que l'on peut ouvrir un coffre ou acheter un bonus au Camp, et que la partie suivante démarre avec les bonus obtenus.
 
 ### Phase 8 — Juice et ressenti
 - [ ] Animations de mort des ennemis (le cube éclate en petits cubes), nombres de dégâts flottants (les critiques en plus gros), tremblement de caméra sur les boulets de canon et les boss.
@@ -499,7 +547,7 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 
 ## 5. Backlog après le prototype (idées à garder)
 - **Sanctuaires de fortune** : bâtiments rares à construire (ou à trouver sur des tuiles) qui donnent des points de chance de forge aux tours proches, comme l'Autel de forge. Variantes possibles : un sanctuaire par stat (+chance seulement sur les rolls de Dégâts, etc.).
-- Méta-progression entre les runs (débloquer de nouvelles tours et reliques de départ avec des « Crânes d'or »).
+- Méta-progression : voir §3.12 et Phase 7b. Idées de suite : nouvelles tours et reliques à débloquer au Camp, cosmétiques.
 - Nouvelles tours : Tour Dé (dégâts d6/d20), Tour Pile ou Face (buff ou debuff des voisines), Tour Jackpot (cagnotte qui explose), Hutte du Gobelin marchand (ferme d'or à forte variance).
 - **Contrats du Diable** : accepter un malus en échange de récompenses ×3.
 - **Séries de paris** : un multiplicateur qui monte à chaque pari gagné d'affilée.

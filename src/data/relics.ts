@@ -53,8 +53,7 @@ export const RELICS: Record<RelicId, RelicDef> = {
     name: 'Œil du Chaman',
     icon: '👁️',
     description: 'Une relance gratuite d’un rouleau de la Roue du Chaman par préparation.',
-    // The slot machine comes in Phase 7.
-    available: false,
+    available: true,
   },
   doubleBet: {
     name: 'Double mise',

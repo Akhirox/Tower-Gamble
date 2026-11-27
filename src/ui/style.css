@@ -1511,3 +1511,134 @@ body {
 .tower-panel__vs b {
   color: var(--ink);
 }
+
+/* --- Slot machine --- */
+.slot-open {
+  position: absolute;
+  right: 12px;
+  bottom: 150px;
+  pointer-events: auto;
+}
+
+.hud__mods {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(120, 40, 170, 0.75);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.slots {
+  position: absolute;
+  right: 12px;
+  bottom: 196px;
+  width: 330px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  font-size: 13px;
+}
+
+.slots__head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.slots__head small {
+  color: var(--ink-dim);
+  font-weight: 400;
+}
+
+.slots__reels {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.slots__reel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 84px;
+  padding: 10px 0;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.6);
+}
+
+.slots__reel span {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.slots__reel.is-near {
+  box-shadow:
+    inset 0 0 12px rgba(0, 0, 0, 0.6),
+    0 0 0 2px var(--accent),
+    0 0 18px var(--accent);
+  animation: near 0.25s ease-in-out infinite alternate;
+}
+
+@keyframes near {
+  to {
+    transform: scale(1.06);
+  }
+}
+
+.slots__result {
+  margin: 8px 0 4px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.slots__result.is-tripleCoin,
+.slots__result.is-tripleGem {
+  color: #ffd34a;
+}
+
+.slots__result.is-tripleSkull {
+  color: #d9a0ff;
+}
+
+.slots__result.is-nothing {
+  color: var(--ink-dim);
+}
+
+.slots__spin {
+  width: 100%;
+  margin: 8px 0;
+  font-size: 16px;
+}
+
+.slots__spin small {
+  font-weight: 400;
+}
+
+.slots__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.slots__table td {
+  padding: 2px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.slots__table td:first-child {
+  white-space: nowrap;
+}
+
+.slots__odds {
+  margin-top: 6px;
+  color: var(--ink-dim);
+  font-size: 11px;
+  text-align: center;
+}

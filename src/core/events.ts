@@ -8,7 +8,8 @@ import type { TowerId } from '../data/towers';
 import type { CardId } from '../data/cards';
 import type { TileOffer } from './map/tileDeck';
 import type { TileMeta } from './map/worldMap';
-import type { Chest, ForgeRoll } from './runState';
+import type { Chest, ForgeRoll, SlotSpin } from './runState';
+import type { SlotOutcome } from './slots';
 import type { LootReward } from './loot';
 import type { RelicId } from '../data/relics';
 import type { ActiveBet, BetOffer } from './bets';
@@ -48,6 +49,8 @@ export interface GameEvents {
   chestDropped: { chest: Chest };
   chestOpened: { chest: Chest; reward: LootReward };
   relicGained: { id: RelicId };
+  slotSpun: { spin: SlotSpin };
+  slotCollected: { spin: SlotSpin; outcome: SlotOutcome };
   betsOffered: { offers: BetOffer[] };
   betPlaced: { bet: ActiveBet };
   /** A bet was decided before the end of the wave (e.g. a leak loses "Sans fuite"). */

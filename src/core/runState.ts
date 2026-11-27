@@ -13,6 +13,8 @@ import { CARD_RULES, CARDS, type CardId } from '../data/cards';
 import { FORGE, type ForgeStat, type ForgeTier } from '../data/forge';
 import { RELIC_RULES, RELICS, type RelicId } from '../data/relics';
 import { TREASURER, type LootKind } from '../data/loot';
+import { SLOTS, type SlotSymbol } from '../data/slots';
+import { evaluateSpin, rollSymbol, spinCost, type SlotOutcome } from './slots';
 import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './loot';
 import { rollCost, rollTier, tierOdds } from './forge';
 import { DECOR, type DecorId } from '../data/map';
@@ -62,7 +64,7 @@ import {
   type Tower,
   type TowerStats,
 } from './towers';
-import { buildSpawnSchedule, generateWave, type SpawnEntry } from './waves';
+import { amplifySchedule, buildSpawnSchedule, generateWave, type SpawnEntry } from './waves';
 
 /** prep = between waves (build), wave = enemies on the field. */
 export type GamePhase = 'prep' | 'wave' | 'victory' | 'defeat';
@@ -105,6 +107,24 @@ export interface BetRecord {
 }
 export type ForgeError = 'gameOver' | 'noTower' | 'pending' | 'gold' | 'noToken' | 'noStone';
 
+export type SlotError = 'gameOver' | 'notNow' | 'limit' | 'gold' | 'pending' | 'noSpin' | 'noEye';
+
+/** A spin of the slot machine. With the Shaman's Eye it waits for the player before paying. */
+export interface SlotSpin {
+  reels: SlotSymbol[];
+  readonly stake: number;
+  /** Paid already (no more reel reroll). */
+  collected: boolean;
+  /** Outcome once collected. */
+  outcome: SlotOutcome | null;
+}
+
+/** Effects bought at the slot machine for the next wave. */
+export interface WaveModifiers {
+  fireRateBuff: boolean;
+  curse: boolean;
+}
+
 /** A chest on the map (dropped by a Goblin Treasurer) or in ruins. */
 export interface Chest {
   readonly id: number;
@@ -135,6 +155,7 @@ export interface RunStats {
   leaked: number;
   treasurers: { spawned: number; killed: number };
   chestsOpened: number;
+  slots: { spins: number; goldSpent: number; goldWon: number; triples: number };
   forges: { rolls: number; kept: number; legendaries: number };
 }
 
@@ -200,6 +221,17 @@ export class Run {
   debugForceTreasurer = false;
   /** Debug: forces the next chest reward. */
   debugLootKind: LootKind | null = null;
+  /** Spins used during the current preparation. */
+  slotSpinsThisPrep = 0;
+  /** Last spin (the one shown by the machine). */
+  slotSpin: SlotSpin | null = null;
+  /** The Shaman's Eye reroll was used during this preparation. */
+  private eyeUsedThisPrep = false;
+  /** Slot effects waiting for the next wave, and the ones of the current wave. */
+  readonly nextWaveModifiers: WaveModifiers = { fireRateBuff: false, curse: false };
+  waveModifiers: WaveModifiers = { fireRateBuff: false, curse: false };
+  /** Debug: forces the reels of the next spin. */
+  debugSlotReels: SlotSymbol[] | null = null;
   readonly stats: RunStats = {
     goldEarned: 0,
     killsByTower: { crossbow: 0, cannon: 0, wizard: 0 },
@@ -208,6 +240,7 @@ export class Run {
     leaked: 0,
     treasurers: { spawned: 0, killed: 0 },
     chestsOpened: 0,
+    slots: { spins: 0, goldSpent: 0, goldWon: 0, triples: 0 },
     forges: { rolls: 0, kept: 0, legendaries: 0 },
   };
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
@@ -264,7 +297,11 @@ export class Run {
 
   /** Final stats of a tower: upgrades, height and card bonuses. */
   statsOf(tower: Tower): TowerStats {
-    return towerStats(tower, this.towerBonuses[tower.type]);
+    const s = towerStats(tower, this.towerBonuses[tower.type]);
+    if (this.phase === 'wave' && this.waveModifiers.fireRateBuff) {
+      return { ...s, fireRate: s.fireRate * SLOTS.boltFireRateMult };
+    }
+    return s;
   }
 
   /** True while the player still has a tile or a card to choose. */
@@ -364,6 +401,13 @@ export class Run {
   /** Starts the next wave. Only possible between waves, once tiles and cards are chosen. */
   startWave(): boolean {
     if (this.phase !== 'prep' || !this.nextWave || this.choicePending) return false;
+    if (this.slotSpin && !this.slotSpin.collected) this.collectSpin();
+    this.waveModifiers = { ...this.nextWaveModifiers };
+    this.nextWaveModifiers.fireRateBuff = false;
+    this.nextWaveModifiers.curse = false;
+    this.slotSpinsThisPrep = 0;
+    this.eyeUsedThisPrep = false;
+    this.slotSpin = null;
     this.wave++;
     this.phase = 'wave';
     this.waveTime = 0;
@@ -373,6 +417,9 @@ export class Run {
       this.cursedPortals(),
       CURSE.enemyMultiplier,
     );
+    if (this.waveModifiers.curse) {
+      this.schedule = amplifySchedule(this.schedule, SLOTS.curseEnemyMult);
+    }
     this.scheduleIndex = 0;
     this.addTreasurerToSchedule();
     this.nextWave = null;
@@ -663,6 +710,87 @@ export class Run {
   debugAddForgeItems(n: number): void {
     this.forgeTokens += n;
     this.fortuneStones += n;
+  }
+
+  // --- slot machine (Roue du Chaman) ----------------------------------------------
+
+  /** Price of a spin now (it grows with the waves). */
+  get spinPrice(): number {
+    return spinCost(this.wave + 1);
+  }
+
+  /** The Shaman's Eye can reroll one reel of the current spin. */
+  get eyeAvailable(): boolean {
+    return this.hasRelic('shamanEye') && !this.eyeUsedThisPrep;
+  }
+
+  checkSpin(): SlotError | null {
+    if (this.isOver) return 'gameOver';
+    if (this.phase !== 'prep') return 'notNow';
+    if (this.slotSpin && !this.slotSpin.collected) return 'pending';
+    if (this.slotSpinsThisPrep >= SLOTS.maxSpinsPerPrep) return 'limit';
+    if (this.gold < this.spinPrice) return 'gold';
+    return null;
+  }
+
+  /**
+   * Spins the 3 reels (gamble RNG stream). Without the Shaman's Eye the spin is paid at once;
+   * with it, the player may reroll one reel before collecting.
+   */
+  spinSlots(): SlotSpin | SlotError {
+    const error = this.checkSpin();
+    if (error) return error;
+    const stake = this.spinPrice;
+    this.addGold(-stake);
+    this.slotSpinsThisPrep++;
+    this.stats.slots.spins++;
+    this.stats.slots.goldSpent += stake;
+    const reels = this.debugSlotReels
+      ? [...this.debugSlotReels]
+      : [rollSymbol(this.rng.gamble), rollSymbol(this.rng.gamble), rollSymbol(this.rng.gamble)];
+    this.debugSlotReels = null;
+    const spin: SlotSpin = { reels, stake, collected: false, outcome: null };
+    this.slotSpin = spin;
+    this.events.emit('slotSpun', { spin });
+    if (!this.eyeAvailable) this.collectSpin();
+    return spin;
+  }
+
+  /** Shaman's Eye: rerolls one reel of the pending spin (once per preparation), then pays. */
+  rerollReel(index: number): SlotError | null {
+    const spin = this.slotSpin;
+    if (!spin || spin.collected) return 'noSpin';
+    if (!this.eyeAvailable) return 'noEye';
+    if (index < 0 || index > 2) return 'noSpin';
+    this.eyeUsedThisPrep = true;
+    spin.reels[index] = rollSymbol(this.rng.gamble);
+    this.events.emit('slotSpun', { spin });
+    this.collectSpin();
+    return null;
+  }
+
+  /** Pays the current spin. */
+  collectSpin(): SlotOutcome | null {
+    const spin = this.slotSpin;
+    if (!spin || spin.collected) return null;
+    const outcome = evaluateSpin(spin.reels, spin.stake);
+    spin.collected = true;
+    spin.outcome = outcome;
+    if (outcome.gold > 0) {
+      this.addGold(outcome.gold);
+      this.stats.slots.goldWon += outcome.gold;
+      this.stats.goldEarned += Math.max(0, outcome.gold - spin.stake);
+    }
+    this.forgeTokens += outcome.tokens;
+    if (outcome.relic) {
+      const relic = pickRelic(this.relics, this.rng.loot);
+      if (relic) this.gainRelic(relic);
+    }
+    if (outcome.fireRateBuff) this.nextWaveModifiers.fireRateBuff = true;
+    if (outcome.curse) this.nextWaveModifiers.curse = true;
+    if (outcome.kind.startsWith('triple')) this.stats.slots.triples++;
+    this.events.emit('slotCollected', { spin, outcome });
+    return outcome;
   }
 
   // --- treasurer, chests, relics ---------------------------------------------------
@@ -976,7 +1104,9 @@ export class Run {
       const portal = portals[entry.spawnIndex % portals.length];
       if (!portal) continue;
       const route = this.map.routeFrom(portal);
-      const goldMult = this.isRouteCursed(route) ? CURSE.goldMultiplier : 1;
+      const goldMult =
+        (this.isRouteCursed(route) ? CURSE.goldMultiplier : 1) *
+        (this.waveModifiers.curse ? SLOTS.curseGoldMult : 1);
       const enemy = createEnemy(this.nextId++, entry.enemy, this.wave, route, goldMult);
       if (ENEMIES[entry.enemy].treasurer) {
         this.waveTracker.treasurerSpawned = true;
@@ -1228,6 +1358,7 @@ export class Run {
     if (this.phase !== 'wave') return;
     if (this.scheduleIndex < this.schedule.length || this.enemies.length > 0) return;
     this.resolveBets(false);
+    this.waveModifiers = { fireRateBuff: false, curse: false };
     const bonus = ECONOMY.waveBonusBase + ECONOMY.waveBonusPerWave * this.wave;
     const mineGold = this.mines.length * MINE.goldPerWave;
     this.earnGold(bonus + mineGold);

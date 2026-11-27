@@ -151,8 +151,8 @@ describe('loot table', () => {
 });
 
 describe('relics', () => {
-  it('no duplicates; the slot-machine relic waits for Phase 7', () => {
-    expect(remainingRelics([])).not.toContain('shamanEye');
+  it('no duplicates; every relic can be won', () => {
+    expect(remainingRelics([])).toContain('shamanEye');
     const r = run();
     r.gainRelic('clover');
     r.gainRelic('clover');

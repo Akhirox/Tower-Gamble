@@ -104,6 +104,25 @@ export function buildSpawnSchedule(
 /** Delay (s) between an enemy and its extra copy from a cursed portal. */
 const CURSE_EXTRA_DELAY = 0.35;
 
+/**
+ * Adds (multiplier - 1) extra copies of the non-boss enemies of a whole schedule, spread
+ * evenly (slot machine curse: +30 % enemies).
+ */
+export function amplifySchedule(entries: readonly SpawnEntry[], multiplier: number): SpawnEntry[] {
+  if (multiplier <= 1) return [...entries];
+  const out = [...entries];
+  let acc = 0;
+  for (const e of entries) {
+    if (ENEMIES[e.enemy].boss || ENEMIES[e.enemy].treasurer) continue;
+    acc += multiplier - 1;
+    if (acc >= 1 - 1e-9) {
+      acc -= 1;
+      out.push({ ...e, time: e.time + CURSE_EXTRA_DELAY * 0.6 });
+    }
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
 function buildBaseSchedule(wave: WaveDef, spawnCount: number): SpawnEntry[] {
   if (spawnCount < 1) throw new Error('A wave needs at least one spawn point');
   const out: SpawnEntry[] = [];

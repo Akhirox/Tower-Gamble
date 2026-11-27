@@ -50,6 +50,7 @@ export interface EndStats {
   treasurers: { spawned: number; killed: number };
   chestsOpened: number;
   relics: readonly RelicId[];
+  slots: { spins: number; goldSpent: number; goldWon: number; triples: number };
 }
 
 /** Net gold won or lost on bets, e.g. "+120 🪙". */
@@ -102,6 +103,7 @@ export class Hud {
   private forgeItems: HTMLDivElement | null = null;
   private readonly relicBar = el('div', 'stat relic-bar');
   private readonly enemyCard = el('div', 'enemy-card');
+  private readonly modsBox = el('div', 'hud__mods');
   private relicKey = '-';
   private readonly end = el('div', 'end');
   private debugVisible = false;
@@ -140,7 +142,7 @@ export class Hud {
     const waveBox = el('div', 'hud__wave');
     this.startBtn.addEventListener('click', () => cb.onStartWave());
     this.startBtn.title = 'Lancer la vague (F ou Entrée)';
-    waveBox.append(this.waveInfo, this.startBtn);
+    waveBox.append(this.modsBox, this.waveInfo, this.startBtn);
 
     const build = el('div', 'hud__build');
     ALL_TOWERS.forEach((id, i) => {
@@ -248,7 +250,7 @@ export class Hud {
           <li><span>Reliques</span><b>${s.relics.length ? s.relics.map((id) => RELICS[id].icon).join(' ') : '—'}</b></li>
           <li><span>Forge : rolls · gardés</span><b>${s.forges.rolls} · ${s.forges.kept}${s.forges.legendaries ? ` · ${s.forges.legendaries} ★` : ''}</b></li>
           <li><span>Paris gagnés</span><b>${s.bets.filter((b) => b.status === 'won').length} / ${s.bets.length}${s.bets.length ? ` · bilan ${betBalance(s.bets)}` : ''}</b></li>
-          <li class="end__soon"><span>Machine à sous</span><b>bientôt</b></li>
+          <li><span>Roue du Chaman : tirages · bilan or</span><b>${s.slots.spins} · ${s.slots.goldWon - s.slots.goldSpent >= 0 ? '+' : '−'}${Math.abs(s.slots.goldWon - s.slots.goldSpent)} 🪙</b></li>
         </ul>
         ${betHistory(s.bets)}
         <p class="end__seed">Seed : <b>${s.seed}</b></p>
@@ -346,6 +348,13 @@ export class Hud {
           : '',
     );
 
+    const mods: string[] = [];
+    const m = run.phase === 'wave' ? run.waveModifiers : run.nextWaveModifiers;
+    if (m.curse) mods.push('💀 Malédiction : +30 % d’ennemis, or ×2');
+    if (m.fireRateBuff) mods.push('⚡ +25 % de cadence');
+    this.modsBox.hidden = mods.length === 0;
+    this.setText(this.modsBox, mods.join(' · '));
+
     for (const [id, btn] of this.towerBtns) {
       const locked = !run.unlockedTowers.has(id);
       btn.hidden = locked;
@@ -380,7 +389,7 @@ export class Hud {
         `[G] +500 or   [K] tuer les ennemis   [U] débloquer les tours
 [T] ajouter une tuile   [P] flèches du chemin
 [J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris
-[Y] Trésorier   [L] forcer le loot   [R] +1 relique`,
+[Y] Trésorier   [L] forcer le loot   [R] +1 relique   [M] forcer la Roue`,
     );
   }
 
