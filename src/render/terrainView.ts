@@ -1,9 +1,18 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { cellKey, type CellKind, type GridCell } from '../core/map/grid';
 import type { DecorId } from '../data/map';
 import type { FeatureId } from '../data/tiles';
 import { BIOME_LOOK, COLORS, TILE_ANIM, WORLD, JUICE, type BiomeLook } from '../data/render';
+import {
+  DIRT_COLORS,
+  GROUND_DETAIL,
+  LIQUID_SCROLL,
+  PIXEL_TEX,
+  TREE_SHAPE,
+} from '../data/terrainLook';
 import type { GridSpace } from './coords';
+import { pixelTexture, SIDE_FRINGE_ROWS, type TextureId } from './textures';
 
 const CELL_KINDS: readonly CellKind[] = ['grass', 'path', 'rock', 'castle'];
 
@@ -41,6 +50,183 @@ export function treeLeafColor(x: number, z: number, base: number = COLORS.treeLe
   return new THREE.Color(base).multiplyScalar(0.85 + hash(x, z, 5) * 0.3);
 }
 
+/** Trunk of a tree (shared with the tree-felling effect). */
+export function createTreeTrunkGeometry(): THREE.BufferGeometry {
+  const t = TREE_SHAPE.trunk;
+  return new THREE.CylinderGeometry(t.radiusTop, t.radiusBottom, t.height, 6).translate(
+    0,
+    t.height / 2,
+    0,
+  );
+}
+
+/** Foliage of a tree: stacked cones merged into one geometry (shared with the felling effect). */
+export function createTreeLeavesGeometry(): THREE.BufferGeometry {
+  const cones = TREE_SHAPE.cones.map(([radius, height, y], i) =>
+    new THREE.ConeGeometry(radius, height, TREE_SHAPE.segments)
+      .rotateY(i * 0.45)
+      .translate(0, y, 0),
+  );
+  const merged = mergeGeometries(cones);
+  for (const c of cones) c.dispose();
+  return merged;
+}
+
+/** A grass tuft: three thin blades, slightly splayed, merged into one geometry. */
+function createTuftGeometry(): THREE.BufferGeometry {
+  const blades = (
+    [
+      [0, 0, 0, 0.12],
+      [0.035, 0.015, -0.35, 0.09],
+      [-0.03, 0.025, 0.4, 0.1],
+    ] as const
+  ).map(([x, z, tilt, h]) =>
+    new THREE.ConeGeometry(0.022, h, 3)
+      .translate(0, h / 2, 0)
+      .rotateZ(tilt)
+      .rotateX(tilt * 0.5)
+      .translate(x, 0, z),
+  );
+  const merged = mergeGeometries(blades);
+  for (const b of blades) b.dispose();
+  return merged;
+}
+
+/**
+ * Lambert material with a pixel-art texture, brightness-compensated so the surface keeps the
+ * average colour it had before texturing. The texture is shared: never dispose it.
+ */
+export function texturedMaterial(
+  id: TextureId,
+  color: THREE.ColorRepresentation,
+  params: THREE.MeshLambertMaterialParameters = {},
+): THREE.MeshLambertMaterial {
+  const { texture, gain } = pixelTexture(id);
+  return new THREE.MeshLambertMaterial({
+    ...params,
+    map: texture,
+    color: new THREE.Color(color).multiplyScalar(gain),
+  });
+}
+
+/** Dirt colour of the biome (sides of grass and path blocks). */
+function dirtColor(look: BiomeLook): THREE.Color {
+  for (const biome of Object.keys(BIOME_LOOK) as (keyof typeof BIOME_LOOK)[]) {
+    if (BIOME_LOOK[biome] === look) return new THREE.Color(DIRT_COLORS[biome]);
+  }
+  return new THREE.Color(look.path).multiplyScalar(0.55);
+}
+
+/**
+ * Per-cell texture offset (vertex shader): every block shows a different part of the tileable
+ * texture so the ground doesn't look stamped. Cells sit on integer world coordinates and the
+ * factors are multiples of 1/16, so the offset stays pixel-aligned.
+ */
+const CELL_UV_VERTEX = /* glsl */ `#include <uv_vertex>
+#ifdef USE_INSTANCING
+  vec3 tdcCell = instanceMatrix[3].xyz;
+  float tdcScaleY = length(instanceMatrix[1].xyz);
+#else
+  vec3 tdcCell = vec3(0.0);
+  float tdcScaleY = 1.0;
+#endif
+#ifdef USE_MAP
+  vMapUv += fract(vec2(
+    tdcCell.x * 0.4375 + tdcCell.z * 0.1875,
+    tdcCell.z * 0.3125 + tdcCell.x * 0.5625
+  ));
+#endif`;
+
+/** Top face of the blocks: the texture times the instance colour, offset per cell. */
+function blockTopMaterial(id: TextureId): THREE.MeshLambertMaterial {
+  const material = texturedMaterial(id, 0xffffff);
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', CELL_UV_VERTEX);
+  };
+  material.customProgramCacheKey = () => 'tdc-block-top';
+  return material;
+}
+
+/**
+ * Side faces of the blocks. The boxes are scaled in Y by their height, so a plain UV would
+ * stretch the texture. Instead the vertex shader passes the world depth below the block top
+ * (in texture heights, one texture = one cell) and the fragment shader picks the texture row
+ * from it: the top `fringe` band (grass overhang, path lip) always sits right under the top
+ * edge at its true pixel size, and taller columns repeat only the dirt / stone part below it.
+ * The texture's red channel is the luminance, green the tint mask: 1 = instance colour
+ * (biome grass / path / rock, with its jitter), 0 = the biome dirt colour.
+ */
+function blockSideMaterial(
+  id: TextureId,
+  dirt: THREE.Color,
+  fringeRows: number,
+): THREE.MeshLambertMaterial {
+  const material = texturedMaterial(id, 0xffffff);
+  const uniforms = {
+    uDirt: { value: dirt },
+    uFringe: { value: fringeRows / PIXEL_TEX.size },
+    uTexWorld: { value: WORLD.cellSize },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTexWorld;
+        varying float vSideDepth;`,
+      )
+      .replace(
+        '#include <uv_vertex>',
+        `${CELL_UV_VERTEX}
+        vSideDepth = (1.0 - position.y) * tdcScaleY / uTexWorld;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uDirt;
+        uniform float uFringe;
+        varying float vSideDepth;`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+          float tdcD = max(vSideDepth, 0.0);
+          float tdcV = tdcD < 1.0
+            ? 1.0 - tdcD
+            : 1.0 - (uFringe + mod(tdcD - 1.0, 1.0 - uFringe));
+          vec4 tdcTexel = texture2D(map, vec2(vMapUv.x, tdcV));
+          #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+            vec3 tdcTint = vColor.rgb;
+          #else
+            vec3 tdcTint = vec3(1.0);
+          #endif
+          diffuseColor.rgb *= tdcTexel.r * mix(uDirt, tdcTint, tdcTexel.g);
+        #endif`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#ifndef USE_MAP
+          #include <color_fragment>
+        #endif`,
+      );
+  };
+  material.customProgramCacheKey = () => 'tdc-block-side';
+  return material;
+}
+
+/**
+ * Materials of a block kind, in BoxGeometry face order (+x, -x, +y, -y, +z, -z):
+ * the top face (+y) gets the top texture, the others the side texture.
+ */
+function blockMaterials(kind: CellKind, dirt: THREE.Color): THREE.Material[] {
+  const texKind = kind === 'castle' ? 'path' : kind;
+  const top = blockTopMaterial(`${texKind}Top`);
+  const side = blockSideMaterial(`${texKind}Side`, dirt, SIDE_FRINGE_ROWS[texKind]);
+  return [side, side, top, side, side, side];
+}
+
 function easeOutBack(t: number): number {
   const c1 = TILE_ANIM.overshoot;
   const c3 = c1 + 1;
@@ -57,7 +243,7 @@ interface Instance {
 interface Batch {
   readonly name: string;
   readonly geometry: THREE.BufferGeometry;
-  readonly material: THREE.Material;
+  readonly material: THREE.Material | THREE.Material[];
   readonly castShadow: boolean;
   instances: Instance[];
   colors: THREE.Color[];
@@ -96,6 +282,7 @@ function swayingMaterial(material: THREE.MeshLambertMaterial): THREE.MeshLambert
 
 /**
  * Terrain and decor, one InstancedMesh per block kind / decor part (never one mesh per cube).
+ * Blocks and decor carry small procedural pixel-art textures (render/textures.ts).
  * The map only grows: {@link addCells} rebuilds the batches and animates the new cells
  * rising from the ground.
  */
@@ -110,6 +297,8 @@ export class TerrainView {
   private readonly lavaMaterial = new THREE.MeshLambertMaterial({
     color: COLORS.lava,
     emissive: COLORS.lava,
+    map: pixelTexture('lava').texture,
+    emissiveMap: pixelTexture('lava').texture,
   });
   private readonly forgeGlowMaterial = new THREE.MeshLambertMaterial({
     color: COLORS.forgeGlow,
@@ -128,8 +317,9 @@ export class TerrainView {
       0.5,
       0,
     );
+    const dirt = dirtColor(look);
     for (const kind of CELL_KINDS) {
-      this.addBatch(`block:${kind}`, this.blockGeometry, new THREE.MeshLambertMaterial(), true);
+      this.addBatch(`block:${kind}`, this.blockGeometry, blockMaterials(kind, dirt), true);
     }
     this.createDecorBatches();
     this.addCells(cells, false);
@@ -191,6 +381,12 @@ export class TerrainView {
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.2);
     this.lavaMaterial.emissiveIntensity = 0.7 + 0.4 * pulse;
     this.forgeGlowMaterial.emissiveIntensity = 0.6 + 0.6 * pulse;
+    // Lava and bog water drift slowly (shared textures, wrapped to keep float precision).
+    pixelTexture('lava').texture.offset.set(
+      (this.time * LIQUID_SCROLL.lavaU) % 1,
+      (this.time * LIQUID_SCROLL.lavaV) % 1,
+    );
+    pixelTexture('water').texture.offset.x = (this.time * LIQUID_SCROLL.bogU) % 1;
     if (this.anim.size === 0) return;
     for (const batch of this.batches.values()) {
       const mesh = batch.mesh;
@@ -210,11 +406,14 @@ export class TerrainView {
   }
 
   dispose(): void {
+    // Textures are shared and cached (render/textures.ts): the materials don't own them.
+    const materials = new Set<THREE.Material>();
     for (const b of this.batches.values()) {
       b.mesh?.dispose();
-      b.material.dispose();
+      for (const m of Array.isArray(b.material) ? b.material : [b.material]) materials.add(m);
       if (b.geometry !== this.blockGeometry) b.geometry.dispose();
     }
+    for (const m of materials) m.dispose();
     this.blockGeometry.dispose();
     this.group.removeFromParent();
   }
@@ -224,7 +423,7 @@ export class TerrainView {
   private addBatch(
     name: string,
     geometry: THREE.BufferGeometry,
-    material: THREE.Material,
+    material: THREE.Material | THREE.Material[],
     castShadow: boolean,
   ): void {
     this.batches.set(name, {
@@ -239,12 +438,14 @@ export class TerrainView {
   }
 
   private createDecorBatches(): void {
-    const glow = (color: number, emissive: number) =>
-      new THREE.MeshLambertMaterial({ color, emissive });
+    const glow = (color: number, emissive: number, tex?: TextureId) =>
+      tex
+        ? texturedMaterial(tex, color, { emissive })
+        : new THREE.MeshLambertMaterial({ color, emissive });
     this.addBatch(
       'feature:vein',
       new THREE.DodecahedronGeometry(0.22).translate(0, 0.12, 0),
-      glow(COLORS.boulder, 0x000000),
+      glow(COLORS.boulder, 0x000000, 'stone'),
       true,
     );
     this.addBatch(
@@ -256,7 +457,7 @@ export class TerrainView {
     this.addBatch(
       'feature:altar',
       new THREE.BoxGeometry(0.5, 0.45, 0.4).translate(0, 0.225, 0),
-      glow(0x3a3640, 0x000000),
+      glow(0x3a3640, 0x000000, 'stone'),
       true,
     );
     this.addBatch(
@@ -268,25 +469,25 @@ export class TerrainView {
     this.addBatch(
       'feature:column',
       new THREE.CylinderGeometry(0.1, 0.12, 0.8, 8).translate(0, 0.4, 0),
-      glow(0xd8d2c0, 0x000000),
+      glow(0xd8d2c0, 0x000000, 'stone'),
       true,
     );
     this.addBatch(
       'feature:columnBroken',
       new THREE.CylinderGeometry(0.1, 0.12, 0.35, 8).translate(0, 0.175, 0),
-      glow(0xd8d2c0, 0x000000),
+      glow(0xd8d2c0, 0x000000, 'stone'),
       true,
     );
     this.addBatch(
       'feature:chest',
       new THREE.BoxGeometry(0.32, 0.22, 0.22).translate(0, 0.11, 0),
-      glow(0x8a5a2b, 0x2a1500),
+      glow(0x8a5a2b, 0x2a1500, 'planks'),
       true,
     );
     this.addBatch(
       'feature:pole',
       new THREE.CylinderGeometry(0.025, 0.025, 0.8, 5).translate(0, 0.4, 0),
-      glow(COLORS.treeTrunk, 0x000000),
+      glow(COLORS.treeTrunk, 0x000000, 'bark'),
       true,
     );
     this.addBatch(
@@ -298,31 +499,39 @@ export class TerrainView {
     const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
     this.addBatch(
       'tree:trunk',
-      new THREE.CylinderGeometry(0.07, 0.09, 0.32, 6).translate(0, 0.16, 0),
-      lambert(COLORS.treeTrunk),
+      createTreeTrunkGeometry(),
+      texturedMaterial('bark', COLORS.treeTrunk),
       true,
     );
     this.addBatch(
       'tree:leaves',
-      new THREE.ConeGeometry(0.3, 0.7, 6).translate(0, 0.6, 0),
-      swayingMaterial(lambert(0xffffff)),
+      createTreeLeavesGeometry(),
+      swayingMaterial(texturedMaterial('leaves', 0xffffff)),
       true,
     );
     this.addBatch(
       'boulder',
       new THREE.DodecahedronGeometry(0.26).translate(0, 0.14, 0),
-      lambert(0xffffff),
+      texturedMaterial('stone', 0xffffff),
       true,
     );
     this.addBatch(
       'grave',
       new THREE.BoxGeometry(0.26, 0.38, 0.08).translate(0, 0.19, 0),
-      lambert(COLORS.grave),
+      texturedMaterial('stone', COLORS.grave),
       true,
     );
     this.addBatch(
       'flowers',
       new THREE.BoxGeometry(0.07, 0.1, 0.07).translate(0, 0.05, 0),
+      lambert(0xffffff),
+      false,
+    );
+    // Ground details: grass tufts and pebbles (instance colour = biome colour).
+    this.addBatch('tuft', createTuftGeometry(), lambert(0xffffff), false);
+    this.addBatch(
+      'pebble',
+      new THREE.DodecahedronGeometry(0.045).scale(1, 0.55, 1).translate(0, 0.012, 0),
       lambert(0xffffff),
       false,
     );
@@ -336,25 +545,25 @@ export class TerrainView {
     this.addBatch(
       'lava:crust',
       new THREE.BoxGeometry(0.2, 0.06, 0.16).translate(0, 0.03, 0),
-      lambert(COLORS.lavaCrust),
+      texturedMaterial('stone', COLORS.lavaCrust),
       false,
     );
     this.addBatch(
       'rampart:wall',
       new THREE.BoxGeometry(0.92, 0.22, 0.06).translate(0, 0.11, 0.43),
-      lambert(COLORS.rampartWood),
+      texturedMaterial('planks', COLORS.rampartWood),
       true,
     );
     this.addBatch(
       'rampart:stake',
       new THREE.ConeGeometry(0.04, 0.16, 4).translate(0, 0.3, 0.43),
-      lambert(COLORS.rampartWood),
+      texturedMaterial('bark', COLORS.rampartWood),
       true,
     );
     this.addBatch(
       'orcForge',
       new THREE.BoxGeometry(0.5, 0.16, 0.5).translate(0, 0.08, 0),
-      lambert(COLORS.orcForge),
+      texturedMaterial('stone', COLORS.orcForge),
       true,
     );
     this.addBatch(
@@ -367,7 +576,7 @@ export class TerrainView {
     this.addBatch(
       'bog',
       new THREE.BoxGeometry(0.92, 0.05, 0.92).translate(0, 0.01, 0),
-      new THREE.MeshLambertMaterial({ color: COLORS.bog, emissive: 0x0a0f05 }),
+      texturedMaterial('water', COLORS.bog, { emissive: 0x0a0f05 }),
       false,
     );
     this.addBatch(
@@ -379,7 +588,7 @@ export class TerrainView {
     this.addBatch(
       'islet',
       new THREE.CylinderGeometry(0.4, 0.46, 0.08, 8).translate(0, 0.04, 0),
-      lambert(COLORS.islet),
+      texturedMaterial('speckle', COLORS.islet),
       false,
     );
     this.addBatch(
@@ -432,6 +641,7 @@ export class TerrainView {
       blockCells.set(c.kind, list);
       if (c.decor) this.addDecor(c.decor, c, key, wx, top, wz);
       if (c.feature) this.addFeature(c.feature, c, key, wx, top, wz);
+      if (!c.decor && !c.feature) this.addGroundDetail(c, key, wx, top, wz);
     }
 
     for (const b of this.batches.values()) {
@@ -557,6 +767,58 @@ export class TerrainView {
           );
         }
         break;
+    }
+  }
+
+  /**
+   * Cheap ground details on some empty cells, deterministic per cell: grass tufts near the
+   * edges of grass cells (away from where towers stand), a few pebbles on paths and rocks.
+   */
+  private addGroundDetail(c: GridCell, key: string, wx: number, top: number, wz: number): void {
+    const put = (
+      name: string,
+      dx: number,
+      dz: number,
+      rot: number,
+      s: number,
+      color: THREE.Color,
+    ) => {
+      const b = this.batches.get(name) as Batch;
+      const m = new THREE.Matrix4().makeRotationY(rot).scale(new THREE.Vector3(s, s, s));
+      m.setPosition(wx + dx, top, wz + dz);
+      b.instances.push({ key, base: m });
+      b.colors.push(color);
+    };
+    const g = GROUND_DETAIL;
+    if (c.kind === 'grass' && hash(c.x, c.z, 100) < g.tuftChance) {
+      const n = 1 + Math.floor(hash(c.x, c.z, 101) * g.tuftMax);
+      for (let i = 0; i < n; i++) {
+        const a = (hash(c.x, c.z, 102 + i) + i / n) * Math.PI * 2;
+        const shade = g.tuftShade * (0.9 + hash(c.x, c.z, 106 + i) * 0.2);
+        put(
+          'tuft',
+          Math.cos(a) * g.tuftRadius,
+          Math.sin(a) * g.tuftRadius,
+          hash(c.x, c.z, 110 + i) * Math.PI * 2,
+          0.8 + hash(c.x, c.z, 114 + i) * 0.5,
+          new THREE.Color(this.look.grass).multiplyScalar(shade),
+        );
+      }
+    } else if ((c.kind === 'path' || c.kind === 'rock') && hash(c.x, c.z, 120) < g.pebbleChance) {
+      const n = 1 + Math.floor(hash(c.x, c.z, 121) * g.pebbleMax);
+      const base = new THREE.Color(kindColor(this.look, c.kind))
+        .lerp(new THREE.Color(this.look.rock), g.pebbleRockMix)
+        .multiplyScalar(g.pebbleShade);
+      for (let i = 0; i < n; i++) {
+        put(
+          'pebble',
+          (hash(c.x, c.z, 122 + i) - 0.5) * g.pebbleSpread,
+          (hash(c.x, c.z, 126 + i) - 0.5) * g.pebbleSpread,
+          hash(c.x, c.z, 130 + i) * Math.PI * 2,
+          0.7 + hash(c.x, c.z, 134 + i) * 0.6,
+          base.clone().multiplyScalar(0.9 + hash(c.x, c.z, 138 + i) * 0.2),
+        );
+      }
     }
   }
 

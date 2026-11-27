@@ -164,7 +164,7 @@ export class TowerPanel {
       const token =
         run.forgeTokens > 0
           ? `<button type="button" class="chip chip--token" data-action="roll-token" data-stat="${stat}"
-              title="Roll gratuit avec un Jeton de forge">🔨</button>`
+              title="Roll gratuit avec un Jeton de forge">:hammer:</button>`
           : '';
       return `
         <div class="forge-slot">
@@ -173,7 +173,7 @@ export class TowerPanel {
           <span class="forge-slot__value">${statText(stat, slot.tier)}</span>
           <span class="forge-slot__actions">
             <button type="button" class="btn btn--forge ${run.gold < cost ? 'is-disabled' : ''}"
-              data-action="roll" data-stat="${stat}" title="Roll ${def.name} (${slot.rolls} roll${slot.rolls > 1 ? 's' : ''} déjà)">🎲 ${cost}</button>
+              data-action="roll" data-stat="${stat}" title="Roll ${def.name} (${slot.rolls} roll${slot.rolls > 1 ? 's' : ''} déjà)">:dice: ${cost}</button>
             ${token}
           </span>
         </div>`;
@@ -185,20 +185,20 @@ export class TowerPanel {
     ).join('');
 
     const info: string[] = [];
-    if (luck.total > 0) info.push(`🍀 Chance +${luck.total} (${luck.sources.join(', ')})`);
+    if (luck.total > 0) info.push(`:clover: Chance +${luck.total} (${luck.sources.join(', ')})`);
     info.push(
       tower.forgePity >= FORGE.pityAfter
-        ? `<span data-tip="${HELP.forgePity}">✨ Pitié : prochain roll au moins Rare</span>`
+        ? `<span data-tip="${HELP.forgePity}">:sparkle: Pitié : prochain roll au moins Rare</span>`
         : `<span data-tip="${HELP.forgePity}">Pitié : ${tower.forgePity} / ${FORGE.pityAfter}</span>`,
     );
     const stone =
       run.fortuneStones > 0
         ? `<button type="button" class="chip ${this.useStone ? 'is-active' : ''}" data-action="stone"
-            title="Le prochain roll de cette tour sera au moins Rare">💎 Pierre de fortune (${run.fortuneStones})${this.useStone ? ' : activée' : ''}</button>`
+            title="Le prochain roll de cette tour sera au moins Rare">:gem: Pierre de fortune (${run.fortuneStones})${this.useStone ? ' : activée' : ''}</button>`
         : '';
 
     return `
-      <div class="tower-panel__section">🎲 Forge · le meilleur palier est gardé <span class="help-tip" data-tip="${HELP.forge}">?</span></div>
+      <div class="tower-panel__section">:dice: Forge · le meilleur palier est gardé <span class="help-tip" data-tip="${HELP.forge}">?</span></div>
       <div class="forge-slots">${slots}</div>
       <div class="forge-odds" data-tip="${HELP.forgeOdds}">${oddsRow}</div>
       <div class="tower-panel__forge"><span>${info.join('</span><span>')}</span>${stone}</div>`;
@@ -227,7 +227,7 @@ export class TowerPanel {
           s.armorPierce,
           s.ignoreArmor,
         );
-        return `${ENEMIES[id].name.split(' ')[0]} (🛡️${ENEMIES[id].armor}) : <b>${fmt(dmg)}</b>`;
+        return `${ENEMIES[id].name.split(' ')[0]} (:shield:${ENEMIES[id].armor}) : <b>${fmt(dmg)}</b>`;
       })
       .join(' · ');
 
@@ -243,14 +243,14 @@ export class TowerPanel {
         if (block === 'max') {
           action = `<div class="path__done">Voie terminée</div>`;
         } else if (block === 'locked') {
-          action = `<div class="path__locked">🔒 Verrouillée : l’autre voie a dépassé le niveau 1</div>`;
+          action = `<div class="path__locked">:lock: Verrouillée : l’autre voie a dépassé le niveau 1</div>`;
         } else {
           const next = path.levels[level];
           const cost = run.upgradePrice(tower, p);
           action = `
             <div class="path__next"><b>${next?.name ?? ''}</b><span>${next?.description ?? ''}</span></div>
             <button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
-              data-action="upgrade" data-path="${p}">Améliorer · 🪙 ${cost}</button>`;
+              data-action="upgrade" data-path="${p}">Améliorer · :coin: ${cost}</button>`;
         }
         return `
           <div class="path path--${p}">
@@ -289,6 +289,6 @@ export class TowerPanel {
       ${this.renderForge(run, tower)}
       <div class="tower-panel__section">Cible</div>
       <div class="chips">${modes}</div>
-      <button type="button" class="btn btn--sell" data-action="sell">Vendre · +🪙 ${sellValue(tower)}</button>`;
+      <button type="button" class="btn btn--sell" data-action="sell">Vendre · +:coin: ${sellValue(tower)}</button>`;
   }
 }

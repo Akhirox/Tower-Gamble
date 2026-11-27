@@ -156,9 +156,6 @@ export const TILE_ANIM = {
 /** Entity look & feel (world units unless noted). */
 export const ENTITY_VIEW = {
   goblinSize: 0.42,
-  /** Walk bobbing amplitude and frequency (Hz). */
-  bobAmplitude: 0.04,
-  bobFrequency: 3,
   hpBarWidth: 0.6,
   hpBarHeight: 0.08,
   hpBarOffsetY: 0.75,

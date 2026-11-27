@@ -93,7 +93,7 @@ export class BiomeSelect {
       const lock = !b.playable
         ? 'Bientôt disponible'
         : previous
-          ? `🔒 Gagnez ${BIOMES[previous].name} pour débloquer`
+          ? `:lock: Gagnez ${BIOMES[previous].name} pour débloquer`
           : '';
       const best = rec
         ? `Record : vague ${rec.bestWave}${rec.bestThreatWon >= 0 ? ` · Menace ${rec.bestThreatWon} gagnée` : ''}`
@@ -105,7 +105,7 @@ export class BiomeSelect {
           <span class="biome-card__name">${b.name}</span>
           <span class="biome-card__desc">${b.description}</span>
           <span class="biome-card__best">${open ? best : lock}</span>
-          ${b.skullMult !== 1 ? `<span class="biome-card__mult">💀 ${mult(b.skullMult)}</span>` : ''}
+          ${b.skullMult !== 1 ? `<span class="biome-card__mult">:skull: ${mult(b.skullMult)}</span>` : ''}
         </button>`;
     }).join('');
 
@@ -117,7 +117,7 @@ export class BiomeSelect {
         ? `Menace ${i} : ${t.label}`
         : `Gagnez ${biome.name} en Menace ${i - 1} pour débloquer`;
       return `<button type="button" class="threat-btn ${this.choice.threat === i ? 'is-selected' : ''} ${open ? '' : 'is-locked'}"
-        data-action="threat" data-threat="${i}" title="${title}">${open ? i : '🔒'}</button>`;
+        data-action="threat" data-threat="${i}" title="${title}">${open ? i : ':lock:'}</button>`;
     }).join('');
     const mods = threatModifiers(this.choice.threat);
     const maluses =
@@ -130,8 +130,8 @@ export class BiomeSelect {
 
     this.element.innerHTML = `
       <div class="camp__panel">
-        <h2 class="camp__title">🗺️ Choisissez votre champ de bataille</h2>
-        ${PLAYTEST.unlockAllBiomes ? '<p class="biome-select__test">🧪 Mode test : tous les biomes et niveaux de Menace sont ouverts.</p>' : ''}
+        <h2 class="camp__title">:map: Choisissez votre champ de bataille</h2>
+        ${PLAYTEST.unlockAllBiomes ? '<p class="biome-select__test">:potion: Mode test : tous les biomes et niveaux de Menace sont ouverts.</p>' : ''}
         <div class="biome-cards">${cards}</div>
         <div class="biome-detail">
           <h3>${biome.icon} ${biome.name}</h3>
@@ -145,7 +145,7 @@ export class BiomeSelect {
           <p class="biome-detail__skulls">Crânes d’or gagnés : <b>${mult(skull)}</b></p>
         </div>
         <div class="end__actions">
-          <button type="button" class="btn btn--primary" data-action="start">Lancer la partie ▶</button>
+          <button type="button" class="btn btn--primary" data-action="start">Lancer la partie :play:</button>
           <button type="button" class="btn btn--ghost" data-action="back">Retour</button>
         </div>
       </div>`;

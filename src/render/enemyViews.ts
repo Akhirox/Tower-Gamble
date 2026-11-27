@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { ENEMIES } from '../data/enemies';
 import type { Enemy } from '../core/enemies';
 import type { EnemyId } from '../data/enemies';
-import { COLORS, ENTITY_VIEW } from '../data/render';
+import { ENEMY_ANIM } from '../data/enemyLook';
+import { COLORS, ENTITY_VIEW, WORLD } from '../data/render';
 import type { GridSpace } from './coords';
 import { createEnemyModel, type EnemyModel } from './enemyModels';
 
@@ -19,11 +20,22 @@ class EnemyMesh {
   private readonly model: EnemyModel;
   private heading = 0;
   private aura: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> | null = null;
-  private readonly phase = Math.random() * Math.PI * 2;
+  /** Per-mesh random offset for idle animations. */
+  private readonly seed = Math.random() * Math.PI * 2;
+  private readonly scale: number;
+  // Walk animation state (reset when the pooled mesh is given to another enemy).
+  private boundId = -1;
+  private lastGx = 0;
+  private lastGz = 0;
+  private lastTime = 0;
+  private walkPhase = 0;
+  private move = 0;
+  private snapHeading = true;
 
   constructor(readonly type: EnemyId) {
     this.model = createEnemyModel(type);
     const scale = ENTITY_VIEW.enemyScale[type];
+    this.scale = scale;
     this.turn.scale.setScalar(scale);
     this.turn.add(this.model.body);
 
@@ -60,23 +72,77 @@ class EnemyMesh {
   update(e: Enemy, space: GridSpace, alpha: number, time: number, camera: THREE.Camera): void {
     const gx = e.prevX + (e.x - e.prevX) * alpha;
     const gz = e.prevZ + (e.z - e.prevZ) * alpha;
-    const moving = e.stunLeft <= 0;
-    const bob = moving
-      ? Math.abs(Math.sin(time * ENTITY_VIEW.bobFrequency * Math.PI + this.phase))
-      : 0;
-    // Leaping toads follow an arc.
-    const leap = ENEMIES[e.type].jump;
-    const hop = leap && e.jumpLeft > 0 ? Math.sin(Math.PI * (1 - e.jumpLeft / leap.duration)) : 0;
+    if (this.boundId !== e.id) {
+      // Fresh enemy (or pooled mesh reused): restart the walk cycle here.
+      this.boundId = e.id;
+      this.lastGx = gx;
+      this.lastGz = gz;
+      this.lastTime = time;
+      this.move = 0;
+      this.snapHeading = true;
+    }
+    const dt = Math.min(0.1, Math.max(0, time - this.lastTime));
+    this.lastTime = time;
+
+    // Walk speed from the distance actually travelled since the last frame, so faster
+    // enemies (drummer buff, enrage, game speed x2) stride faster and stunned ones idle.
+    let dist = Math.hypot(gx - this.lastGx, gz - this.lastGz);
+    if (dist > ENEMY_ANIM.maxFrameTravel) dist = 0;
+    this.lastGx = gx;
+    this.lastGz = gz;
+    const speed = dt > 0 ? dist / dt : 0;
+    const target = speed > ENEMY_ANIM.idleSpeed ? 1 : 0;
+    this.move += (target - this.move) * Math.min(1, dt * ENEMY_ANIM.moveBlendRate);
+    this.walkPhase =
+      (this.walkPhase + dist * ENEMY_ANIM.cyclesPerCell[this.type] * Math.PI * 2) %
+      (Math.PI * 2000);
+
+    // Leaping toads follow an arc (and crouch just before).
+    const jump = ENEMIES[e.type].jump;
+    const leap = jump && e.jumpLeft > 0 ? 1 - e.jumpLeft / jump.duration : -1;
+    const hop = leap >= 0 ? Math.sin(Math.PI * leap) : 0;
+    const crouch =
+      jump && leap < 0
+        ? Math.min(
+            1,
+            Math.max(
+              0,
+              (e.jumpTimer - (jump.every - ENEMY_ANIM.toadCrouchTime)) / ENEMY_ANIM.toadCrouchTime,
+            ),
+          )
+        : 0;
     this.root.position.set(
       space.toWorldX(gx),
-      space.topY(0) + bob * ENTITY_VIEW.bobAmplitude + hop * ENTITY_VIEW.jumpHeight,
+      space.topY(0) + hop * ENTITY_VIEW.jumpHeight,
       space.toWorldZ(gz),
     );
 
     const dx = e.x - e.prevX;
     const dz = e.z - e.prevZ;
-    if (dx !== 0 || dz !== 0) this.heading = Math.atan2(dx, dz);
+    if (dx !== 0 || dz !== 0) {
+      const want = Math.atan2(dx, dz);
+      if (this.snapHeading) {
+        this.heading = want;
+        this.snapHeading = false;
+      } else {
+        // Turn smoothly along the shortest way.
+        let diff = want - this.heading;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        this.heading += diff * Math.min(1, dt * ENEMY_ANIM.turnRate);
+      }
+    }
     this.turn.rotation.y = this.heading;
+
+    this.model.animate({
+      phase: this.walkPhase,
+      move: this.move,
+      travel: (dist * WORLD.cellSize) / this.scale,
+      time,
+      dt,
+      seed: this.seed,
+      leap,
+      crouch,
+    });
 
     // Status tint: stun (cyan) > burn (flickering orange) > enrage (red).
     const em = this.model.skin.emissive;

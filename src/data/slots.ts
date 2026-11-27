@@ -6,11 +6,11 @@ export const SLOT_SYMBOLS: readonly SlotSymbol[] = ['coin', 'hammer', 'bolt', 'g
 
 export const SLOT_SYMBOL_DEFS: Record<SlotSymbol, { icon: string; name: string; weight: number }> =
   {
-    coin: { icon: '🪙', name: 'Pièce', weight: 35 },
-    hammer: { icon: '🔨', name: 'Marteau', weight: 25 },
-    bolt: { icon: '⚡', name: 'Éclair', weight: 15 },
-    gem: { icon: '💎', name: 'Gemme', weight: 10 },
-    skull: { icon: '💀', name: 'Crâne', weight: 15 },
+    coin: { icon: ':coin:', name: 'Pièce', weight: 35 },
+    hammer: { icon: ':hammer:', name: 'Marteau', weight: 25 },
+    bolt: { icon: ':bolt:', name: 'Éclair', weight: 15 },
+    gem: { icon: ':gem:', name: 'Gemme', weight: 10 },
+    skull: { icon: ':skull:', name: 'Crâne', weight: 15 },
   };
 
 export const SLOTS = {

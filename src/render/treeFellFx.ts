@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { COLORS, TREE_FELL } from '../data/render';
 import type { GridSpace } from './coords';
-import { decorPlacement, treeLeafColor } from './terrainView';
+import { pixelTexture } from './textures';
+import {
+  createTreeLeavesGeometry,
+  createTreeTrunkGeometry,
+  decorPlacement,
+  treeLeafColor,
+} from './terrainView';
 
 interface Chip {
   mesh: THREE.Mesh;
@@ -19,8 +25,8 @@ interface Felling {
   age: number;
 }
 
-const trunkGeo = new THREE.CylinderGeometry(0.07, 0.09, 0.32, 6).translate(0, 0.16, 0);
-const leavesGeo = new THREE.ConeGeometry(0.3, 0.7, 6).translate(0, 0.6, 0);
+const trunkGeo = createTreeTrunkGeometry();
+const leavesGeo = createTreeLeavesGeometry();
 const chipGeo = new THREE.BoxGeometry(0.05, 0.03, 0.05);
 const chipMat = new THREE.MeshLambertMaterial({ color: COLORS.treeTrunk });
 const stumpGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.06, 6).translate(0, 0.03, 0);
@@ -50,9 +56,17 @@ export class TreeFellFx {
     );
     const pivot = new THREE.Group();
     pivot.scale.setScalar(p.scale);
-    const trunkMat = new THREE.MeshLambertMaterial({ color: COLORS.treeTrunk, transparent: true });
+    // Same pixel-art textures as the standing trees (shared textures, not disposed here).
+    const bark = pixelTexture('bark');
+    const leafTex = pixelTexture('leaves');
+    const trunkMat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(COLORS.treeTrunk).multiplyScalar(bark.gain),
+      map: bark.texture,
+      transparent: true,
+    });
     const leafMat = new THREE.MeshLambertMaterial({
-      color: treeLeafColor(x, z, this.leaves),
+      color: treeLeafColor(x, z, this.leaves).multiplyScalar(leafTex.gain),
+      map: leafTex.texture,
       transparent: true,
     });
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);

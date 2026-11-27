@@ -30,7 +30,7 @@ export class RelicPicker {
     this.renderedKey = key;
     this.element.innerHTML = `
       <div class="card-picker__panel">
-        <h2 class="card-picker__title">🏺 Héritage : choisissez une relique</h2>
+        <h2 class="card-picker__title">:urn: Héritage : choisissez une relique</h2>
         <div class="card-picker__cards">
           ${relics
             .map((id, i) => {

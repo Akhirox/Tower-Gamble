@@ -79,17 +79,17 @@ export class DecorPanel {
       const f = FEATURES[cell.feature];
       title = `${f.icon} ${f.name}`;
       if (cell.feature === 'goldVein' && mine) {
-        body = `<p class="tower-panel__desc">⛏️ Mine en activité : +${MINE.goldPerWave} 🪙 à la fin de chaque vague.</p>`;
+        body = `<p class="tower-panel__desc">:pickaxe: Mine en activité : +${MINE.goldPerWave} :coin: à la fin de chaque vague.</p>`;
       } else if (cell.feature === 'goldVein') {
-        body = `<p class="tower-panel__desc">${f.description} (+${MINE.goldPerWave} 🪙 par vague)</p>
+        body = `<p class="tower-panel__desc">${f.description} (+${MINE.goldPerWave} :coin: par vague)</p>
           <button type="button" class="btn btn--upgrade ${run.gold < MINE.cost ? 'is-disabled' : ''}"
-            data-action="mine">⛏️ Construire une Mine · 🪙 ${MINE.cost}</button>`;
+            data-action="mine">:pickaxe: Construire une Mine · :coin: ${MINE.cost}</button>`;
       } else {
         body = `<p class="tower-panel__desc">${f.description}</p>`;
         if (cell.feature === 'ruins') {
           body = ruinsOpen
             ? `<p class="tower-panel__desc">Un coffre scellé dort dans ces ruines. Il ne s’ouvre qu’une fois.</p>
-               <button type="button" class="btn btn--upgrade" data-action="ruins">🗝️ Ouvrir le coffre</button>`
+               <button type="button" class="btn btn--upgrade" data-action="ruins">:key: Ouvrir le coffre</button>`
             : `<p class="tower-panel__desc">Le coffre de ces ruines a déjà été pillé.</p>`;
         }
       }
@@ -107,7 +107,7 @@ export class DecorPanel {
           ? `<p class="tower-panel__desc">${info}</p>`
           : `<p class="tower-panel__desc">Libère la case pour y construire une tour.</p>
              <button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
-               data-action="clear">🪓 Abattre · 🪙 ${cost}</button>`;
+               data-action="clear">:axe: Abattre · :coin: ${cost}</button>`;
     }
     this.element.innerHTML = `
       <div class="tower-panel__head">

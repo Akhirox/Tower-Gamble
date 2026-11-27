@@ -34,6 +34,7 @@ import { FloatingNumbers } from './ui/floatingNumbers';
 import { CoinRain } from './ui/coinRain';
 import { createVolumeControl } from './ui/volumeControl';
 import { installTooltips } from './ui/tooltip';
+import { watchIcons } from './ui/icons';
 import { MysteryReveal } from './ui/reveal';
 import { ForgeRoller } from './ui/forgeRoller';
 import { ChestRoulette } from './ui/chestRoulette';
@@ -48,6 +49,8 @@ if (!appEl || !uiEl) throw new Error('Missing #app or #ui container');
 const meta = loadMeta();
 const ctx = createRenderContext(appEl);
 installTooltips(uiEl);
+// Turns every :coin:-style token shown in the page into a pixel icon.
+watchIcons(document.body);
 const lights = new SceneLights(ctx.scene);
 const cameraController = new IsoCameraController(ctx.camera, ctx.canvas);
 const sfx = new Sfx();
@@ -296,19 +299,19 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
     }),
     events.on('waveCompleted', ({ wave, bonus, mineGold }) => {
       if (wave >= run.totalWaves) return;
-      const mines = mineGold > 0 ? ` · ⛏️ +${mineGold}` : '';
-      hud.banner(`Vague ${wave} repoussée · +${bonus} 🪙${mines}`);
+      const mines = mineGold > 0 ? ` · :pickaxe: +${mineGold}` : '';
+      hud.banner(`Vague ${wave} repoussée · +${bonus} :coin:${mines}`);
     }),
     events.on('tilePlaced', ({ type, meta }) => {
       updateBounds();
       if (meta.mystery) reveal.show(type as Exclude<typeof type, 'castle'>, meta);
     }),
     events.on('treasurerSpawned', () => {
-      hud.banner('💰 Un Trésorier gobelin apparaît !');
+      hud.banner(':sack: Un Trésorier gobelin apparaît !');
       sfx.bell();
     }),
     events.on('treasurerEscaped', () => hud.toast('Le Trésorier s’est enfui avec son trésor…')),
-    events.on('chestDropped', () => hud.banner('🎁 Coffre lâché ! Cliquez dessus')),
+    events.on('chestDropped', () => hud.banner(':chest: Coffre lâché ! Cliquez dessus')),
     events.on('cardTaken', ({ id }) => {
       if (id !== 'relic') return;
       const relic = run.relics.at(-1);
@@ -320,13 +323,13 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
       else if (bet.status === 'lost') sfx.fail();
     }),
     events.on('reinforcementsCalled', () => {
-      hud.banner('📯 Le Seigneur de guerre appelle des renforts !');
+      hud.banner(':horn: Le Seigneur de guerre appelle des renforts !');
       cameraController.shake(JUICE.shakeBoss);
       sfx.roar();
     }),
     events.on('enemySpawned', ({ type }) => {
       if (!ENEMIES[type].boss) return;
-      hud.banner(`👑 ${ENEMIES[type].name} arrive !`);
+      hud.banner(`:crown: ${ENEMIES[type].name} arrive !`);
       cameraController.shake(JUICE.shakeBoss);
       sfx.roar();
     }),
@@ -377,11 +380,13 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
       saveMeta(meta);
       const unlocks: string[] = [];
       if (unlocked.threat !== null) {
-        unlocks.push(`🔓 Menace ${unlocked.threat} débloquée dans ${BIOMES[run.biome].name} !`);
+        unlocks.push(
+          `:unlock: Menace ${unlocked.threat} débloquée dans ${BIOMES[run.biome].name} !`,
+        );
       }
       if (unlocked.biome) {
         const b = BIOMES[unlocked.biome];
-        unlocks.push(`🔓 Nouveau biome débloqué : ${b.icon} ${b.name} !`);
+        unlocks.push(`:unlock: Nouveau biome débloqué : ${b.icon} ${b.name} !`);
       }
       hud.showEnd(
         result,

@@ -38,7 +38,7 @@ export class CoinRain {
     for (let i = 0; i < n; i++) {
       const el = this.free.pop() ?? document.createElement('span');
       el.className = 'coin-fly';
-      el.textContent = '🪙';
+      el.textContent = ':coin:';
       el.style.display = '';
       if (!el.parentElement) this.layer.appendChild(el);
       const a = Math.random() * Math.PI * 2;

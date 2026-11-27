@@ -1,6 +1,6 @@
 import type { Sfx } from '../audio/sfx';
 
-/** 🔊 button (mute / unmute) and a volume slider. Several can exist; they share the Sfx. */
+/** :soundOn: button (mute / unmute) and a volume slider. Several can exist; they share the Sfx. */
 export function createVolumeControl(sfx: Sfx): HTMLElement {
   const box = document.createElement('div');
   box.className = 'volume';
@@ -12,7 +12,8 @@ export function createVolumeControl(sfx: Sfx): HTMLElement {
   let beforeMute = sfx.volume > 0 ? sfx.volume : 0.35;
   const sync = () => {
     slider.value = String(Math.round(sfx.volume * 100));
-    btn.textContent = sfx.volume === 0 ? '🔇' : sfx.volume < 0.4 ? '🔉' : '🔊';
+    btn.textContent =
+      sfx.volume === 0 ? ':soundOff:' : sfx.volume < 0.4 ? ':soundLow:' : ':soundOn:';
   };
   slider.addEventListener('input', () => {
     sfx.setVolume(Number(slider.value) / 100);

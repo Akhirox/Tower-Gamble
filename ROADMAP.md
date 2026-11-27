@@ -596,12 +596,14 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 
 ### Phase 8d — 🎨 Refonte visuelle (avant le playtest)
 > Demandé après les Phases 8 à 8c : le jeu doit avoir l'air d'un jeu, pas d'un prototype.
-- [ ] Ennemis : de vrais personnages low-poly articulés (tête, corps, bras, jambes) avec une animation de marche (jambes et bras qui balancent), au lieu de cubes qui sautent. Quadrupèdes (loup), crapaud qui bondit, bélier aux roues qui tournent.
-- [ ] Tours plus détaillées : plus de polygones (soubassement, créneaux, toits, bois, ferrures), sans perdre le style low poly ; les améliorations restent visibles.
-- [ ] Terrain et décor texturés : petites textures procédurales en pixel art générées dans le jeu (herbe, terre, chemin pavé, roche, lave…), aucun fichier image importé ; décor un peu plus riche (touffes d'herbe, cailloux).
-- [ ] Interface : remplacer les emojis par un jeu d'icônes pixel art rétro / fantasy dessinées pour le jeu (or, crânes, cœur, forge, dés, reliques, cartes, paris, roue…).
+- [x] Ennemis : de vrais personnages low-poly articulés (tête, corps, bras, jambes) avec une animation de marche (jambes et bras qui balancent), au lieu de cubes qui sautent. Quadrupèdes (loup), crapaud qui bondit, bélier aux roues qui tournent.
+- [x] Tours plus détaillées : plus de polygones (soubassement, créneaux, toits, bois, ferrures), sans perdre le style low poly ; les améliorations restent visibles.
+- [x] Terrain et décor texturés : petites textures procédurales en pixel art générées dans le jeu (herbe, terre, chemin pavé, roche, lave…), aucun fichier image importé ; décor un peu plus riche (touffes d'herbe, cailloux).
+- [x] Interface : remplacer les emojis par un jeu d'icônes pixel art rétro / fantasy dessinées pour le jeu (or, crânes, cœur, forge, dés, reliques, cartes, paris, roue…).
 
 **Terminé quand :** plus aucun emoji dans l'interface, les ennemis marchent avec bras et jambes, et une capture d'écran du jeu ne ressemble plus à un prototype.
+
+> Notes : ennemis rigés (bassin, torse, tête, bras et jambes sur pivots) avec cycle de marche calé sur la distance réellement parcourue, loup à 4 pattes, crapaud qui s'accroupit avant de bondir, bélier aux roues qui tournent (`render/enemyModels.ts`, réglages dans `data/enemyLook.ts`). Tours reconstruites avec un recul au tir et des pièces visibles par niveau d'amélioration (`data/towerLook.ts`). 13 textures pixel art 16×16 générées au lancement (`render/textures.ts`), teintées par la couleur du biome ; la bande herbeuse des côtés ne s'étire pas avec la hauteur. Icônes : 55 icônes pixel art dessinées en texte dans `data/icons.ts` ; les textes utilisent des jetons `:coin:` remplacés automatiquement à l'affichage (`ui/icons.ts`, `watchIcons`). Il reste ★ ✕ ✔ ✖ comme simples caractères.
 
 ### Phase 9 — Équilibrage et simulation
 - [ ] **Simulateur headless** (`npm run sim`) qui utilise `src/core/` sans Three.js : il joue N runs avec une IA simple (par ex. une stratégie gloutonne) et exporte un CSV (vague atteinte, or, résultats des paris, des forges et de la machine à sous).

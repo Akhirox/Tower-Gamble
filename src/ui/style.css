@@ -2081,3 +2081,37 @@ body {
   font-weight: 700;
   color: #7fd8ff;
 }
+
+/* --- Phase 8d: pixel icons (src/ui/icons.ts) --- */
+.ico {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.22em;
+  background-size: contain;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  font-style: normal;
+}
+
+.bonus-card__icon .ico,
+.biome-card__icon .ico,
+.camp__reveal .ico,
+.perk__icon .ico {
+  width: 1em;
+  height: 1em;
+}
+
+.stat .ico,
+.hud__controls .ico {
+  width: 1.3em;
+  height: 1.3em;
+  vertical-align: -0.3em;
+}
+
+/* Narrow windows: the stats wrap on two lines instead of running under the controls. */
+.hud__top {
+  flex-wrap: wrap;
+  max-width: calc(100% - 420px);
+}

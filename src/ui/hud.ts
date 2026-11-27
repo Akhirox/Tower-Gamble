@@ -58,10 +58,10 @@ export interface EndStats {
   slots: { spins: number; goldSpent: number; goldWon: number; triples: number };
 }
 
-/** Net gold won or lost on bets, e.g. "+120 🪙". */
+/** Net gold won or lost on bets, e.g. "+120 :coin:". */
 function betBalance(bets: readonly BetRecord[]): string {
   const net = bets.reduce((sum, b) => sum + b.payout - b.stake, 0);
-  return `${net >= 0 ? '+' : '−'}${Math.abs(net)} 🪙`;
+  return `${net >= 0 ? '+' : '−'}${Math.abs(net)} :coin:`;
 }
 
 /** Collapsible list of every bet of the run. */
@@ -99,7 +99,7 @@ function skullBlock(k: {
   const rows = k.lines.map((l) => `<li><span>${l.label}</span><b>+${l.amount}</b></li>`).join('');
   const unlocks = (k.unlocks ?? []).map((u) => `<p class="end__unlock">${u}</p>`).join('');
   return `${unlocks}<div class="end__skulls">
-    <p class="end__skulls-total">+${k.total} 💀 Crânes d'or <small>(total : ${k.balance} · à dépenser au Camp)</small></p>
+    <p class="end__skulls-total">+${k.total} :skull: Crânes d'or <small>(total : ${k.balance} · à dépenser au Camp)</small></p>
     ${rows ? `<ul>${rows}</ul>` : ''}
   </div>`;
 }
@@ -152,11 +152,11 @@ export class Hud {
       s.appendChild(value);
       return s;
     };
-    top.append(stat('❤️', 'Points de vie du château', this.hp));
-    top.append(stat('🪙', HELP.gold, this.gold));
-    top.append(stat('⚔️', 'Vague', this.wave));
+    top.append(stat(':heart:', 'Points de vie du château', this.hp));
+    top.append(stat(':coin:', HELP.gold, this.gold));
+    top.append(stat(':swords:', 'Vague', this.wave));
     top.append(this.biomeBadge);
-    this.forgeItems = stat('🔨', HELP.forgeItems, this.forgeItemsValue);
+    this.forgeItems = stat(':hammer:', HELP.forgeItems, this.forgeItemsValue);
     top.append(this.forgeItems);
     top.append(this.relicBar);
 
@@ -181,7 +181,7 @@ export class Hud {
         'tower-card',
         `<span class="tower-card__key">${i + 1}</span>
          <span class="tower-card__name">${def.name}</span>
-         <span class="tower-card__cost">🪙 ${def.cost}</span>`,
+         <span class="tower-card__cost">:coin: ${def.cost}</span>`,
       );
       btn.title = `${def.name} : ${def.damage} dégâts, ${def.fireRate} tirs/s, portée ${def.range} cases`;
       btn.addEventListener('click', () => cb.onSelectTower(id));
@@ -291,14 +291,14 @@ export class Hud {
           <li><span>Vague atteinte</span><b>${s.wave} / ${s.totalWaves}</b></li>
           <li><span>PV du château</span><b>${s.castleHp}</b></li>
           ${kills}
-          <li><span>Or gagné</span><b>${s.goldEarned} 🪙</b></li>
+          <li><span>Or gagné</span><b>${s.goldEarned} :coin:</b></li>
           <li><span>Tuiles posées</span><b>${s.tilesPlaced}</b></li>
           <li><span>Cartes choisies</span><b>${s.cards}</b></li>
           <li><span>Trésoriers tués · coffres ouverts</span><b>${s.treasurers.killed} / ${s.treasurers.spawned} · ${s.chestsOpened}</b></li>
           <li><span>Reliques</span><b>${s.relics.length ? s.relics.map((id) => RELICS[id].icon).join(' ') : '—'}</b></li>
           <li><span>Forge : rolls · gardés</span><b>${s.forges.rolls} · ${s.forges.kept}${s.forges.legendaries ? ` · ${s.forges.legendaries} ★` : ''}</b></li>
           <li><span>Paris gagnés</span><b>${s.bets.filter((b) => b.status === 'won').length} / ${s.bets.length}${s.bets.length ? ` · bilan ${betBalance(s.bets)}` : ''}</b></li>
-          <li><span>Roue du Chaman : tirages · bilan or</span><b>${s.slots.spins} · ${s.slots.goldWon - s.slots.goldSpent >= 0 ? '+' : '−'}${Math.abs(s.slots.goldWon - s.slots.goldSpent)} 🪙</b></li>
+          <li><span>Roue du Chaman : tirages · bilan or</span><b>${s.slots.spins} · ${s.slots.goldWon - s.slots.goldSpent >= 0 ? '+' : '−'}${Math.abs(s.slots.goldWon - s.slots.goldSpent)} :coin:</b></li>
         </ul>
         ${betHistory(s.bets)}
         ${skulls ? skullBlock(skulls) : ''}
@@ -329,29 +329,30 @@ export class Hud {
     }
     const def = ENEMIES[e.type];
     const traits: string[] = [];
-    traits.push(def.armor > 0 ? `🛡️ Armure ${def.armor}` : '🛡️ Sans armure');
+    traits.push(def.armor > 0 ? `:shield: Armure ${def.armor}` : ':shield: Sans armure');
     if (def.regenPerSecond)
-      traits.push(`♻️ Régénère ${Math.round(def.regenPerSecond * 100)} % PV/s`);
-    if (def.heal) traits.push(`✚ Soigne ses voisins (${def.heal.perSecond} PV/s)`);
-    if (def.enrage) traits.push('😡 Enrage à 50 % PV');
+      traits.push(`:regen: Régénère ${Math.round(def.regenPerSecond * 100)} % PV/s`);
+    if (def.heal) traits.push(`:cross: Soigne ses voisins (${def.heal.perSecond} PV/s)`);
+    if (def.enrage) traits.push(':rage: Enrage à 50 % PV');
     if (def.stunImmune) traits.push('Insensible à l’étourdissement');
-    if (def.treasurer) traits.push('💰 Lâche un coffre');
-    if (def.jump) traits.push(`🐸 Saute ${def.jump.cells} cases toutes les ${def.jump.every} s`);
-    if (def.regenBlockedByBurn) traits.push('🔥 La brûlure bloque sa régénération');
+    if (def.treasurer) traits.push(':sack: Lâche un coffre');
+    if (def.jump)
+      traits.push(`:frog: Saute ${def.jump.cells} cases toutes les ${def.jump.every} s`);
+    if (def.regenBlockedByBurn) traits.push(':fire: La brûlure bloque sa régénération');
     if (def.magicShield) {
       traits.push(
-        `🔮 Protège ses voisins : −${Math.round(def.magicShield.magicResist * 100)} % de dégâts magiques`,
+        `:orb: Protège ses voisins : −${Math.round(def.magicShield.magicResist * 100)} % de dégâts magiques`,
       );
     }
-    if (def.splitInto) traits.push(`💥 Se divise en ${def.splitInto.count} à sa mort`);
+    if (def.splitInto) traits.push(`:burst: Se divise en ${def.splitInto.count} à sa mort`);
     if (def.speedAura) {
-      traits.push(`🥁 Accélère ses voisins (+${Math.round((def.speedAura.mult - 1) * 100)} %)`);
+      traits.push(`:drum: Accélère ses voisins (+${Math.round((def.speedAura.mult - 1) * 100)} %)`);
     }
-    if (def.reinforcements) traits.push('📯 Appelle des renforts à mi-vie');
-    if (e.speedBuff > 1) traits.push('🥁 Accéléré par un Tambour');
-    if (e.magicShield > 0) traits.push('🔮 Protégé de la magie par une Sorcière');
-    if (e.burnLeft > 0) traits.push(`🔥 Brûle (${e.burnDps}/s)`);
-    if (e.stunLeft > 0) traits.push('⚡ Étourdi');
+    if (def.reinforcements) traits.push(':horn: Appelle des renforts à mi-vie');
+    if (e.speedBuff > 1) traits.push(':drum: Accéléré par un Tambour');
+    if (e.magicShield > 0) traits.push(':orb: Protégé de la magie par une Sorcière');
+    if (e.burnLeft > 0) traits.push(`:fire: Brûle (${e.burnDps}/s)`);
+    if (e.stunLeft > 0) traits.push(':bolt: Étourdi');
     this.setText(
       this.enemyCard,
       `${def.name} — ${Math.ceil(e.hp)} / ${e.maxHp} PV\n${traits.join(' · ')}`,
@@ -373,14 +374,18 @@ export class Hud {
     }
     const shown = Math.floor(this.shownGold);
     this.gold.classList.toggle('is-rolling', shown < Math.floor(run.gold));
-    this.setText(this.gold, run.lockedGold > 0 ? `${shown} · 🔒 ${run.lockedGold}` : `${shown}`);
+    this.setText(
+      this.gold,
+      run.lockedGold > 0 ? `${shown} · :lock: ${run.lockedGold}` : `${shown}`,
+    );
     this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
     const biomeKey = `${run.biome}|${run.threat.level}`;
     if (biomeKey !== this.biomeKey) {
       this.biomeKey = biomeKey;
       const b = BIOMES[run.biome];
       const level = run.threat.level;
-      this.biomeBadge.textContent = `${b.icon} ${level > 0 ? `Menace ${level}` : b.name}`;
+      // Short: the full biome name and the Threat maluses are in the tooltip.
+      this.biomeBadge.textContent = `${b.icon} M${level}`;
       this.biomeBadge.dataset.tip =
         level > 0
           ? `${b.name} · Menace ${level} : ${THREAT_LEVELS.slice(1, level + 1)
@@ -388,7 +393,7 @@ export class Hud {
               .join(' · ')}`
           : `${b.name} · difficulté normale`;
     }
-    this.setText(this.forgeItemsValue, `${run.forgeTokens} · 💎 ${run.fortuneStones}`);
+    this.setText(this.forgeItemsValue, `${run.forgeTokens} · :gem: ${run.fortuneStones}`);
     if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.fortuneStones === 0;
     const relicKey = run.relics.join(',');
     if (relicKey !== this.relicKey) {
@@ -401,8 +406,8 @@ export class Hud {
         )
         .join('');
     }
-    this.setText(this.pauseBtn, s.paused ? '▶ Reprendre' : '⏸ Pause');
-    this.setText(this.speedBtn, `⏩ ×${s.speed}`);
+    this.setText(this.pauseBtn, s.paused ? ':play: Reprendre' : ':pause: Pause');
+    this.setText(this.speedBtn, `:fast: ×${s.speed}`);
     this.speedBtn.classList.toggle('is-active', s.speed > 1);
 
     const prep = run.phase === 'prep';
@@ -417,7 +422,7 @@ export class Hud {
           ? 'Choisissez une tuile'
           : run.cardChoice
             ? 'Choisissez une carte'
-            : `Lancer la vague ${run.wave + 1} ▶`,
+            : `Lancer la vague ${run.wave + 1} :play:`,
     );
     const alive = run.enemies.length;
     this.setText(
@@ -427,7 +432,8 @@ export class Hud {
         : prep && run.nextWave
           ? `Prochaine vague : ${waveComposition(run.nextWave)
               .map(
-                (c) => `${ENEMIES[c.enemy].boss ? '👑 ' : ''}${ENEMIES[c.enemy].name} ×${c.count}`,
+                (c) =>
+                  `${ENEMIES[c.enemy].boss ? ':crown: ' : ''}${ENEMIES[c.enemy].name} ×${c.count}`,
               )
               .join(' · ')}`
           : '',
@@ -435,8 +441,8 @@ export class Hud {
 
     const mods: string[] = [];
     const m = run.phase === 'wave' ? run.waveModifiers : run.nextWaveModifiers;
-    if (m.curse) mods.push('💀 Malédiction : +30 % d’ennemis, or ×2');
-    if (m.fireRateBuff) mods.push('⚡ +25 % de cadence');
+    if (m.curse) mods.push(':skull: Malédiction : +30 % d’ennemis, or ×2');
+    if (m.fireRateBuff) mods.push(':bolt: +25 % de cadence');
     this.modsBox.hidden = mods.length === 0;
     this.setText(this.modsBox, mods.join(' · '));
 
@@ -447,7 +453,7 @@ export class Hud {
       const price = run.towerPrice(id);
       btn.classList.toggle('is-disabled', run.gold < price);
       const costEl = btn.querySelector('.tower-card__cost');
-      if (costEl) this.setText(costEl as HTMLElement, `🪙 ${price}`);
+      if (costEl) this.setText(costEl as HTMLElement, `:coin: ${price}`);
     }
     this.pauseOverlay.hidden = !s.paused || run.isOver;
 

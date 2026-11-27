@@ -35,25 +35,25 @@ export interface FeatureDef {
 export const FEATURES: Record<FeatureId, FeatureDef> = {
   goldVein: {
     name: 'Filon d’or',
-    icon: '⛏️',
+    icon: ':pickaxe:',
     description: 'Construisez-y une Mine : elle rapporte de l’or à chaque vague.',
     blocksTowers: true,
   },
   forgeAltar: {
     name: 'Autel de forge',
-    icon: '🔥',
+    icon: ':fire:',
     description: 'Les tours à 2 cases ou moins ont +10 % de réussite à la forge.',
     blocksTowers: true,
   },
   ruins: {
     name: 'Ruines',
-    icon: '🏛️',
+    icon: ':ruins:',
     description: 'Un coffre scellé dort ici. Il pourra être ouvert une fois (Phase 6).',
     blocksTowers: true,
   },
   promontory: {
     name: 'Promontoire',
-    icon: '⛰️',
+    icon: ':mountain:',
     description: 'Case très haute : une tour posée ici gagne +40 % de portée.',
     blocksTowers: false,
   },

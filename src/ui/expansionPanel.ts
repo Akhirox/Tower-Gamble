@@ -116,7 +116,7 @@ export class ExpansionPanel {
               .join('');
         const curse =
           o.cursed && !o.mystery
-            ? `<div class="tile-card__curse" title="Le portail de cette branche envoie +50 % d’ennemis, mais leur or est doublé.">💀 Maudite : +50 % d’ennemis, or ×2</div>`
+            ? `<div class="tile-card__curse" title="Le portail de cette branche envoie +50 % d’ennemis, mais leur or est doublé.">:skull: Maudite : +50 % d’ennemis, or ×2</div>`
             : '';
         const border = o.mystery ? '#a070e0' : o.cursed ? '#9a3fd0' : rarity.color;
         return `
@@ -133,10 +133,10 @@ export class ExpansionPanel {
       .join('');
 
     this.element.innerHTML = `
-      <div class="expansion__title">🗺️ Le territoire s’agrandit : choisissez une tuile</div>
+      <div class="expansion__title">:map: Le territoire s’agrandit : choisissez une tuile</div>
       <div class="expansion__cards">${cards}</div>
       <button type="button" class="btn btn--small expansion__reroll ${run.gold < price ? 'is-disabled' : ''}"
-        data-action="reroll" title="Le prix double à chaque relance">🎲 Relancer · 🪙 ${price}</button>`;
+        data-action="reroll" title="Le prix double à chaque relance">:dice: Relancer · :coin: ${price}</button>`;
     this.element.querySelectorAll<HTMLCanvasElement>('canvas[data-index]').forEach((canvas) => {
       const offer = choice.offers[Number(canvas.dataset.index)];
       if (offer) drawMiniature(canvas, offer);

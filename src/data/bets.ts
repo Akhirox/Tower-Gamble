@@ -18,45 +18,45 @@ export interface BetDef {
 export const BETS: Record<BetId, BetDef> = {
   noLeak: {
     name: 'Sans fuite',
-    icon: '🛡️',
+    icon: ':shield:',
     condition: 'Aucun ennemi n’atteint le château.',
     odds: 1.5,
   },
   blitz: {
     name: 'Blitz',
-    icon: '⏱️',
+    icon: ':hourglass:',
     condition: 'La vague est terminée en moins de {X} s.',
     odds: 2.0,
   },
   lazyBuilder: {
     name: 'Bâtisseur paresseux',
-    icon: '😴',
+    icon: ':sleep:',
     condition: 'Aucune construction, amélioration ni forge pendant la vague.',
     odds: 1.8,
   },
   artillery: {
     name: 'Artilleur',
-    icon: '💣',
+    icon: ':bomb:',
     condition: 'Plus de 50 % des ennemis tués le sont par des Canons.',
     odds: 2.2,
     requires: ['cannon'],
   },
   massacre: {
     name: 'Massacre',
-    icon: '💀',
+    icon: ':skull:',
     condition: 'Tuer 10 ennemis en moins de 3 secondes.',
     odds: 2.5,
   },
   coupDeGrace: {
     name: 'Coup de grâce',
-    icon: '⚡',
+    icon: ':bolt:',
     condition: 'Un Troll ou le Chef de guerre est achevé par une Tour de Sorcier.',
     odds: 2.5,
     requires: ['wizard', 'heavyEnemy'],
   },
   bounty: {
     name: 'Chasseur de primes',
-    icon: '💰',
+    icon: ':sack:',
     condition: 'Tuer le Trésorier gobelin s’il apparaît (remboursé s’il ne vient pas).',
     odds: 4.0,
     // The Goblin Treasurer arrives in Phase 6: not offered before that.

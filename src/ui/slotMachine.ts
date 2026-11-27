@@ -19,19 +19,19 @@ const icon = (s: SlotSymbol) => SLOT_SYMBOL_DEFS[s].icon;
 function outcomeText(o: SlotOutcome): string {
   switch (o.kind) {
     case 'tripleCoin':
-      return `JACKPOT ! +${o.gold} 🪙`;
+      return `JACKPOT ! +${o.gold} :coin:`;
     case 'tripleHammer':
-      return `+${o.tokens} 🔨 Jetons de forge`;
+      return `+${o.tokens} :hammer: Jetons de forge`;
     case 'tripleBolt':
-      return '⚡ +25 % de cadence pour toutes les tours à la prochaine vague';
+      return ':bolt: +25 % de cadence pour toutes les tours à la prochaine vague';
     case 'tripleGem':
-      return '💎 Relique ! (mise rendue)';
+      return ':gem: Relique ! (mise rendue)';
     case 'tripleSkull':
-      return '💀 Malédiction : +30 % d’ennemis, mais or ×2 à la prochaine vague';
+      return ':skull: Malédiction : +30 % d’ennemis, mais or ×2 à la prochaine vague';
     case 'pairHammer':
-      return `+${o.tokens} 🔨 Jeton de forge`;
+      return `+${o.tokens} :hammer: Jeton de forge`;
     case 'pairGold':
-      return `Paire : +${o.gold} 🪙`;
+      return `Paire : +${o.gold} :coin:`;
     case 'nothing':
       return 'Rien cette fois…';
   }
@@ -66,7 +66,7 @@ export class SlotMachine {
     this.button = document.createElement('button');
     this.button.type = 'button';
     this.button.className = 'btn btn--small slot-open';
-    this.button.textContent = '🎰 Roue du Chaman';
+    this.button.textContent = ':slots: Roue du Chaman';
     this.button.title = 'Machine à sous facultative';
     this.button.hidden = true;
     this.button.addEventListener('click', () => {
@@ -165,7 +165,7 @@ export class SlotMachine {
 
   private reelSymbol(i: number): string {
     const spin = this.spin;
-    if (!spin) return '❔';
+    if (!spin) return ':question:';
     const stillSpinning = this.time >= 0 && this.time < (this.stops[i] ?? 0);
     if (stillSpinning && (this.onlyReel === null || this.onlyReel === i)) {
       return icon(SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)] ?? 'coin');
@@ -197,8 +197,8 @@ export class SlotMachine {
       .map((i) => {
         const canReroll = !!spin && !spin.collected && !spinning && run.eyeAvailable;
         return `<div class="slots__reel ${nearMiss && i === 2 ? 'is-near' : ''}">
-          <span>${spin ? this.reelSymbol(i) : '❔'}</span>
-          ${canReroll ? `<button type="button" class="chip" data-action="reroll" data-reel="${i}" title="Œil du Chaman : relancer ce rouleau (1 fois par préparation)">👁️ Relancer</button>` : ''}
+          <span>${spin ? this.reelSymbol(i) : ':question:'}</span>
+          ${canReroll ? `<button type="button" class="chip" data-action="reroll" data-reel="${i}" title="Œil du Chaman : relancer ce rouleau (1 fois par préparation)">:eye: Relancer</button>` : ''}
         </div>`;
       })
       .join('');
@@ -206,7 +206,7 @@ export class SlotMachine {
     let result = '';
     if (spin && !spinning) {
       if (!spin.collected) {
-        result = `<div class="slots__result">👁️ Œil du Chaman : relancez un rouleau, ou
+        result = `<div class="slots__result">:eye: Œil du Chaman : relancez un rouleau, ou
           <button type="button" class="btn btn--small" data-action="collect">Encaisser</button></div>`;
       } else if (spin.outcome) {
         result = `<div class="slots__result is-${spin.outcome.kind}">${outcomeText(spin.outcome)}</div>`;
@@ -219,24 +219,24 @@ export class SlotMachine {
       spinning || left <= 0 || run.gold < price || (spin !== null && !spin.collected);
     const table = `
       <table class="slots__table">
-        <tr><td>🪙🪙🪙</td><td>Or ×${SLOTS.tripleCoinMult} la mise</td></tr>
-        <tr><td>🔨🔨🔨</td><td>${SLOTS.tripleHammerTokens} Jetons de forge</td></tr>
-        <tr><td>⚡⚡⚡</td><td>+25 % de cadence à la prochaine vague</td></tr>
-        <tr><td>💎💎💎</td><td>Une relique, mise rendue</td></tr>
-        <tr><td>💀💀💀</td><td>Malédiction : +30 % d’ennemis, or ×2</td></tr>
-        <tr><td>2 identiques</td><td>Mise ×${String(SLOTS.pairGoldMult).replace('.', ',')} (🔨 : 1 Jeton)</td></tr>
+        <tr><td>:coin::coin::coin:</td><td>Or ×${SLOTS.tripleCoinMult} la mise</td></tr>
+        <tr><td>:hammer::hammer::hammer:</td><td>${SLOTS.tripleHammerTokens} Jetons de forge</td></tr>
+        <tr><td>:bolt::bolt::bolt:</td><td>+25 % de cadence à la prochaine vague</td></tr>
+        <tr><td>:gem::gem::gem:</td><td>Une relique, mise rendue</td></tr>
+        <tr><td>:skull::skull::skull:</td><td>Malédiction : +30 % d’ennemis, or ×2</td></tr>
+        <tr><td>2 identiques</td><td>Mise ×${String(SLOTS.pairGoldMult).replace('.', ',')} (:hammer: : 1 Jeton)</td></tr>
       </table>
       <div class="slots__odds">${SLOT_SYMBOLS.map((s) => `${icon(s)} ${SLOT_SYMBOL_DEFS[s].weight} %`).join(' · ')} par rouleau</div>`;
 
     this.element.innerHTML = `
       <div class="slots__head">
-        <span>🎰 Roue du Chaman <small>(facultative)</small> <span class="help-tip" data-tip="${HELP.slots}">?</span></span>
+        <span>:slots: Roue du Chaman <small>(facultative)</small> <span class="help-tip" data-tip="${HELP.slots}">?</span></span>
         <button type="button" class="tower-panel__close" data-action="close">✕</button>
       </div>
       <div class="slots__reels">${reels}</div>
       ${result}
       <button type="button" class="btn btn--primary slots__spin ${disabled ? 'is-disabled' : ''}" data-action="spin">
-        Lancer · 🪙 ${price} <small>(${left} / ${SLOTS.maxSpinsPerPrep})</small></button>
+        Lancer · :coin: ${price} <small>(${left} / ${SLOTS.maxSpinsPerPrep})</small></button>
       ${table}`;
   }
 }

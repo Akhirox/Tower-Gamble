@@ -101,7 +101,7 @@ export class Camp {
       }
       const r = META_RARITY_ORDER[i++ % META_RARITY_ORDER.length]!;
       if (box) {
-        box.textContent = '🎁';
+        box.textContent = ':chest:';
         box.style.borderColor = META_RARITIES[r].color;
         box.style.boxShadow = `0 0 24px ${META_RARITIES[r].color}`;
       }
@@ -134,18 +134,18 @@ export class Camp {
           </span>
           <button type="button" class="btn btn--small" data-action="buy" data-perk="${id}"
             ${maxed || s.skulls < price || this.rolling ? 'disabled' : ''}>
-            ${maxed ? 'Max' : `${price} 💀`}
+            ${maxed ? 'Max' : `${price} :skull:`}
           </button>
         </div>`;
     }).join('');
     this.element.innerHTML = `
       <div class="camp__panel">
-        <h2 class="camp__title">🏕️ Le Camp</h2>
-        <p class="camp__skulls">💀 <b>${s.skulls}</b> Crânes d'or</p>
+        <h2 class="camp__title">:tent: Le Camp</h2>
+        <p class="camp__skulls">:skull: <b>${s.skulls}</b> Crânes d'or</p>
         <div class="camp__chest">
-          <div class="camp__reveal" style="border-color:${color};box-shadow:0 0 24px ${rarity ? color : 'transparent'}">🎁</div>
+          <div class="camp__reveal" style="border-color:${color};box-shadow:0 0 24px ${rarity ? color : 'transparent'}">:chest:</div>
           <div class="camp__chest-info">
-            <h3>Coffre de guerre · ${META.chestCost} 💀 <span class="help-tip" data-tip="${HELP.warChest}">?</span></h3>
+            <h3>Coffre de guerre · ${META.chestCost} :skull: <span class="help-tip" data-tip="${HELP.warChest}">?</span></h3>
             <p class="camp__odds">${META_RARITY_ORDER.map(
               (r) =>
                 `<span style="color:${META_RARITIES[r].color}">${META_RARITIES[r].name} ${Math.round(odds[r] * 100)} %</span>`,
@@ -154,7 +154,7 @@ export class Camp {
               pityLeft === 0
                 ? 'Garanti : Épique ou mieux !'
                 : `Épique ou mieux garanti dans ${pityLeft} coffre${pityLeft > 1 ? 's' : ''}`
-            } · bonus déjà au max = ${Math.floor(META.chestCost * META.duplicateRefund)} 💀 rendus</p>
+            } · bonus déjà au max = ${Math.floor(META.chestCost * META.duplicateRefund)} :skull: rendus</p>
             <button type="button" class="btn btn--primary" data-action="chest" ${canChest ? '' : 'disabled'}>Ouvrir un coffre</button>
           </div>
         </div>
@@ -167,7 +167,7 @@ export class Camp {
 
 function resultText(r: ChestResult): string {
   const rarity = META_RARITIES[r.rarity].name;
-  if (!r.perk) return `${rarity} : bonus déjà au maximum · +${r.refund} 💀 rendus`;
+  if (!r.perk) return `${rarity} : bonus déjà au maximum · +${r.refund} :skull: rendus`;
   const p = PERKS[r.perk];
   return `${rarity} ! ${p.icon} ${p.name} niv. ${r.newLevel} · ${p.effect(r.newLevel)}`;
 }

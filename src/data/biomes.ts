@@ -29,7 +29,7 @@ export interface BiomeDef {
 export const BIOMES: Record<BiomeId, BiomeDef> = {
   plains: {
     name: 'Plaine des gobelins',
-    icon: '🌾',
+    icon: ':wheat:',
     description: 'Herbe, forêts et ruines. Le terrain d’apprentissage.',
     playable: true,
     enemies: ['goblin', 'wolf', 'orc', 'shaman', 'troll'],
@@ -47,7 +47,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
   },
   swamp: {
     name: 'Marais des trolls',
-    icon: '🐸',
+    icon: ':frog:',
     description: 'Eau sombre, brume et roseaux. Des ennemis qui sautent et se régénèrent.',
     playable: true,
     enemies: ['goblin', 'toad', 'orc', 'witch', 'swampTroll'],
@@ -72,7 +72,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
   },
   fortress: {
     name: 'Forteresse orque',
-    icon: '🏰',
+    icon: ':castle:',
     description: 'Roche noire, lave et palissades. Des orcs blindés et organisés.',
     playable: true,
     enemies: ['goblin', 'wolf', 'orc', 'shieldOrc', 'drummer', 'ram'],

@@ -17,11 +17,11 @@ export interface LootDef {
 }
 
 export const LOOT_TABLE: Record<LootKind, LootDef> = {
-  gold: { name: 'Or', icon: '🪙', weight: 45 },
-  tokens: { name: '2 Jetons de forge', icon: '🔨', weight: 25 },
-  stone: { name: 'Pierre de fortune', icon: '💎', weight: 12 },
-  relic: { name: 'Relique', icon: '🏺', weight: 15 },
-  jackpot: { name: 'JACKPOT', icon: '👑', weight: 3 },
+  gold: { name: 'Or', icon: ':coin:', weight: 45 },
+  tokens: { name: '2 Jetons de forge', icon: ':hammer:', weight: 25 },
+  stone: { name: 'Pierre de fortune', icon: ':gem:', weight: 12 },
+  relic: { name: 'Relique', icon: ':urn:', weight: 15 },
+  jackpot: { name: 'JACKPOT', icon: ':crown:', weight: 3 },
 };
 
 export const LOOT_ORDER: readonly LootKind[] = ['gold', 'tokens', 'stone', 'relic', 'jackpot'];

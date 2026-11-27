@@ -73,7 +73,7 @@ export class BetPanel {
 
     const header = `
       <button type="button" class="bet-panel__head" data-action="toggle">
-        <span>🎯 Pari de la vague <small>(facultatif)</small> <span class="help-tip" data-tip="${HELP.bets}">?</span></span><span class="bet-panel__chev">▾</span>
+        <span>:target: Pari de la vague <small>(facultatif)</small> <span class="help-tip" data-tip="${HELP.bets}">?</span></span><span class="bet-panel__chev">▾</span>
       </button>`;
 
     if (run.activeBets.length > 0) {
@@ -83,7 +83,7 @@ export class BetPanel {
           <div class="bet-placed">
             <div class="bet-card__title">${BETS[b.id].icon} ${BETS[b.id].name} <b>${fmtOdds(b.odds)}</b></div>
             <div class="bet-card__cond">${betCondition(b)}</div>
-            <div class="bet-placed__stake">Mise 🔒 ${b.stake} 🪙 → gain possible <b>${Math.round(b.stake * b.odds)} 🪙</b></div>
+            <div class="bet-placed__stake">Mise :lock: ${b.stake} :coin: → gain possible <b>${Math.round(b.stake * b.odds)} :coin:</b></div>
             <button type="button" class="chip" data-action="cancel" data-index="${i}">Annuler le pari</button>
           </div>`,
         )
@@ -99,7 +99,7 @@ export class BetPanel {
             const stake = run.stakeFor(f);
             return `<button type="button" class="chip ${stake < 1 ? 'is-disabled' : ''}" data-action="bet"
               data-offer="${i}" data-fraction="${f}"
-              title="Mise ${stake} 🪙 → gain ${Math.round(stake * o.odds)} 🪙 si gagné">${Math.round(f * 100)} % · ${stake}</button>`;
+              title="Mise ${stake} :coin: → gain ${Math.round(stake * o.odds)} :coin: si gagné">${Math.round(f * 100)} % · ${stake}</button>`;
           })
           .join('');
         return `
@@ -145,7 +145,7 @@ export class BetGauge {
     const label = b.status === 'won' ? 'Gagné !' : b.status === 'lost' ? 'Perdu' : p.text;
     return `
       <div class="bet-gauge__row ${state}">
-        <span class="bet-gauge__name">${BETS[b.id].icon} ${BETS[b.id].name} ${fmtOdds(b.odds)} · 🔒 ${b.stake}</span>
+        <span class="bet-gauge__name">${BETS[b.id].icon} ${BETS[b.id].name} ${fmtOdds(b.odds)} · :lock: ${b.stake}</span>
         <span class="bet-gauge__bar"><span style="width:${Math.round(p.ratio * 100)}%"></span></span>
         <span class="bet-gauge__text">${label}</span>
       </div>`;
@@ -168,13 +168,17 @@ export class BetStamp {
     const won = bet.status === 'won';
     const refunded = bet.status === 'refunded';
     const title = won ? 'GAGNÉ' : refunded ? 'REMBOURSÉ' : 'PERDU';
-    const amount = won ? `+${payout} 🪙` : refunded ? `${payout} 🪙` : `−${bet.stake} 🪙`;
+    const amount = won
+      ? `+${payout} :coin:`
+      : refunded
+        ? `${payout} :coin:`
+        : `−${bet.stake} :coin:`;
     const coins = won
       ? Array.from({ length: 34 }, () => {
           const left = Math.random() * 100;
           const delay = Math.random() * 0.6;
           const dur = 1 + Math.random() * 0.8;
-          return `<span class="coin" style="left:${left}%;animation-delay:${delay}s;animation-duration:${dur}s">🪙</span>`;
+          return `<span class="coin" style="left:${left}%;animation-delay:${delay}s;animation-duration:${dur}s">:coin:</span>`;
         }).join('')
       : '';
     this.element.className = `bet-stamp ${won ? 'is-won' : refunded ? 'is-refunded' : 'is-lost'}`;

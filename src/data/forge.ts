@@ -31,10 +31,10 @@ export interface StatDef {
 }
 
 export const FORGE_STAT_DEFS: Record<ForgeStat, StatDef> = {
-  damage: { name: 'Dégâts', icon: '⚔️', values: [0.05, 0.1, 0.16, 0.24, 0.35] },
-  fireRate: { name: 'Cadence', icon: '💨', values: [0.05, 0.08, 0.12, 0.18, 0.25] },
-  crit: { name: 'Critique', icon: '💥', values: [0.03, 0.06, 0.1, 0.15, 0.2] },
-  range: { name: 'Portée', icon: '🎯', values: [0.05, 0.1, 0.15, 0.2, 0.3] },
+  damage: { name: 'Dégâts', icon: ':swords:', values: [0.05, 0.1, 0.16, 0.24, 0.35] },
+  fireRate: { name: 'Cadence', icon: ':wind:', values: [0.05, 0.08, 0.12, 0.18, 0.25] },
+  crit: { name: 'Critique', icon: ':burst:', values: [0.03, 0.06, 0.1, 0.15, 0.2] },
+  range: { name: 'Portée', icon: ':target:', values: [0.05, 0.1, 0.15, 0.2, 0.3] },
 };
 
 export const FORGE = {

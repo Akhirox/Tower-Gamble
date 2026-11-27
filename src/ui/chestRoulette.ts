@@ -3,12 +3,12 @@ import type { LootReward } from '../core/loot';
 import { CHEST_ANIM, LOOT_ORDER, LOOT_TABLE, type LootKind } from '../data/loot';
 import { RELICS } from '../data/relics';
 
-/** Text of a reward, e.g. "+260 🪙" or "🧲 Fer à cheval". */
+/** Text of a reward, e.g. "+260 :coin:" or ":magnet: Fer à cheval". */
 export function rewardText(r: LootReward): string {
   const parts: string[] = [];
-  if (r.gold > 0) parts.push(`+${r.gold} 🪙`);
-  if (r.tokens > 0) parts.push(`+${r.tokens} 🔨 Jetons de forge`);
-  if (r.stones > 0) parts.push(`+${r.stones} 💎 Pierre de fortune`);
+  if (r.gold > 0) parts.push(`+${r.gold} :coin:`);
+  if (r.tokens > 0) parts.push(`+${r.tokens} :hammer: Jetons de forge`);
+  if (r.stones > 0) parts.push(`+${r.stones} :gem: Pierre de fortune`);
   if (r.relic) parts.push(`${RELICS[r.relic].icon} ${RELICS[r.relic].name}`);
   return parts.join(' · ');
 }
@@ -52,8 +52,8 @@ export class ChestRoulette {
     ).join('');
     this.element.className = 'roller chest-roulette';
     this.element.innerHTML = `
-      <div class="roller__title">${source === 'ruins' ? '🏛️ Coffre des Ruines' : '💰 Coffre du Trésorier'}</div>
-      <div class="roller__reel"><span class="roller__tier chest-roulette__icon">🎁</span></div>
+      <div class="roller__title">${source === 'ruins' ? ':ruins: Coffre des Ruines' : ':sack: Coffre du Trésorier'}</div>
+      <div class="roller__reel"><span class="roller__tier chest-roulette__icon">:chest:</span></div>
       <div class="chest-roulette__odds">${odds}</div>
       <div class="chest-roulette__result"></div>`;
     this.element.hidden = false;

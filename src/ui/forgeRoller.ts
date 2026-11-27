@@ -46,7 +46,7 @@ export class ForgeRoller {
     const stat = FORGE_STAT_DEFS[roll.stat];
     this.element.className = 'roller';
     this.element.innerHTML = `
-      <div class="roller__title">🎲 Forge · ${stat.icon} ${stat.name} <small>${towerName}</small></div>
+      <div class="roller__title">:dice: Forge · ${stat.icon} ${stat.name} <small>${towerName}</small></div>
       <div class="roller__reel"><span class="roller__tier">…</span></div>
       <div class="roller__compare"></div>`;
     this.element.hidden = false;

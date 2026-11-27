@@ -28,7 +28,7 @@ export class MysteryReveal {
           <span class="reveal__rarity">${rarity.name}</span>
           <span class="reveal__name">${TILE_TYPE_INFO[type].name}</span>
           ${features ? `<span class="reveal__features">${features}</span>` : ''}
-          ${meta.cursed ? '<span class="reveal__curse">💀 Maudite ! +50 % d’ennemis, or ×2</span>' : ''}
+          ${meta.cursed ? '<span class="reveal__curse">:skull: Maudite ! +50 % d’ennemis, or ×2</span>' : ''}
         </div>
       </div>`;
     this.element.hidden = false;
