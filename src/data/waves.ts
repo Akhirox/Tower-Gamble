@@ -23,7 +23,7 @@ export const WAVE_GEN = {
    */
   budgetBase: 3,
   budgetPerWave: 3,
-  budgetPerWaveSquared: 0.25,
+  budgetPerWaveSquared: 0.4,
   /** Budget multiplier per extra portal: 1 + extraPortalBonus * (portals - 1). */
   extraPortalBonus: 0.15,
   /** Group size range for normal enemies, and for heavy ones (cost >= heavyCost). */

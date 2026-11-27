@@ -1,3 +1,4 @@
+import { pressGuard } from './pressGuard';
 import { damageAfterArmor } from '../core/enemies';
 import { statValue } from '../core/forge';
 import { ENEMIES } from '../data/enemies';
@@ -71,6 +72,7 @@ export function tierBadge(tier: ForgeTier | null): string {
 export class TowerPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
+  private readonly isPressed: () => boolean;
   /** "Use a fortune stone on the next roll" toggle. */
   private useStone = false;
 
@@ -80,6 +82,7 @@ export class TowerPanel {
   ) {
     this.element = document.createElement('div');
     this.element.className = 'tower-panel';
+    this.isPressed = pressGuard(this.element);
     this.element.hidden = true;
     // One delegated listener: the content is re-rendered often.
     this.element.addEventListener('click', (e) => {
@@ -140,7 +143,7 @@ export class TowerPanel {
       this.useStone,
       run.relics.length,
     ]);
-    if (key === this.renderedKey) return;
+    if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
     this.element.dataset.towerId = String(tower.id);
     this.element.innerHTML = this.render(run, tower);

@@ -34,7 +34,11 @@ const line = (n: number) => Array.from({ length: n }, (_, i) => ({ x: i, z: 0 })
 describe('enemies', () => {
   it('scales HP with the wave number', () => {
     expect(scaledHp('goblin', 1)).toBe(30);
-    expect(scaledHp('goblin', 6)).toBe(Math.round(30 * (1 + ENEMY_RULES.hpScalingPerWave * 5)));
+    expect(scaledHp('goblin', 6)).toBe(
+      Math.round(
+        30 * (1 + ENEMY_RULES.hpScalingPerWave * 5 + ENEMY_RULES.hpScalingPerWaveSquared * 25),
+      ),
+    );
   });
 
   it('walks the route at its speed', () => {

@@ -707,7 +707,7 @@ export class Run {
 
   /**
    * Rolls a forge bonus slot (gold or a forge token; a fortune stone guarantees Rare+).
-   * The result waits in {@link pendingRoll} until the player keeps or discards it.
+   * The result waits in {@link pendingRoll} until {@link resolveForgeRoll} (end of the reveal).
    * Allowed at any time, even mid-wave.
    */
   rollForge(
@@ -741,13 +741,14 @@ export class Run {
     return roll;
   }
 
-  /** Keeps (replaces the slot) or discards the pending roll. */
-  resolveForgeRoll(keep: boolean): boolean {
+  /** Applies the pending roll: the new tier replaces the slot only if it is better. */
+  resolveForgeRoll(): boolean {
     const roll = this.pendingRoll;
     if (!roll) return false;
     this.pendingRoll = null;
     const tower = this.towerById(roll.towerId);
     if (!tower) return false;
+    const keep = roll.previous === null || roll.tier > roll.previous;
     if (keep) {
       tower.forge[roll.stat].tier = roll.tier;
       this.stats.forges.kept++;

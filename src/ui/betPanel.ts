@@ -1,3 +1,4 @@
+import { pressGuard } from './pressGuard';
 import { betProgress, type ActiveBet, type BetOffer } from '../core/bets';
 import type { BetError, Run } from '../core/runState';
 import { BET_RULES, BETS } from '../data/bets';
@@ -22,6 +23,7 @@ export function betCondition(bet: BetOffer): string {
 export class BetPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
+  private readonly isPressed: () => boolean;
 
   constructor(
     parent: HTMLElement,
@@ -32,6 +34,7 @@ export class BetPanel {
   ) {
     this.element = document.createElement('div');
     this.element.className = 'bet-panel';
+    this.isPressed = pressGuard(this.element);
     this.element.hidden = true;
     this.element.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -64,7 +67,7 @@ export class BetPanel {
       run.activeBets.map((b) => [b.id, b.stake]),
       run.gold,
     ]);
-    if (key === this.renderedKey) return;
+    if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
 
     const header = `

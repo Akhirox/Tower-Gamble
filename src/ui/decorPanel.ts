@@ -1,3 +1,4 @@
+import { pressGuard } from './pressGuard';
 import type { GridCell } from '../core/map/grid';
 import type { ClearError, MineError, Run } from '../core/runState';
 import { DECOR } from '../data/map';
@@ -29,6 +30,7 @@ export function hasCellInfo(cell: GridCell | undefined): boolean {
 export class DecorPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
+  private readonly isPressed: () => boolean;
 
   constructor(
     parent: HTMLElement,
@@ -41,6 +43,7 @@ export class DecorPanel {
   ) {
     this.element = document.createElement('div');
     this.element.className = 'tower-panel decor-panel';
+    this.isPressed = pressGuard(this.element);
     this.element.hidden = true;
     this.element.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -65,7 +68,7 @@ export class DecorPanel {
     const mine = run.hasMine(cell.x, cell.z);
     const ruinsOpen = cell.feature === 'ruins' && run.canOpenRuins(cell.x, cell.z);
     const key = `${cell.x},${cell.z}|${run.gold}|${cell.decor}|${cell.feature}|${mine}|${ruinsOpen}`;
-    if (key === this.renderedKey) return;
+    if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
     this.element.dataset.x = String(cell.x);
     this.element.dataset.z = String(cell.z);

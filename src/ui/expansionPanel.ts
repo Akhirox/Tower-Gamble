@@ -1,3 +1,4 @@
+import { pressGuard } from './pressGuard';
 import type { TileOffer } from '../core/map/tileDeck';
 import { parseTemplate } from '../core/map/tile';
 import { TEMPLATES_BY_TYPE } from '../core/map/tileTemplates';
@@ -49,6 +50,7 @@ function drawMiniature(canvas: HTMLCanvasElement, offer: TileOffer): void {
 export class ExpansionPanel {
   readonly element: HTMLDivElement;
   private renderedKey = '';
+  private readonly isPressed: () => boolean;
 
   constructor(
     parent: HTMLElement,
@@ -56,6 +58,7 @@ export class ExpansionPanel {
   ) {
     this.element = document.createElement('div');
     this.element.className = 'expansion';
+    this.isPressed = pressGuard(this.element);
     this.element.hidden = true;
     this.element.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
@@ -77,7 +80,7 @@ export class ExpansionPanel {
     }
     this.element.hidden = false;
     const key = `${choice.rerolls}|${selected}|${run.gold}|${layoutCount}|${choice.offers.length}`;
-    if (key === this.renderedKey) return;
+    if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
 
     const price = run.rerollPrice;

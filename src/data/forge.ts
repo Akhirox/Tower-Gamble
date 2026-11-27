@@ -62,6 +62,8 @@ export const FORGE = {
 /** Duration of the roll animation (seconds): spinning tiers, then the result. */
 export const FORGE_ROLL_ANIM = {
   spin: 1.0,
-  /** Time before the keep/discard buttons can be used. */
+  /** Time of the verdict (the better tier is applied). */
   revealAt: 1.1,
+  /** How long the verdict stays on screen before the popup closes by itself. */
+  hold: 1.4,
 } as const;

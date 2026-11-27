@@ -5,8 +5,8 @@ import { statText, tierBadge } from './towerPanel';
 
 /**
  * Forge roll popup: a reel spins through the tiers (weighted by the real odds), slows down
- * and stops on the result with a colored flash and a sound; then the player compares the
- * new tier with the current one and keeps or discards it.
+ * and stops on the result with a colored flash and a sound. The better tier is kept
+ * automatically; the popup then closes by itself (or on click).
  */
 export class ForgeRoller {
   private readonly element: HTMLDivElement;
@@ -18,22 +18,24 @@ export class ForgeRoller {
   constructor(
     parent: HTMLElement,
     private readonly sfx: Sfx,
-    private readonly cb: { onKeep(): void; onDiscard(): void },
+    private readonly cb: { onResolve(): void },
   ) {
     this.element = document.createElement('div');
     this.element.className = 'roller';
     this.element.hidden = true;
-    this.element.addEventListener('click', (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-      if (!el || !this.revealed) return;
-      if (el.dataset.action === 'keep') this.cb.onKeep();
-      if (el.dataset.action === 'discard') this.cb.onDiscard();
+    this.element.addEventListener('click', () => {
+      if (this.revealed) this.hide();
     });
     parent.appendChild(this.element);
   }
 
   get active(): boolean {
     return this.roll !== null;
+  }
+
+  /** Still spinning (the result is not applied yet). */
+  get spinning(): boolean {
+    return this.roll !== null && !this.revealed;
   }
 
   show(roll: ForgeRoll, towerName: string): void {
@@ -58,8 +60,12 @@ export class ForgeRoller {
   /** Call every frame with real elapsed seconds (runs even while the game is paused). */
   update(dt: number): void {
     const roll = this.roll;
-    if (!roll || this.revealed) return;
+    if (!roll) return;
     this.time += dt;
+    if (this.revealed) {
+      if (this.time >= FORGE_ROLL_ANIM.revealAt + FORGE_ROLL_ANIM.hold) this.hide();
+      return;
+    }
     if (this.time < FORGE_ROLL_ANIM.spin) {
       // Ticks get slower and slower (suspense).
       if (this.time >= this.nextTick) {
@@ -92,6 +98,7 @@ export class ForgeRoller {
 
   private reveal(roll: ForgeRoll): void {
     this.revealed = true;
+    this.cb.onResolve();
     this.showReelTier(roll.tier);
     const def = FORGE_TIERS[roll.tier];
     this.element.style.setProperty('--tier', def?.color ?? '#fff');
@@ -106,9 +113,12 @@ export class ForgeRoller {
     box.innerHTML = `
       <div class="roller__row"><span>Actuel</span>${tierBadge(roll.previous)}<b>${statText(roll.stat, roll.previous)}</b></div>
       <div class="roller__row is-new"><span>Nouveau</span>${tierBadge(roll.tier)}<b>${statText(roll.stat, roll.tier)}</b></div>
-      <div class="roller__buttons">
-        <button type="button" class="btn ${better ? 'btn--primary' : 'btn--ghost'}" data-action="keep">✔ Garder</button>
-        <button type="button" class="btn ${better || same ? 'btn--ghost' : 'btn--primary'}" data-action="discard">✖ Jeter</button>
-      </div>`;
+      <div class="roller__verdict ${better ? 'is-better' : ''}">${
+        better
+          ? '✔ Meilleur : bonus amélioré !'
+          : same
+            ? '= Identique : rien ne change'
+            : '✖ Moins bon : le bonus actuel est conservé'
+      }</div>`;
   }
 }

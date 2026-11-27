@@ -110,8 +110,12 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
 };
 
 export const ENEMY_RULES = {
-  /** HP multiplier per wave: hp * (1 + hpScalingPerWave * (wave - 1)). */
+  /**
+   * HP multiplier per wave: hp * (1 + perWave * n + perWaveSquared * n²), n = wave - 1.
+   * The squared term keeps the first half fair and makes the second half bite.
+   */
   hpScalingPerWave: 0.08,
+  hpScalingPerWaveSquared: 0.004,
   /** Armor can never reduce a physical hit below this. */
   minDamage: 1,
 } as const;

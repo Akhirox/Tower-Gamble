@@ -241,7 +241,7 @@ tests/
 | Légendaire | 1 % | +35 % | +25 % | 20 % | +30 % |
 
 - **Critique** : chaque coup a cette chance d'infliger **double dégâts**. C'est un bonus uniquement : une tour ne rate toujours jamais.
-- **Garder ou jeter** : après un roll, le joueur voit le nouveau palier à côté de l'actuel et choisit. On ne perd jamais un bon bonus, seulement de l'or. Il faut décider avant de relancer cette tour.
+- **Le meilleur est gardé automatiquement** : après un roll, le joueur voit le nouveau palier à côté de l'actuel. S'il est meilleur, il remplace l'ancien ; sinon l'ancien reste (retour de playtest : « garder / jeter » n'avait aucun intérêt). On ne perd jamais un bon bonus, seulement de l'or.
 - **Coût** : un roll coûte **30 % du prix de la tour**, puis **×1,5 à chaque nouveau roll sur le même emplacement** (arrondi à 5). Viser le Légendaire partout reste possible, mais coûte cher.
 - **Chance** : chaque point de chance multiplie par 1,5 les poids des paliers Rare, Épique et Légendaire. Le tableau des probabilités affiché tient compte de la chance. Sources de chance :
   - **Autel de forge** (caractéristique de tuile) : +1 pour une tour à 2 cases ou moins ;
@@ -251,7 +251,7 @@ tests/
 - **Pierre de fortune** (remplace la Pierre de protection) : utilisée sur un roll, elle garantit au moins le palier Rare.
 - **Légendaire** : une tour qui obtient un palier Légendaire devient « Forgée ★ » (étoile dorée au-dessus d'elle).
 - La forge est possible **à tout moment**, y compris pendant une vague.
-- **UI** : un panneau « Forge » dans la fiche de la tour montre les 4 emplacements (palier actuel, prix du prochain roll). Un roll lance une courte roulette (environ 1,2 s) qui défile sur les paliers et s'arrête sur le résultat, avec son et éclat de la couleur du palier, puis les boutons « Garder » / « Jeter ».
+- **UI** : un panneau « Forge » dans la fiche de la tour montre les 4 emplacements (palier actuel, prix du prochain roll). Un roll lance une courte roulette (environ 1,2 s) qui défile sur les paliers et s'arrête sur le résultat, avec son et éclat de la couleur du palier, puis le verdict (amélioré ou conservé) ; la fenêtre se ferme seule.
 
 ### 3.7 💰 TRÉSORIER GOBELIN (ennemi rare)
 - À chaque vague dès la vague 2, il a **8 %** de chances d'apparaître (modifiable par les reliques), à un moment aléatoire de la vague.

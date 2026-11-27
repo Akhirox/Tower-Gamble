@@ -64,7 +64,7 @@ function setup(seed = 1, waves?: WaveDef[]) {
 }
 
 describe('forge in a run', () => {
-  it('a roll costs gold, waits for keep/discard, and blocks other rolls meanwhile', () => {
+  it('a roll costs gold, waits for the reveal, and blocks other rolls meanwhile', () => {
     const { run, tower } = setup();
     const gold = run.gold;
     const roll = run.rollForge(tower.id, 'damage');
@@ -73,19 +73,19 @@ describe('forge in a run', () => {
     expect(run.pendingRoll).toBe(roll);
     expect(run.rollForge(tower.id, 'range')).toBe('pending');
     expect(tower.forge.damage.tier).toBeNull();
-    run.resolveForgeRoll(true);
+    run.resolveForgeRoll();
     expect(tower.forge.damage.tier).toBe(roll.tier);
     expect(run.pendingRoll).toBeNull();
   });
 
-  it('discarding keeps the previous tier', () => {
+  it('a worse roll keeps the previous tier', () => {
     const { run, tower } = setup();
     run.debugForgeTier = 3;
     run.rollForge(tower.id, 'damage');
-    run.resolveForgeRoll(true);
+    run.resolveForgeRoll();
     run.debugForgeTier = 0;
     run.rollForge(tower.id, 'damage');
-    run.resolveForgeRoll(false);
+    run.resolveForgeRoll();
     expect(tower.forge.damage.tier).toBe(3);
   });
 
@@ -93,7 +93,7 @@ describe('forge in a run', () => {
     const { run, tower } = setup();
     for (let i = 0; i < 3; i++) {
       run.rollForge(tower.id, 'damage');
-      run.resolveForgeRoll(false);
+      run.resolveForgeRoll();
     }
     expect(run.forgeRollCost(tower, 'damage')).toBe(rollCost(TOWERS.crossbow.cost, 3));
     expect(run.forgeRollCost(tower, 'range')).toBe(rollCost(TOWERS.crossbow.cost, 0));
@@ -105,7 +105,7 @@ describe('forge in a run', () => {
     run.debugForgeTier = 4;
     for (const stat of ['damage', 'fireRate', 'crit', 'range'] as const) {
       run.rollForge(tower.id, stat);
-      run.resolveForgeRoll(true);
+      run.resolveForgeRoll();
     }
     const s = run.statsOf(tower);
     expect(s.damage).toBeCloseTo(base.damage * (1 + FORGE_STAT_DEFS.damage.values[4]));
@@ -120,7 +120,7 @@ describe('forge in a run', () => {
     run.debugForgeTier = 0;
     for (let i = 0; i < FORGE.pityAfter; i++) {
       run.rollForge(tower.id, 'damage');
-      run.resolveForgeRoll(false);
+      run.resolveForgeRoll();
     }
     expect(tower.forgePity).toBe(FORGE.pityAfter);
     expect(run.forgeOdds(tower).slice(0, 2)).toEqual([0, 0]);
@@ -136,7 +136,7 @@ describe('forge in a run', () => {
     run.debugAddForgeItems(1);
     const gold = run.gold;
     run.rollForge(tower.id, 'damage', 'token');
-    run.resolveForgeRoll(false);
+    run.resolveForgeRoll();
     expect(run.gold).toBe(gold);
     expect(tower.forge.damage.rolls).toBe(0);
     expect(run.rollForge(tower.id, 'damage', 'token')).toBe('noToken');
@@ -187,7 +187,7 @@ describe('forge in a run', () => {
       const { run, tower } = setup(3, waves);
       run.debugForgeTier = 4;
       run.rollForge(tower.id, 'crit');
-      run.resolveForgeRoll(true);
+      run.resolveForgeRoll();
       let crits = 0;
       run.events.on('criticalHit', () => crits++);
       run.startWave();
@@ -206,7 +206,7 @@ describe('forge in a run', () => {
       for (let i = 0; i < 20; i++) {
         const r = run.rollForge(tower.id, 'damage');
         if (typeof r === 'object') tiers.push(r.tier);
-        run.resolveForgeRoll(false);
+        run.resolveForgeRoll();
       }
       return tiers.join(',');
     };

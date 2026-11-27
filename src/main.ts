@@ -162,14 +162,7 @@ const expansionPanel = new ExpansionPanel(uiEl, {
 const cardPicker = new CardPicker(uiEl, (index) => session?.run.takeCard(index));
 const reveal = new MysteryReveal(uiEl);
 const roller = new ForgeRoller(uiEl, sfx, {
-  onKeep: () => {
-    session?.run.resolveForgeRoll(true);
-    roller.hide();
-  },
-  onDiscard: () => {
-    session?.run.resolveForgeRoll(false);
-    roller.hide();
-  },
+  onResolve: () => session?.run.resolveForgeRoll(),
 });
 const betPanel = new BetPanel(uiEl, {
   onBet: (offer, fraction) => {
@@ -620,7 +613,8 @@ function frame(now: number): void {
     const enemyId =
       s.placing || cameraController.isDragging ? null : picker.pickEnemy(view.enemyGroup);
     hud.showEnemy(enemyId === null ? undefined : run.enemies.find((e) => e.id === enemyId));
-    if (roller.active && !run.pendingRoll) roller.hide();
+    // The tower was sold mid-roll: nothing left to reveal.
+    if (roller.spinning && !run.pendingRoll) roller.hide();
     roller.update(dt);
     chestRoulette.update(dt);
     slotMachine.update(run, dt);

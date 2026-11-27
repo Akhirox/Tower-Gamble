@@ -30,7 +30,9 @@ export interface Enemy {
 }
 
 export function scaledHp(type: EnemyId, wave: number): number {
-  return Math.round(ENEMIES[type].hp * (1 + ENEMY_RULES.hpScalingPerWave * (wave - 1)));
+  const n = wave - 1;
+  const mult = 1 + ENEMY_RULES.hpScalingPerWave * n + ENEMY_RULES.hpScalingPerWaveSquared * n * n;
+  return Math.round(ENEMIES[type].hp * mult);
 }
 
 export function createEnemy(

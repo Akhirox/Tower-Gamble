@@ -1157,16 +1157,14 @@ body {
   color: var(--tier);
 }
 
-.roller__buttons {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
+.roller__verdict {
   margin-top: 10px;
+  font-weight: 800;
+  color: var(--ink-dim);
 }
 
-.roller__buttons .btn {
-  font-size: 15px;
-  padding: 8px 18px;
+.roller__verdict.is-better {
+  color: #7ee07a;
 }
 
 /* --- Bets --- */

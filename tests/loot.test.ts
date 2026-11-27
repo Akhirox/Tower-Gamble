@@ -182,7 +182,7 @@ describe('relics', () => {
       const roll = r.rollForge(t.id, 'damage', 'token');
       if (typeof roll === 'string') throw new Error(roll);
       expect(roll.tier).toBeGreaterThanOrEqual(1);
-      r.resolveForgeRoll(false);
+      r.resolveForgeRoll();
     }
   });
 

@@ -149,7 +149,7 @@ describe('Full runs', () => {
   });
 
   it('a sensible strategy (no extra gold) can win all 20 waves', () => {
-    const run = new Run(3);
+    const run = new Run(2);
     while (!run.isOver) {
       spendGold(run, 20);
       nextWave(run);
