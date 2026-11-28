@@ -67,6 +67,12 @@ export interface TowerMods {
   readonly slowDuration?: number;
   /** Chance (0..1) to freeze the enemy hit solid (UPGRADE_RULES.freezeDuration). */
   readonly freezeChance?: number;
+  /**
+   * Cannon: the impact leaves a circle of fire (radius = the splash) that burns the enemies
+   * standing in it: damage per second and lifetime (s). Replaces the base values if higher.
+   */
+  readonly fireFieldDps?: number;
+  readonly fireFieldSeconds?: number;
   /** Healing lost by poisoned enemies (0.5 = -50 %). Replaces the base value if higher. */
   readonly healReduction?: number;
   /** Barracks: soldiers added to the base count. */
@@ -112,6 +118,11 @@ export interface TowerDef {
   readonly attack: AttackKind;
   /** Projectile speed in cells per second (unused for lightning and auras). */
   readonly projectileSpeed: number;
+  /**
+   * Lobbed shot (cannon): the ball flies this many seconds whatever the distance and lands
+   * where the target WAS when it fired (no homing): a moving enemy may dodge it.
+   */
+  readonly lobSeconds?: number;
   readonly splashRadius?: number;
   readonly chainTargets?: number;
   /** Damage lost at each lightning bounce (0.3 = -30%). */
@@ -158,6 +169,10 @@ export const UPGRADE_RULES = {
   poisonLinger: 1,
   /** A fire tower prefers targets that are not burning, or whose burn ends within this (s). */
   burnRetarget: 1,
+  /** Lobbed shots never fly slower than this (cells per second), even point-blank. */
+  minLobSpeed: 1.5,
+  /** An enemy leaving a circle of fire keeps burning this long (seconds). */
+  fireFieldBurnLinger: 0.5,
   /** Radius (cells) in which a piercing bolt finds extra victims. */
   pierceRadius: 1.2,
 } as const;
@@ -222,16 +237,17 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     name: 'Canon',
     role: 'Dégâts de zone + étourdissement',
     description:
-      'Boulets explosifs : dégâts de zone, 10 % de chances d’étourdir chaque ennemi touché.',
+      'Tir en cloche : le boulet met ~1 s à tomber là où était sa cible (un ennemi rapide peut l’éviter). Grosse explosion de zone, 10 % de chances d’étourdir chaque ennemi touché.',
     directDamage: true,
     cost: 200,
-    damage: 25,
+    damage: 19,
     fireRate: 0.5,
     range: 3,
     damageType: 'physical',
     attack: 'cannonball',
     projectileSpeed: 7,
-    splashRadius: 1,
+    lobSeconds: 0.9,
+    splashRadius: 1.2,
     stunChance: 0.1,
     paths: [
       {
@@ -240,17 +256,32 @@ export const TOWERS: Record<TowerId, TowerDef> = {
           {
             name: 'Fût allongé',
             description: '+1 de portée, explosion plus large',
-            mods: { range: 1, splashRadius: 0.25 },
+            mods: { range: 1, splashRadius: 0.15 },
           },
           {
             name: 'Mortier de siège',
-            description: '+2 de portée, explosion encore plus large, +10 dégâts',
-            mods: { range: 2, splashRadius: 0.5, damage: 10 },
+            description:
+              '+2 de portée, explosion plus large, +7 dégâts. L’impact laisse un cercle de feu (4 dégâts/s pendant 2 s)',
+            mods: {
+              range: 2,
+              splashRadius: 0.3,
+              damage: 7,
+              fireFieldDps: 4,
+              fireFieldSeconds: 2,
+            },
           },
           {
             name: 'Bombarde',
-            description: 'Peut tirer n’importe où sur la carte, +25 dégâts',
-            mods: { range: 2, splashRadius: 0.75, damage: 25, globalRange: true },
+            description:
+              'Peut tirer n’importe où sur la carte, +16 dégâts, cercle de feu plus fort (8 dégâts/s pendant 2,5 s)',
+            mods: {
+              range: 2,
+              splashRadius: 0.45,
+              damage: 16,
+              globalRange: true,
+              fireFieldDps: 8,
+              fireFieldSeconds: 2.5,
+            },
           },
         ],
       },

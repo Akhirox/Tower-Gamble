@@ -263,6 +263,12 @@ export class TowerPanel {
     const dmgType = aura ? 'Poison' : s.damageType === 'magic' ? 'Magique' : 'Physique';
     const extras: string[] = [];
     if (s.splashRadius > 0) extras.push(`Zone ${fmt(s.splashRadius)} case`);
+    if (s.lobSeconds > 0) extras.push(`Tir en cloche (${fmt(s.lobSeconds)} s de vol)`);
+    if (s.fireFieldDps > 0) {
+      extras.push(
+        `:fire: Cercle de feu ${fmt(s.fireFieldDps)}/s pendant ${fmt(s.fireFieldSeconds)} s`,
+      );
+    }
     if (s.chainTargets > 1) extras.push(`${s.chainTargets} cibles`);
     if (s.multiShot > 1) extras.push(`${s.multiShot} carreaux`);
     if (s.pierceExtra > 0) extras.push(`Traverse ${s.pierceExtra + 1} ennemis`);

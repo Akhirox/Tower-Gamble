@@ -14,7 +14,7 @@ import { TEMPLATES_BY_TYPE } from '../src/core/map/tileTemplates';
 import { RandomStream } from '../src/core/rng';
 import { Run } from '../src/core/runState';
 import { buildSpawnSchedule } from '../src/core/waves';
-import { CARDS } from '../src/data/cards';
+import { CARD_RULES, CARDS } from '../src/data/cards';
 import { ECONOMY } from '../src/data/economy';
 import { MINE, PROMONTORY_HEIGHT, RARITIES, TILE_DECK } from '../src/data/tiles';
 import type { WaveDef } from '../src/data/waves';
@@ -197,6 +197,28 @@ describe('cards', () => {
 
   it('no card unlocks a tower anymore (towers are bought)', () => {
     for (const def of Object.values(CARDS)) expect('unlocks' in def).toBe(false);
+  });
+
+  it('card reroll: the first one is free, then the price doubles', () => {
+    const run = new Run(4, { expansion: 'none' });
+    run.castleHp = 1000;
+    while (!run.cardChoice) {
+      run.startWave();
+      runWave(run);
+    }
+    run.gold = 1000;
+    expect(run.cardRerollPrice).toBe(0);
+    expect(run.rerollCards()).toBeNull();
+    expect(run.gold).toBe(1000);
+    expect(run.cardRerollPrice).toBe(CARD_RULES.rerollBaseCost);
+    expect(run.rerollCards()).toBeNull();
+    expect(run.gold).toBe(1000 - CARD_RULES.rerollBaseCost);
+    expect(run.cardRerollPrice).toBe(CARD_RULES.rerollBaseCost * CARD_RULES.rerollCostMultiplier);
+    run.gold = 0;
+    expect(run.rerollCards()).toBe('gold');
+    expect(run.cardChoice).toHaveLength(CARD_RULES.offers);
+    run.takeCard(0);
+    expect(run.rerollCards()).toBe('noChoice');
   });
 
   it('cards are offered every 4 waves and their effects apply', () => {

@@ -237,8 +237,9 @@ const GENERATORS: Record<TextureId, (c: Canvas) => void> = {
   },
 
   pathTop(c) {
-    const isLine = cells(c, 3, (s) => 0.86 + s * 0.12, 0.64, 0.9);
-    bevel(c, isLine, 0.06, 0.12);
+    // Soft, light cobbles: low contrast so the enemies walking on it stand out.
+    const isLine = cells(c, 3, (s) => 0.93 + s * 0.06, 0.8, 0.7);
+    bevel(c, isLine, 0.03, 0.05);
   },
 
   pathSide(c) {

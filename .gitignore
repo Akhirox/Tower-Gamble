@@ -5,3 +5,6 @@ dist
 .vscode/*
 !.vscode/extensions.json
 sim-results
+
+# Agent worktrees
+.claude/worktrees/

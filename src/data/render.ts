@@ -212,7 +212,11 @@ export const ENTITY_VIEW = {
   /** Height of a leap (toads), world units. */
   jumpHeight: 0.55,
   /** Max height of the cannonball arc above the straight line. */
-  cannonArc: 1.2,
+  /** Height of the cannonball's lob (world units): a real mortar arc. */
+  cannonArc: 2.4,
+  /** Circle of fire (cannon upgrade): flicker speed (per second) and peak opacity. */
+  fireFieldFlicker: 14,
+  fireFieldOpacity: 0.55,
   explosionDuration: 0.35,
   /** Ice tower frost wave: expanding ring on the ground (seconds). */
   frostNovaDuration: 0.55,
@@ -299,7 +303,7 @@ export const JUICE = {
   /** Above this many numbers on screen, normal hits are skipped (crits always show). */
   maxNumbers: 45,
   /** Camera shake (world units) and how fast it fades (per second). */
-  shakeExplosion: 0.08,
+  shakeExplosion: 0.03,
   shakeBoss: 0.45,
   shakeDecay: 2.5,
   shakeMax: 0.6,
@@ -328,6 +332,11 @@ export const PORTRAIT = {
   fov: 30,
   /** Extra room around the model (1 = touching the edges). */
   margin: 1.15,
+  /** Live preview above a build-bar card: size (CSS px) and turning speed (rad/s). */
+  previewSize: 150,
+  previewSpin: 1.1,
+  /** Camera distance factor of the preview (lower = closer). */
+  previewZoom: 0.78,
 } as const;
 
 /** Tree-felling effect. */

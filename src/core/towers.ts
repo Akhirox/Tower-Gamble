@@ -72,6 +72,11 @@ export interface TowerStats {
   readonly slowDuration: number;
   /** Chance (0..1) to freeze the enemy hit. */
   readonly freezeChance: number;
+  /** Cannon: circle of fire left by the impact (0 = none). */
+  readonly fireFieldDps: number;
+  readonly fireFieldSeconds: number;
+  /** Lobbed shot flight time (0 = homing projectile). */
+  readonly lobSeconds: number;
   /** Poison aura: healing lost by the poisoned enemies. */
   readonly healReduction: number;
   /** Chance (0..1) that a hit deals FORGE.critMultiplier times the damage. */
@@ -129,6 +134,8 @@ export function computeStats(
   let slow = def.slow ?? 0;
   let slowDuration = def.slowDuration ?? 0;
   let freezeChance = 0;
+  let fireFieldDps = 0;
+  let fireFieldSeconds = 0;
   let healReduction = def.healReduction ?? 0;
   let soldierCount = def.soldiers?.count ?? 0;
   let soldierHp = def.soldiers?.hp ?? 0;
@@ -155,6 +162,8 @@ export function computeStats(
     slow = Math.max(slow, m.slow ?? 0);
     slowDuration += m.slowDuration ?? 0;
     freezeChance = Math.max(freezeChance, m.freezeChance ?? 0);
+    fireFieldDps = Math.max(fireFieldDps, m.fireFieldDps ?? 0);
+    fireFieldSeconds = Math.max(fireFieldSeconds, m.fireFieldSeconds ?? 0);
     healReduction = Math.max(healReduction, m.healReduction ?? 0);
     soldierCount += m.soldiers ?? 0;
     soldierHp += m.soldierHp ?? 0;
@@ -191,6 +200,9 @@ export function computeStats(
     slow,
     slowDuration,
     freezeChance,
+    fireFieldDps,
+    fireFieldSeconds,
+    lobSeconds: def.lobSeconds ?? 0,
     healReduction,
     soldierCount,
     soldierHp,

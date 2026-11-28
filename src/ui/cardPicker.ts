@@ -53,13 +53,18 @@ export class CardPicker {
   private renderedKey = '';
   private readonly exit: PickerExit;
 
-  constructor(parent: HTMLElement, onTake: (index: number) => void) {
+  constructor(parent: HTMLElement, onTake: (index: number) => void, onReroll: () => void) {
     this.element = document.createElement('div');
     this.element.className = 'card-picker';
     this.element.hidden = true;
     this.exit = new PickerExit(this.element);
     this.element.addEventListener('click', (e) => {
       if (this.element.classList.contains('is-leaving')) return;
+      const reroll = (e.target as HTMLElement).closest<HTMLElement>('[data-action="reroll"]');
+      if (reroll) {
+        if (!reroll.classList.contains('is-disabled')) onReroll();
+        return;
+      }
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-index]');
       if (!el) return;
       this.exit.pick(Number(el.dataset.index));
@@ -76,13 +81,18 @@ export class CardPicker {
       this.renderedKey = '';
       return;
     }
-    const key = cards.join(',');
+    const price = run.cardRerollPrice;
+    const key = `${cards.join(',')}|${run.cardRerolls}|${price}|${run.gold >= price}`;
     if (key === this.renderedKey && !this.element.classList.contains('is-leaving')) {
       this.element.hidden = false;
       return;
     }
-    this.exit.enter();
+    // A reroll deals new cards: replay the entrance.
+    const dealt = this.renderedKey.split('|').slice(0, 2).join('|');
+    if (dealt !== `${cards.join(',')}|${run.cardRerolls}`) this.exit.enter();
     this.renderedKey = key;
+    const rerollLabel =
+      price === 0 ? ':dice: Relancer · gratuit' : `:dice: Relancer · :coin: ${price}`;
     this.element.innerHTML = `
       <div class="card-picker__panel">
         <h2 class="card-picker__title">Choisissez une carte</h2>
@@ -100,6 +110,8 @@ export class CardPicker {
             })
             .join('')}
         </div>
+        <button type="button" class="btn btn--small card-picker__reroll ${run.gold < price ? 'is-disabled' : ''}"
+          data-action="reroll" title="La première relance est offerte, puis le prix double à chaque fois">${rerollLabel}</button>
       </div>`;
   }
 }

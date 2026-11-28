@@ -40,6 +40,8 @@ export interface GameEvents {
   /** Instant chain lightning: tower position then every enemy hit, in grid coordinates. */
   lightning: { towerId: number; points: { x: number; z: number }[] };
   explosion: { x: number; z: number; radius: number };
+  /** An upgraded cannon's impact sets the ground on fire (radius in cells, lifetime in s). */
+  fireField: { x: number; z: number; radius: number; seconds: number };
   /** An ice tower releases a frost wave (radius in cells). */
   frostNova: { towerId: number; x: number; z: number; radius: number };
   /** A tile was added to the map (tile coordinates). */

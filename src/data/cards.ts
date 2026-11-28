@@ -131,6 +131,13 @@ export const CARD_RULES = {
   offers: 3,
   /** A card draw happens after every N waves. */
   every: 4,
+  /**
+   * Rerolling the offered cards: the first reroll of each draw is free, then it costs
+   * rerollBaseCost x rerollCostMultiplier^(n - 1) gold (n = paid rerolls so far + 1).
+   */
+  freeRerolls: 1,
+  rerollBaseCost: 40,
+  rerollCostMultiplier: 2,
   goldAmount: 150,
   castleHpAmount: 3,
   crossbowRangeMult: 1.1,

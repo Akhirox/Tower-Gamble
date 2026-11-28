@@ -26,6 +26,12 @@ interface Nova {
   radius: number;
 }
 
+interface FireDisc {
+  mesh: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
+  age: number;
+  life: number;
+}
+
 interface Bolt {
   line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   age: number;
@@ -45,6 +51,9 @@ export class FxView {
   private readonly freeNovas: Nova[] = [];
   /** Flat ring lying on the ground (scaled to the frost wave radius). */
   private readonly ring = new THREE.RingGeometry(0.62, 1, 40, 1).rotateX(-Math.PI / 2);
+  private readonly fires: FireDisc[] = [];
+  private readonly freeFires: FireDisc[] = [];
+  private readonly disc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
   private readonly bolts: Bolt[] = [];
   private readonly freeBolts: Bolt[] = [];
   private readonly dust: Dust[] = [];
@@ -61,6 +70,7 @@ export class FxView {
       events.on('explosion', (e) => this.spawnExplosion(e.x, e.z, e.radius)),
       events.on('lightning', (e) => this.spawnLightning(e.points)),
       events.on('frostNova', (e) => this.spawnNova(e.x, e.z, e.radius)),
+      events.on('fireField', (e) => this.spawnFire(e.x, e.z, e.radius, e.seconds)),
       // Frost flakes on a freeze, yellow sparks on a stun.
       events.on('enemyHeld', (e) =>
         this.spawnSparks(e.x, e.z, e.freeze ? COLORS.iceShard : COLORS.stun, e.freeze ? 9 : 5),
@@ -228,6 +238,20 @@ export class FxView {
       n.mesh.scale.set(s, 1, s);
       n.mesh.material.opacity = 0.7 * (1 - t * t);
     }
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const f = this.fires[i] as FireDisc;
+      f.age += dt;
+      if (f.age >= f.life) {
+        f.mesh.visible = false;
+        this.fires.splice(i, 1);
+        this.freeFires.push(f);
+        continue;
+      }
+      // Quick flicker, fade in and out at both ends.
+      const fade = Math.min(1, f.age / 0.15, (f.life - f.age) / 0.4);
+      const flicker = 0.8 + 0.2 * Math.sin(f.age * ENTITY_VIEW.fireFieldFlicker + f.life * 7);
+      f.mesh.material.opacity = ENTITY_VIEW.fireFieldOpacity * fade * flicker;
+    }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i] as Bolt;
       b.age += dt;
@@ -247,6 +271,8 @@ export class FxView {
     for (const e of [...this.explosions, ...this.freeExplosions]) e.mesh.material.dispose();
     for (const d of [...this.dust, ...this.freeDust]) d.mesh.material.dispose();
     for (const n of [...this.novas, ...this.freeNovas]) n.mesh.material.dispose();
+    for (const f of [...this.fires, ...this.freeFires]) f.mesh.material.dispose();
+    this.disc.dispose();
     this.ring.dispose();
     for (const b of [...this.bolts, ...this.freeBolts]) {
       b.line.geometry.dispose();
@@ -275,6 +301,34 @@ export class FxView {
     ex.mesh.visible = true;
     ex.mesh.position.set(this.space.toWorldX(x), this.space.topY(0) + 0.1, this.space.toWorldZ(z));
     this.explosions.push(ex);
+  }
+
+  private spawnFire(x: number, z: number, radius: number, seconds: number): void {
+    let fire = this.freeFires.pop();
+    if (!fire) {
+      const mesh = new THREE.Mesh(
+        this.disc,
+        new THREE.MeshBasicMaterial({
+          color: COLORS.burn,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      this.group.add(mesh);
+      fire = { mesh, age: 0, life: seconds };
+    }
+    fire.age = 0;
+    fire.life = seconds;
+    fire.mesh.visible = true;
+    const s = this.space.toWorldLength(radius);
+    fire.mesh.scale.set(s, 1, s);
+    fire.mesh.position.set(
+      this.space.toWorldX(x),
+      this.space.topY(this.heightAt(Math.round(x), Math.round(z))) + 0.04,
+      this.space.toWorldZ(z),
+    );
+    this.fires.push(fire);
   }
 
   private spawnNova(x: number, z: number, radius: number): void {

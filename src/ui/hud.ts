@@ -16,6 +16,7 @@ import type { Run } from '../core/runState';
 import { waveComposition } from '../core/waves';
 import { ENEMIES } from '../data/enemies';
 import { ALL_TOWERS, TOWERS, type TowerId } from '../data/towers';
+import { TowerPreview } from '../render/towerPreview';
 import { EXTRACTOR } from '../data/mana';
 import { MINE, STRUCTURES, type BuildChoice, type Structure } from '../data/tiles';
 import { isMagicTower, manaUpkeep } from '../core/mana';
@@ -130,6 +131,7 @@ export class Hud {
   private readonly pauseBtn = el('button', 'btn btn--small');
   private readonly speedBtn = el('button', 'btn btn--small');
   private readonly towerBtns = new Map<TowerId, HTMLButtonElement>();
+  private readonly preview: TowerPreview;
   private readonly ecoBtns = new Map<Structure, { btn: HTMLElement; cost: number }>();
   private readonly pauseOverlay = el('div', 'hud__paused', 'PAUSE');
   private readonly toastBox = el('div', 'hud__toast');
@@ -239,6 +241,9 @@ export class Hud {
       btn.addEventListener('click', () =>
         btn.classList.contains('is-locked') ? cb.onUnlockTower(id) : cb.onSelectTower(id),
       );
+      // A small 3D model of the tower turns above the card while the mouse is on it.
+      btn.addEventListener('pointerenter', () => this.preview.show(id, def.name, btn));
+      btn.addEventListener('pointerleave', () => this.preview.hide());
       this.towerBtns.set(id, btn);
       build.append(btn);
     });
@@ -294,6 +299,7 @@ export class Hud {
       this.enemyCard,
     );
     parent.append(this.root, this.end);
+    this.preview = new TowerPreview(parent);
     this.hide();
   }
 
@@ -310,6 +316,7 @@ export class Hud {
   hide(): void {
     this.root.hidden = true;
     this.end.hidden = true;
+    this.preview.hide();
   }
 
   get isDebugVisible(): boolean {

@@ -84,6 +84,8 @@ export interface RunSnapshot {
   readonly synergies: Synergy[];
   readonly tileChoice: TileChoice | null;
   readonly cardChoice: CardId[] | null;
+  /** Rerolls of the current card draw (absent in older saves). */
+  readonly cardRerolls?: number;
   readonly relicChoice: RelicId[] | null;
   readonly towerBonuses: Record<TowerId, TowerBonus>;
   readonly mines: Mine[];

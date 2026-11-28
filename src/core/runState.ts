@@ -175,6 +175,18 @@ export interface RunOptions {
 export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
 /** Why a Mine or an Extractor can't be built on a cell (same rules as a tower). */
 export type BuildSiteError = 'noCell' | 'path' | 'blocked' | 'occupied';
+export type CardRerollError = 'gameOver' | 'noChoice' | 'gold';
+
+/** A circle of fire on the ground (cannon upgrade). Grid coordinates. */
+export interface FireField {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly dps: number;
+  left: number;
+  readonly towerId: number;
+}
+
 export type MineError = 'gameOver' | BuildSiteError | 'built' | 'gold' | 'noMine' | 'max' | 'level';
 export type ExtractorError = 'gameOver' | BuildSiteError | 'built' | 'gold';
 /** Debug override of the mana (F1 + N): normal, no mana at all, or unlimited. */
@@ -295,6 +307,8 @@ export class Run {
   tileChoice: TileChoice | null = null;
   /** Cards waiting for the player's choice (blocks the next wave). */
   cardChoice: CardId[] | null = null;
+  /** Rerolls already used on the current card draw. */
+  cardRerolls = 0;
   /** Global tower bonuses from cards. */
   readonly towerBonuses = Object.fromEntries(ALL_TOWERS.map((t) => [t, neutralBonus()])) as Record<
     TowerId,
@@ -383,6 +397,8 @@ export class Run {
   readonly enemies: Enemy[] = [];
   readonly towers: Tower[] = [];
   readonly projectiles: Projectile[] = [];
+  /** Circles of fire left by upgraded cannons (only during a wave, never saved). */
+  readonly fireFields: FireField[] = [];
   /**
    * Soldiers of the barracks (Phase 14). Not saved: between two waves the survivors are at
    * their post with full health, so they are rebuilt from the towers (and Tower.fallen).
@@ -461,6 +477,7 @@ export class Run {
       synergies: this.synergies,
       tileChoice: this.tileChoice,
       cardChoice: this.cardChoice,
+      cardRerolls: this.cardRerolls,
       relicChoice: this.relicChoice,
       towerBonuses: this.towerBonuses,
       mines: this.mines,
@@ -523,6 +540,7 @@ export class Run {
     run.synergies.push(...snap.synergies);
     run.tileChoice = snap.tileChoice;
     run.cardChoice = snap.cardChoice;
+    run.cardRerolls = snap.cardRerolls ?? 0;
     run.relicChoice = snap.relicChoice;
     Object.assign(run.towerBonuses, snap.towerBonuses);
     run.mines.push(...snap.mines);
@@ -1062,6 +1080,35 @@ export class Run {
 
   // --- cards -------------------------------------------------------------------
 
+  /** Price of the next reroll of the offered cards (0 = free). */
+  get cardRerollPrice(): number {
+    const paid = this.cardRerolls - CARD_RULES.freeRerolls;
+    if (paid < 0) return 0;
+    return Math.round(CARD_RULES.rerollBaseCost * CARD_RULES.rerollCostMultiplier ** paid);
+  }
+
+  /** Replaces the offered cards (first reroll free, then a growing price). Loot stream. */
+  rerollCards(): CardRerollError | null {
+    if (this.isOver) return 'gameOver';
+    if (!this.cardChoice) return 'noChoice';
+    const cost = this.cardRerollPrice;
+    if (this.gold < cost) return 'gold';
+    if (cost > 0) this.addGold(-cost);
+    this.cardRerolls++;
+    this.cardChoice = this.drawCardOffer();
+    this.events.emit('cardsOffered', { cards: this.cardChoice });
+    return null;
+  }
+
+  private drawCardOffer(): CardId[] {
+    return drawCards(
+      this.unlockedTowers,
+      this.rng.loot,
+      remainingRelics(this.relics).length > 0,
+      this.perks.extraCard ? PERK_VALUES.strategistCards : CARD_RULES.offers,
+    );
+  }
+
   takeCard(index: number): boolean {
     const id = this.cardChoice?.[index];
     if (!id || this.isOver) return false;
@@ -1572,6 +1619,7 @@ export class Run {
     updateEnemyAbilities(this.enemies, dt);
     this.callReinforcements();
     this.applyLava();
+    this.applyFireFields(dt);
     this.applyPoisonClouds();
     this.applyDamageOverTime(dt);
     updateSoldiers(this.soldiers, this.soldierWorld(), dt);
@@ -1920,8 +1968,16 @@ export class Run {
       slow: stats.slow,
       slowDuration: stats.slowDuration,
       freezeChance: stats.freezeChance,
+      fireFieldDps: stats.fireFieldDps,
+      fireFieldSeconds: stats.fireFieldSeconds,
       critChance: stats.critChance,
     };
+    // Lobbed shot: same flight time whatever the distance (a slow, far ball is dodgeable).
+    const distance = Math.hypot(target.x - t.x, target.z - t.z);
+    const speed =
+      stats.lobSeconds > 0
+        ? Math.max(distance / stats.lobSeconds, UPGRADE_RULES.minLobSpeed)
+        : stats.projectileSpeed;
     const kind: ProjectileKind =
       stats.attack === 'cannonball' || stats.attack === 'firebolt' ? stats.attack : 'bolt';
     const p: Projectile = {
@@ -1929,7 +1985,7 @@ export class Run {
       kind,
       towerId: t.id,
       targetId: target.id,
-      speed: stats.projectileSpeed,
+      speed,
       hit,
       originX: t.x,
       originZ: t.z,
@@ -2049,7 +2105,8 @@ export class Run {
     for (const p of this.projectiles) {
       if (p.done) continue;
       const target = this.enemies.find((e) => e.id === p.targetId && e.alive);
-      if (target) {
+      // Cannonballs are lobbed at a point: they don't follow their target.
+      if (target && p.kind !== 'cannonball') {
         p.targetX = target.x;
         p.targetZ = target.z;
       }
@@ -2071,6 +2128,23 @@ export class Run {
       }
       if (p.kind === 'cannonball') {
         this.events.emit('explosion', { x: p.x, z: p.z, radius: p.hit.splashRadius });
+      }
+      if (p.hit.fireFieldDps > 0 && p.hit.fireFieldSeconds > 0) {
+        const field: FireField = {
+          x: p.x,
+          z: p.z,
+          radius: p.hit.splashRadius,
+          dps: p.hit.fireFieldDps,
+          left: p.hit.fireFieldSeconds,
+          towerId: p.towerId,
+        };
+        this.fireFields.push(field);
+        this.events.emit('fireField', {
+          x: field.x,
+          z: field.z,
+          radius: field.radius,
+          seconds: field.left,
+        });
       }
       return;
     }
@@ -2181,6 +2255,7 @@ export class Run {
   /** After a wave: back to the preparation, with the tile / card choices and the next wave. */
   private beginPrep(): void {
     this.phase = 'prep';
+    this.fireFields.length = 0;
     healSoldiers(this.soldiers);
     // Grow the map before generating the next wave: new portals raise its budget.
     if (this.wave % TILE_DECK.expandEvery === 0) {
@@ -2194,12 +2269,8 @@ export class Run {
       }
     }
     if (this.cardsEnabled && this.wave % CARD_RULES.every === 0) {
-      this.cardChoice = drawCards(
-        this.unlockedTowers,
-        this.rng.loot,
-        remainingRelics(this.relics).length > 0,
-        this.perks.extraCard ? PERK_VALUES.strategistCards : CARD_RULES.offers,
-      );
+      this.cardChoice = this.drawCardOffer();
+      this.cardRerolls = 0;
       this.events.emit('cardsOffered', { cards: this.cardChoice });
     }
     this.prepareNextWave();
@@ -2257,6 +2328,30 @@ export class Run {
   private lavaCellCount = -1;
 
   /** Lava burns enemies walking next to it (refreshes a short burn). */
+  /**
+   * Circles of fire left by upgraded cannons: every enemy standing in one burns (the
+   * strongest burn wins, credited to the cannon). They fade after their lifetime.
+   */
+  private applyFireFields(dt: number): void {
+    for (let i = this.fireFields.length - 1; i >= 0; i--) {
+      const f = this.fireFields[i] as FireField;
+      f.left -= dt;
+      if (f.left <= 0) {
+        this.fireFields.splice(i, 1);
+        continue;
+      }
+      const r2 = f.radius * f.radius;
+      for (const e of this.enemies) {
+        if (!e.alive || (e.x - f.x) ** 2 + (e.z - f.z) ** 2 > r2) continue;
+        if (e.burnDps <= f.dps || e.burnLeft <= 0) {
+          e.burnDps = f.dps;
+          e.burnTowerId = f.towerId;
+        }
+        e.burnLeft = Math.max(e.burnLeft, UPGRADE_RULES.fireFieldBurnLinger);
+      }
+    }
+  }
+
   private applyLava(): void {
     const cells = this.map.cellList;
     if (cells.length !== this.lavaCellCount) {

@@ -345,7 +345,15 @@ const expansionPanel = new ExpansionPanel(uiEl, {
   },
 });
 
-const cardPicker = new CardPicker(uiEl, (index) => session?.run.takeCard(index));
+const cardPicker = new CardPicker(
+  uiEl,
+  (index) => session?.run.takeCard(index),
+  () => {
+    const error = session?.run.rerollCards();
+    if (error === 'gold') hud.toast("Pas assez d'or pour relancer");
+    else if (!error) sfx.reelStop();
+  },
+);
 const reveal = new MysteryReveal(uiEl);
 const roller = new ForgeRoller(uiEl, sfx, {
   onResolve: () => session?.run.resolveForgeRoll(),

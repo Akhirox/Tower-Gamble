@@ -21,11 +21,17 @@ export interface HitPayload {
   readonly slow: number;
   readonly slowDuration: number;
   readonly freezeChance: number;
+  /** Circle of fire left where a cannonball lands (0 = none). */
+  readonly fireFieldDps: number;
+  readonly fireFieldSeconds: number;
   /** Chance that the hit is critical (forge bonus). */
   readonly critChance: number;
 }
 
-/** A homing projectile. Positions are grid coordinates (floats). */
+/**
+ * A projectile. Bolts and fire bolts home on their target; cannonballs are lobbed at a
+ * fixed point. Positions are grid coordinates (floats).
+ */
 export interface Projectile {
   readonly id: number;
   readonly kind: ProjectileKind;
