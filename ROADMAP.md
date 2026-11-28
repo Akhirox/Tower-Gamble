@@ -632,6 +632,52 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 >
 > L'IA « prudente » (coffres sans jamais miser) fait Plaine 64 / Marais 37 / Forteresse 28 % en M0 : jouer les paris n'est plus obligatoire pour gagner. L'IA gloutonne atteint en moyenne la vague 16,6 en Plaine M0 (au-dessus de la cible 10-14), gardé tel quel car le ressenti du playtest est bon. Les M4-M5 du Marais et de la Forteresse restent très durs pour l'IA : à confirmer avec de vrais joueurs.
 
+### Phase 10 — 🏹 Rôles des tours, 3 nouvelles tours, déblocage par achat
+> Décidé avec l'utilisateur après la Phase 9. Principe : **une tour = un rôle clair**. Une tour est la meilleure réponse à une menace, jamais la seule.
+
+**Rôles :** Arbalète = cible unique rapide · Canon = dégâts de zone + étourdissement · Sorcier = magie qui ignore l'armure (éclairs en chaîne) · Glace = ralentissement · Feu = dégâts sur la durée sur une cible (bloque la régénération) · Poison = dégâts sur la durée en zone autour de la tour (réduit les soins reçus) · Caserne = blocage (Phase 14).
+
+- [ ] **Départ** : le joueur choisit librement **3 tours** parmi toutes avant la première vague (avertissement, sans interdiction, si aucune n'inflige de gros dégâts directs).
+- [ ] **Déblocage par achat** en cours de partie (bouton sur la carte de tour verrouillée), prix croissant à chaque déblocage. Les cartes « débloque une tour » disparaissent.
+- [ ] Bonus du Trésor revus : Artilleurs → « 4 tours au choix au départ », Cercle des mages → « premier déblocage à −50 % ».
+- [ ] **Canon** : dégâts de zone + étourdissement, avec immunité courte après un étourdissement ; sa voie de brûlure est remplacée (éclats qui réduisent l'armure). **Sorcier** : plus d'étourdissement. Les dégâts sur la durée sont réservés au Feu et au Poison (la lave brûle toujours).
+- [ ] **Tour de glace** : ralentit ; une voie peut geler net (chance affichée).
+- [ ] **Tour de feu** : brûlure forte sur une cible, bloque la régénération.
+- [ ] **Tour de poison** : nuage permanent autour de la tour, dégâts sur la durée à tous les ennemis dedans, soins reçus réduits.
+- [ ] **Résistances** feu / poison sur certains ennemis, affichées (fiche ennemi, Grimoire, aperçu de vague).
+- [ ] Cartes : les cartes de déblocage deviennent des cartes de **synergie** entre tours.
+- [ ] Modèles 3D, icônes, fiches du Grimoire des nouvelles tours ; simulateur (choix de départ, achats de déblocage) ; équilibrage.
+
+**Terminé quand :** on choisit 3 tours au départ, on peut acheter les autres en cours de partie, les 6 tours ont chacune un rôle distinct, et chaque biome reste gagnable par l'IA avec plusieurs trios de départ différents.
+
+### Phase 11 — ⛏️ Mine d'or améliorable
+- [ ] Mine à 3 niveaux (plus d'or par vague à chaque niveau).
+- [ ] Option risquée « Filon instable » : rapporte plus mais peut s'effondrer (probabilité affichée, choix sûr toujours possible).
+
+**Terminé quand :** une mine peut monter au niveau 3 et le filon instable affiche ses chances.
+
+### Phase 12 — 🔮 Le mana
+- [ ] **Sources de mana** sur certaines tuiles ; un **extracteur** y produit du mana à chaque seconde de vague.
+- [ ] Les **tours magiques** (Sorcier, Glace, Feu, Poison) consomment du mana ; l'Arbalète et le Canon non.
+- [ ] Si la production ne couvre pas la consommation, **toutes les tours magiques tournent à la même efficacité** (ex. 70 % de mana → 70 % de cadence).
+- [ ] Jauge production / consommation dans la barre du haut, efficacité affichée sur chaque tour magique, fiche Grimoire.
+
+**Terminé quand :** construire trop de tours magiques sans extracteur fait visiblement baisser leur efficacité.
+
+### Phase 13 — ♾️ Mode sans fin et sauvegarde
+- [ ] Après une victoire, bouton **« Continuer »** : vagues 21 et plus, de plus en plus dures ; record de vague par biome.
+- [ ] Les vagues bonus rapportent des Crânes avec un **plafond** (pas de ferme à Crânes).
+- [ ] **Sauvegarde automatique** entre deux vagues et bouton **« Reprendre la partie »** au menu.
+
+**Terminé quand :** on peut dépasser la vague 20 après une victoire, et une partie fermée en cours peut être reprise.
+
+### Phase 14 — 🛡️ La Caserne
+- [ ] Tour Caserne : fait apparaître des soldats qui avancent sur le chemin vers les portails, bloquent et combattent les ennemis au corps à corps.
+- [ ] Soldats animés, réapparition après leur mort, améliorations (plus de soldats, plus solides).
+- [ ] Équilibrage des fuites avec le simulateur.
+
+**Terminé quand :** des soldats bloquent et tuent des ennemis sur le chemin, sans rendre le jeu trivial.
+
 ---
 
 ## 5. Backlog après le prototype (idées à garder)
