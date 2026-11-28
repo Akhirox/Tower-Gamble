@@ -9,6 +9,8 @@ import type { SkullLine } from '../core/meta';
 import type { GameOverResult } from '../core/events';
 import type { BetRecord } from '../core/runState';
 import { BETS } from '../data/bets';
+import { CASINO_GAME_DEFS, CASINO_GAMES } from '../data/casino';
+import { casinoNet, type CasinoStats } from '../core/casino';
 import type { Enemy } from '../core/enemies';
 import { RELICS, type RelicId } from '../data/relics';
 import type { GridCell } from '../core/map/grid';
@@ -69,10 +71,23 @@ export interface EndStats {
   chestsOpened: number;
   relics: readonly RelicId[];
   slots: { spins: number; goldSpent: number; goldWon: number; triples: number };
+  /** Casino statistics (games, gold wagered and won per game). */
+  casino: CasinoStats;
   /** The run was in endless mode (it ended on a defeat past the last wave). */
   endless: boolean;
   /** Victory screen: the « Continuer (mode sans fin) » button is offered. */
   canContinue: boolean;
+}
+
+/** End-screen line of the Casino: games played and net gold, with the detail per game. */
+function casinoLine(c: CasinoStats): string {
+  const signed = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(Math.round(n))} :coin:`;
+  const games = CASINO_GAMES.reduce((n, g) => n + c.games[g].games, 0);
+  const detail = CASINO_GAMES.filter((g) => c.games[g].games > 0)
+    .map((g) => `${CASINO_GAME_DEFS[g].name} ${c.games[g].games} (${signed(casinoNet(c, g))})`)
+    .join(' · ');
+  const title = detail ? ` title="${detail}"` : '';
+  return `<li${title}><span>Casino : parties · bilan or</span><b>${games}${games ? ` · ${signed(casinoNet(c))}` : ''}</b></li>`;
 }
 
 /** Net gold won or lost on bets, e.g. "+120 :coin:". */
@@ -403,7 +418,7 @@ export class Hud {
           <li><span>Reliques</span><b>${s.relics.length ? s.relics.map((id) => RELICS[id].icon).join(' ') : '—'}</b></li>
           <li><span>Forge : rolls · gardés</span><b>${s.forges.rolls} · ${s.forges.kept}${s.forges.legendaries ? ` · ${s.forges.legendaries} ★` : ''}</b></li>
           <li><span>Paris gagnés</span><b>${s.bets.filter((b) => b.status === 'won').length} / ${s.bets.length}${s.bets.length ? ` · bilan ${betBalance(s.bets)}` : ''}</b></li>
-          <li><span>Roue du Chaman : tirages · bilan or</span><b>${s.slots.spins} · ${s.slots.goldWon - s.slots.goldSpent >= 0 ? '+' : '−'}${Math.abs(s.slots.goldWon - s.slots.goldSpent)} :coin:</b></li>
+          ${casinoLine(s.casino)}
         </ul>
         ${betHistory(s.bets)}
         ${skulls ? skullBlock(skulls) : ''}
@@ -615,7 +630,7 @@ export class Hud {
         `[G] +500 or   [K] tuer les ennemis   [U] débloquer les tours
 [T] ajouter une tuile   [P] flèches du chemin
 [J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris
-[Y] Trésorier   [L] forcer le loot   [R] +1 relique   [M] forcer la Roue
+[Y] Trésorier   [L] forcer le loot   [R] +1 relique   [M] forcer la machine à sous
 [N] mana normal / à sec / illimité (${run.debugMana})
 [V] sauter à la vague de boss suivante (20, puis 30, 40… en sans fin)`,
     );

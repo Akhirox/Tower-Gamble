@@ -3108,21 +3108,6 @@ kbd {
    Slot machine: "Roue du Chaman" cabinet
    -------------------------------------------------------------------------- */
 
-.slot-open {
-  position: absolute;
-  right: 10px;
-  bottom: 150px;
-  pointer-events: auto;
-  background:
-    linear-gradient(180deg, rgba(255, 220, 255, 0.18), transparent 50%),
-    linear-gradient(180deg, #7a2f8a, #46175a);
-  box-shadow:
-    inset 0 0 0 1px rgba(236, 190, 255, 0.5),
-    0 3px 0 #1d0626,
-    0 0 16px rgba(168, 115, 255, 0.35);
-  animation: panel-in-up 0.3s var(--ease-pop);
-}
-
 .slots {
   position: absolute;
   right: 10px;

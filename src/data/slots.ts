@@ -1,4 +1,4 @@
-/** "Roue du Chaman" slot machine (ROADMAP 3.9). Entirely optional. */
+/** Slot machine of the Casino (ROADMAP 3.9, formerly the "Roue du Chaman"). Entirely optional. */
 
 export type SlotSymbol = 'coin' | 'hammer' | 'bolt' | 'gem' | 'skull';
 

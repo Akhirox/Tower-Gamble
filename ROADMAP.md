@@ -298,7 +298,7 @@ tests/
 - **UI** : pendant la vague, une jauge en haut de l'écran montre la progression du pari (par exemple le chrono pour Blitz). La résolution se fait avec un tampon « GAGNÉ » ou « PERDU » et une pluie de pièces.
 
 ### 3.9 🎰 MACHINE À SOUS FACULTATIVE (gambling n°3)
-- C'est la **« Roue du Chaman »** : 3 rouleaux, accessibles pendant la préparation. **Elle est entièrement facultative.**
+- C'est la **« Machine à sous »** du **Casino** (anciennement « Roue du Chaman », voir Casino en §4) : 3 rouleaux, accessibles pendant la préparation. **Elle est entièrement facultative.**
 - **Coût d'un tirage** : 40 + 10 × numéro de vague, en or. Au maximum **2 tirages par préparation**.
 - **Symboles** (avec leur poids sur chaque rouleau) : 🪙 Pièce (35), 🔨 Marteau (25), ⚡ Éclair (15), 💎 Gemme (10), 💀 Crâne (15).
 
@@ -770,6 +770,11 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 >
 > Menace 3, 40 parties (Plaine · Marais · Forteresse) : Arbalète-Sorcier-Canon 35 · 15 · 5 %, Arbalète-Feu-Poison 15 · 8 · 0 %, Sorcier-Glace-Feu 3 · 3 · 0 %, Sorcier-Canon-Poison 0 · 0 · 0 %, Sorcier-Caserne-Feu 48 · 3 · 0 %, Caserne-Feu-Poison 60 · 18 · 0 %, Canon-Caserne-Glace 13 · 0 · 0 %. L'ordre Plaine > Marais > Forteresse est gardé partout. Dégâts par or investi : Arbalète 17, Canon 20, Sorcier 17, Feu 17, Poison 21, Glace 5, Caserne 7 (sa valeur est le blocage : elle fait 19 % des dégâts là où elle est construite).
 > - **À surveiller** : la Caserne est **forte en Plaine** (Caserne-Feu-Poison 66 % en M0 et 60 % en M3, la Menace la touche peu car un ennemi bloqué ne profite pas de +5 % de vitesse) et **faible en Forteresse** (Béliers imblocables, orcs à bouclier armure 5) : c'est voulu (un rôle = une réponse, pas la seule), mais à confirmer en playtest ; si elle domine, baisser d'abord les PV des soldats (`soldiers.hp`) ou monter `enemyMeleePerWave`. Les trios menés par le Canon sans Arbalète restent difficiles (6-10 % en Plaine) : le Canon est une tour de groupes, il a besoin d'un tireur à cible unique ou d'une Caserne pour regrouper les ennemis.
+
+### Casino (après playtest : « la Roue du Chaman est inutile et peu mise en avant »)
+> - La Roue du Chaman est remplacée par un **Casino** : gros bouton animé « Casino » à chaque préparation, qui ouvre une salle avec 3 jeux, chances et gains affichés à chaque table, fermeture toujours possible, fermé pendant les vagues. **Machine à sous** (règles et gains inchangés, Œil du Chaman compris), **Roulette** européenne (Rouge/Noir/Pair/Impair/Manque/Passe ×2, Douzaine ×3, Plein ×36, mise comprise ; limite 200 or par lancer ; historique des tirages), **Blackjack** (sabot infini, croupier reste sur tous les 17, blackjack ×2,5, victoire ×2, égalité = mise rendue, Tirer / Rester / Doubler, mise max 100). Jetons de 10 / 25 / 50 / 100 or (`data/casino.ts`), logique dans `core/casino.ts` sur le flux RNG `gamble`.
+> - **Jeton offert** : dès la vague 3, chaque préparation offre un jeton de 10 or à miser (roulette ou blackjack), perdu s'il n'est pas joué ; le bouton pulse tant qu'il attend. Une main de blackjack en cours est sauvegardée avec la partie, et jouée « Rester » si la vague est lancée.
+> - Simulateur (IA prudente « greedy », 100 parties par biome, M0) : sans jeton 66 / 53 / 29 % de victoires, jeton de 10 or 68 / 57 / 32 %, de 15 or 72 / 61 / 34 % (gardé à 10). Espérance mesurée : roulette 0,94-0,97, blackjack de l'IA (tirer sous 17, doubler sur 10-11) 0,99-1,02 par or misé.
 
 ---
 

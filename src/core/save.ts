@@ -15,6 +15,7 @@ import type { FeatureId } from '../data/tiles';
 import type { TowerId } from '../data/towers';
 import type { WaveDef } from '../data/waves';
 import type { ActiveBet, BetOffer, WaveTracker } from './bets';
+import type { CasinoState } from './casino';
 import type { TowerBonus } from './cards';
 import type { Projectile } from './combat/projectiles';
 import type { Mine } from './mana';
@@ -105,6 +106,8 @@ export interface RunSnapshot {
   readonly slotSpin: SlotSpin | null;
   readonly eyeUsedThisPrep: boolean;
   readonly nextWaveModifiers: WaveModifiers;
+  /** Casino: free chip, blackjack hand in progress, roulette history (absent in old saves). */
+  readonly casino?: CasinoState;
   readonly stats: RunStats;
   readonly nextWave: WaveDef | null;
   readonly towers: Tower[];

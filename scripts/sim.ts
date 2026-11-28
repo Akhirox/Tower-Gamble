@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Run } from '../src/core/runState';
 import { BETS, type BetId } from '../src/data/bets';
+import { CASINO } from '../src/data/casino';
 import { BIOME_ORDER, type BiomeId } from '../src/data/biomes';
 import { MAX_THREAT } from '../src/data/threat';
 import { SIM_AI } from '../src/data/sim';
@@ -74,6 +75,13 @@ interface Row {
   slotSpins: number;
   slotSpent: number;
   slotNet: number;
+  rouletteGames: number;
+  rouletteWagered: number;
+  rouletteWon: number;
+  blackjackGames: number;
+  blackjackWagered: number;
+  blackjackWon: number;
+  freeChipsUsed: number;
   treasurersSpawned: number;
   treasurersKilled: number;
   chests: number;
@@ -121,6 +129,13 @@ const CSV_COLUMNS: readonly (keyof Row)[] = [
   'slotSpins',
   'slotSpent',
   'slotNet',
+  'rouletteGames',
+  'rouletteWagered',
+  'rouletteWon',
+  'blackjackGames',
+  'blackjackWagered',
+  'blackjackWon',
+  'freeChipsUsed',
   'treasurersSpawned',
   'treasurersKilled',
   'chests',
@@ -163,6 +178,13 @@ function simulate(job: Job): Row {
     slotSpins: s.slots.spins,
     slotSpent: s.slots.goldSpent,
     slotNet: s.slots.goldWon - s.slots.goldSpent,
+    rouletteGames: s.casino.games.roulette.games,
+    rouletteWagered: s.casino.games.roulette.wagered,
+    rouletteWon: s.casino.games.roulette.won,
+    blackjackGames: s.casino.games.blackjack.games,
+    blackjackWagered: s.casino.games.blackjack.wagered,
+    blackjackWon: s.casino.games.blackjack.won,
+    freeChipsUsed: s.casino.freeChips.used,
     treasurersSpawned: s.treasurers.spawned,
     treasurersKilled: s.treasurers.killed,
     chests: s.chestsOpened,
@@ -392,6 +414,15 @@ function printSummary(rows: Row[]): void {
       forges: avg(g.map((r) => r.forgeRolls)).toFixed(1),
       'bets net': Math.round(avg(g.map((r) => r.betsNet))),
       'slots net': Math.round(avg(g.map((r) => r.slotNet))),
+      'casino net': Math.round(
+        avg(
+          g.map(
+            (r) =>
+              r.rouletteWon - r.rouletteWagered + r.blackjackWon - r.blackjackWagered + r.slotNet,
+          ),
+        ) +
+          avg(g.map((r) => r.freeChipsUsed)) * CASINO.freeChipValue,
+      ),
       unlocks: avg(g.map((r) => (r.unlocked ? r.unlocked.split(' ').length : 0))).toFixed(1),
       mines: avg(g.map((r) => r.mines)).toFixed(1),
       extr: avg(g.map((r) => r.extractors)).toFixed(1),
@@ -464,6 +495,31 @@ function printSummary(rows: Row[]): void {
       `Slot spins: ${spins}, gold spent ${spent}, net gold ${net} (${pct(net, spent)}; tokens, buffs and relics not counted)`,
     );
   }
+  const game = (name: string, games: number, wagered: number, won: number) => {
+    if (games > 0) {
+      console.log(
+        `Casino ${name}: ${games} games, wagered ${wagered}, returned ${won} (EV ${(won / wagered).toFixed(3)} per gold staked)`,
+      );
+    }
+  };
+  const sum = (f: (r: Row) => number) => rows.reduce((s, r) => s + f(r), 0);
+  game(
+    'roulette',
+    sum((r) => r.rouletteGames),
+    sum((r) => r.rouletteWagered),
+    sum((r) => r.rouletteWon),
+  );
+  game(
+    'blackjack',
+    sum((r) => r.blackjackGames),
+    sum((r) => r.blackjackWagered),
+    sum((r) => r.blackjackWon),
+  );
+  const chips = sum((r) => r.freeChipsUsed);
+  if (chips)
+    console.log(
+      `Casino free chips wagered: ${chips} (${(chips / rows.length).toFixed(1)} per run)`,
+    );
 }
 
 async function main(): Promise<void> {
