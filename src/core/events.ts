@@ -13,6 +13,7 @@ import type { SlotOutcome } from './slots';
 import type { LootReward } from './loot';
 import type { RelicId } from '../data/relics';
 import type { ActiveBet, BetOffer } from './bets';
+import type { BlackjackHand, RouletteSpin } from './casino';
 
 export type GameOverResult = 'victory' | 'defeat';
 
@@ -71,6 +72,13 @@ export interface GameEvents {
   relicGained: { id: RelicId };
   slotSpun: { spin: SlotSpin };
   slotCollected: { spin: SlotSpin; outcome: SlotOutcome };
+  /** The casino gives its free chip of the preparation (gold value of the stake). */
+  casinoFreeChip: { value: number };
+  rouletteSpun: { spin: RouletteSpin };
+  /** A blackjack hand was dealt or played ('auto': it stood because the wave started). */
+  blackjackChanged: { hand: BlackjackHand; action: 'deal' | 'hit' | 'stand' | 'double' | 'auto' };
+  /** A blackjack hand is over and paid. */
+  blackjackSettled: { hand: BlackjackHand };
   betsOffered: { offers: BetOffer[] };
   betPlaced: { bet: ActiveBet };
   /** A bet was decided before the end of the wave (e.g. a leak loses "Sans fuite"). */

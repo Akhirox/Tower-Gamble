@@ -7,7 +7,7 @@ import { pop, replayClass, shake } from './fx';
 
 export const SLOT_ERRORS: Record<SlotError, string> = {
   gameOver: 'La partie est terminée',
-  notNow: 'La Roue ne tourne qu’entre deux vagues',
+  notNow: 'La machine à sous ne tourne qu’entre deux vagues',
   limit: `${SLOTS.maxSpinsPerPrep} tirages maximum par préparation`,
   gold: "Pas assez d'or",
   pending: 'Encaissez d’abord le tirage en cours',
@@ -39,11 +39,10 @@ function outcomeText(o: SlotOutcome): string {
 }
 
 /**
- * "Roue du Chaman": optional slot machine opened from a button during the preparation.
+ * "Machine à sous" of the Casino (ui/casino.ts), which shows it in one of its tabs.
  * Reels stop one by one; the third one takes longer when the first two match.
  */
 export class SlotMachine {
-  private readonly button: HTMLButtonElement;
   private readonly element: HTMLDivElement;
   private open = false;
   /** Animation: time since the spin started, and when each reel stops. */
@@ -77,19 +76,8 @@ export class SlotMachine {
       onCollect(): void;
     },
   ) {
-    this.button = document.createElement('button');
-    this.button.type = 'button';
-    this.button.className = 'btn btn--small slot-open';
-    this.button.textContent = ':slots: Roue du Chaman';
-    this.button.title = 'Machine à sous facultative';
-    this.button.hidden = true;
-    this.button.addEventListener('click', () => {
-      this.open = !this.open;
-      this.lastKey = '';
-    });
-
     this.element = document.createElement('div');
-    this.element.className = 'slots';
+    this.element.className = 'slots slots--embedded';
     this.element.hidden = true;
     // Static frame (the reels keep their DOM so their animations run smoothly);
     // only `.slots__dyn` and the reroll buttons are re-rendered.
@@ -99,8 +87,7 @@ export class SlotMachine {
       </div>`;
     this.element.innerHTML = `
       <div class="slots__head">
-        <span>:slots: Roue du Chaman <small>(facultative)</small> <span class="help-tip" data-tip="${HELP.slots}">?</span></span>
-        <button type="button" class="tower-panel__close" data-action="close" title="Fermer">✕</button>
+        <span>:slots: Machine à sous <small>(facultative)</small> <span class="help-tip" data-tip="${HELP.slots}">?</span></span>
       </div>
       <div class="slots__cabinet">
         <div class="slots__lights" aria-hidden="true"></div>
@@ -128,12 +115,9 @@ export class SlotMachine {
         case 'collect':
           this.cb.onCollect();
           break;
-        case 'close':
-          this.open = false;
-          break;
       }
     });
-    parent.append(this.button, this.element);
+    parent.append(this.element);
   }
 
   get animating(): boolean {
@@ -163,13 +147,14 @@ export class SlotMachine {
     this.time = -1;
     this.spin = null;
     this.element.hidden = true;
-    this.button.hidden = true;
   }
 
-  update(run: Run | null, dt: number): void {
+  /** `visible`: the Casino is open on this tab. */
+  update(run: Run | null, dt: number, visible: boolean): void {
     const prep = !!run && run.phase === 'prep' && !run.isOver;
-    this.button.hidden = !prep;
-    if (!prep) this.open = false;
+    const wasOpen = this.open;
+    this.open = visible && prep;
+    if (this.open && !wasOpen) this.lastKey = '';
     this.element.hidden = !this.open || !run;
     if (!run || !this.open) {
       if (this.time >= 0) this.time += dt;

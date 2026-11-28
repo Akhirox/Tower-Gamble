@@ -1,5 +1,7 @@
 import type { Run } from '../core/runState';
 import { ALL_TOWERS } from '../data/towers';
+import { casinoNet } from '../core/casino';
+import { CASINO_GAMES } from '../data/casino';
 
 /**
  * One row of playtest statistics: everything useful to balance the game, nothing personal.
@@ -69,6 +71,15 @@ export function buildRunReport(run: Run, ctx: ReportContext): RunReport {
     bets_net: Math.round(betPayouts - betStakes),
     slot_spins: st.slots.spins,
     slot_net: Math.round(st.slots.goldWon - st.slots.goldSpent),
+    casino_games: CASINO_GAMES.reduce((n, g) => n + st.casino.games[g].games, 0),
+    casino_net: Math.round(casinoNet(st.casino)),
+    roulette_games: st.casino.games.roulette.games,
+    roulette_wagered: st.casino.games.roulette.wagered,
+    roulette_won: st.casino.games.roulette.won,
+    blackjack_games: st.casino.games.blackjack.games,
+    blackjack_wagered: st.casino.games.blackjack.wagered,
+    blackjack_won: st.casino.games.blackjack.won,
+    free_chips_used: st.casino.freeChips.used,
     treasurers_seen: st.treasurers.spawned,
     treasurers_killed: st.treasurers.killed,
     chests: st.chestsOpened,

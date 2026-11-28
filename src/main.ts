@@ -1,4 +1,5 @@
 import './ui/style.css';
+import './ui/casino.css';
 import { Sfx } from './audio/sfx';
 import { createGameEventBus } from './core/events';
 import { GameLoop } from './core/gameLoop';
@@ -63,7 +64,7 @@ import { Telemetry } from './telemetry/telemetry';
 import { MysteryReveal } from './ui/reveal';
 import { ForgeRoller } from './ui/forgeRoller';
 import { ChestRoulette } from './ui/chestRoulette';
-import { SLOT_ERRORS, SlotMachine } from './ui/slotMachine';
+import { Casino } from './ui/casino';
 import { BET_ERRORS, BetGauge, BetPanel, BetStamp } from './ui/betPanel';
 import { FORGE_ERRORS, TowerPanel, UPGRADE_ERRORS } from './ui/towerPanel';
 
@@ -181,6 +182,9 @@ const SAVE_EVENTS: readonly (keyof GameEvents)[] = [
   'chestOpened',
   'slotSpun',
   'slotCollected',
+  'rouletteSpun',
+  'blackjackChanged',
+  'blackjackSettled',
   'betPlaced',
 ];
 const ctx = createRenderContext(appEl);
@@ -363,21 +367,8 @@ const betPanel = new BetPanel(uiEl, {
 });
 const betGauge = new BetGauge(uiEl);
 const chestRoulette = new ChestRoulette(uiEl, sfx);
-const slotMachine = new SlotMachine(uiEl, sfx, {
-  onSpin: () => {
-    if (!session) return;
-    const spin = session.run.spinSlots();
-    if (typeof spin === 'string') hud.toast(SLOT_ERRORS[spin]);
-    else slotMachine.play(spin);
-  },
-  onReroll: (reel) => {
-    if (!session) return;
-    const error = session.run.rerollReel(reel);
-    if (error) hud.toast(SLOT_ERRORS[error]);
-    else if (session.run.slotSpin) slotMachine.play(session.run.slotSpin, reel);
-  },
-  onCollect: () => session?.run.collectSpin(),
-});
+// The Casino (slot machine, roulette, blackjack) replaces the old « Roue du Chaman » button.
+const casino = new Casino(uiEl, sfx);
 const betStamp = new BetStamp(uiEl);
 const relicReveal = new RelicReveal(uiEl);
 
@@ -506,6 +497,7 @@ function endStats(run: Run, canContinue: boolean): EndStats {
     chestsOpened: run.stats.chestsOpened,
     relics: run.relics,
     slots: run.stats.slots,
+    casino: run.stats.casino,
     endless: run.endless,
     canContinue,
   };
@@ -679,6 +671,9 @@ function openSession(
     events.on('slotCollected', ({ outcome }) => {
       if (outcome.kind === 'tripleCoin') slowMo = JUICE.slowMoDuration;
     }),
+    events.on('casinoFreeChip', ({ value }) => {
+      hud.toast(`:chip: Le Casino vous offre un jeton de ${value} :coin: pour cette préparation`);
+    }),
     events.on('gameOver', ({ result }) => {
       if (session) {
         session.building = null;
@@ -771,7 +766,7 @@ function endSession(): void {
   reveal.hide();
   roller.hide();
   chestRoulette.hide();
-  slotMachine.hide();
+  casino.hide();
   betPanel.update(null);
   betGauge.update(null);
   betStamp.hide();
@@ -1000,7 +995,7 @@ window.addEventListener('keydown', (e) => {
         const i = combos.findIndex((c) => JSON.stringify(c) === JSON.stringify(run.debugSlotReels));
         const next = combos[(i + 1) % combos.length] ?? null;
         run.debugSlotReels = next ? [...next] : null;
-        hud.toast(`Roue forcée : ${next ? next.join(' ') : 'aléatoire'}`);
+        hud.toast(`Machine à sous forcée : ${next ? next.join(' ') : 'aléatoire'}`);
       }
       break;
     case 'KeyY':
@@ -1112,7 +1107,7 @@ function frame(now: number): void {
     if (roller.spinning && !run.pendingRoll) roller.hide();
     roller.update(dt);
     chestRoulette.update(dt);
-    slotMachine.update(run, dt);
+    casino.update(run, dt);
     betPanel.update(run);
     betGauge.update(run);
     betStamp.update(dt);

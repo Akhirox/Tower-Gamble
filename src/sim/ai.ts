@@ -2,15 +2,16 @@
  * Simple AI players for tests and the headless simulator (`npm run sim`).
  * Pure logic: only src/core and src/data, no Three.js, no DOM (same rule as core/).
  *
- * Strategies:
+ * Strategies (all of them wager the casino's free chip on Rouge: it costs nothing):
  * - greedy: builds and upgrades, resolves tile / card choices. Never opens chests, never
- *   touches the forge, the bets or the slot machine (the baseline used to tune difficulty).
+ *   touches the forge, the bets or the casino with its own gold (the difficulty baseline).
  * - cautious: greedy + opens chests and ruins, spends its free forge tokens and fortune
  *   stones. Never risks gold.
  * - gambler: cautious + forge rolls with spare gold, bets it thinks it can win, and a slot
- *   spin when it has gold to spare.
+ *   spin when it has gold to spare, and one small blackjack hand per preparation.
  */
 import { availableBets, evaluateBet, type BetOffer, type BetStatus } from '../core/bets';
+import { cardPoints, handValue } from '../core/casino';
 import { isPathKind, type GridPoint } from '../core/map/grid';
 import { findRallyPoint } from '../core/soldiers';
 import type { Run } from '../core/runState';
@@ -457,6 +458,31 @@ export function maybeSpin(run: Run): void {
   if (typeof spin !== 'string' && !spin.collected) run.collectSpin();
 }
 
+/** Casino: the free chip (if any) goes on Rouge at the roulette. */
+export function useFreeChip(run: Run): void {
+  if (run.casino.freeChip <= 0) return;
+  run.casinoRoulette([{ kind: 'red', stake: run.casino.freeChip, free: true }]);
+}
+
+/** Gambler: one small blackjack hand, simple strategy (hit below 17, double on 10-11). */
+export function playBlackjack(run: Run): void {
+  const c = SIM_AI.casino;
+  if (run.gold < c.blackjackStake + c.blackjackReserve) return;
+  let hand = run.blackjackDeal(c.blackjackStake);
+  for (
+    let guard = 0;
+    guard < 12 && typeof hand !== 'string' && hand.status === 'playing';
+    guard++
+  ) {
+    const total = handValue(hand.player).total;
+    const up = cardPoints(hand.dealer[0]?.rank ?? 10);
+    const canDouble = hand.player.length === 2 && up >= 2 && up <= 9 && run.gold >= hand.stake;
+    if (canDouble && (c.doubleOn as readonly number[]).includes(total))
+      hand = run.blackjackDouble();
+    else hand = total < c.hitBelow ? run.blackjackHit() : run.blackjackStand();
+  }
+}
+
 /** What the AI remembers about the last wave, to judge the bets of the next one. */
 export interface WaveMemory {
   /** Waves played. */
@@ -651,6 +677,8 @@ export function playRun(
     chooseStartingTowers(run, opts.trio);
     if (usesLoot) openLoot(run);
     if (gambles) maybeSpin(run);
+    if (gambles) playBlackjack(run);
+    useFreeChip(run);
     maybeBuyUnlock(run);
     investEconomy(run, gambles);
     spendGold(run);

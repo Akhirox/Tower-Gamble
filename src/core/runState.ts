@@ -20,6 +20,25 @@ import { BIOMES, type BiomeId } from '../data/biomes';
 import { threatModifiers, type ThreatModifiers } from './threat';
 import { NO_PERKS, type RunPerks, type RunSummary } from './meta';
 import { evaluateSpin, rollSymbol, spinCost, type SlotOutcome } from './slots';
+import {
+  dealBlackjack,
+  doubleBlackjack,
+  drawCard,
+  freeChipFor,
+  hitBlackjack,
+  isValidRouletteBet,
+  newCasinoState,
+  newCasinoStats,
+  resolveRoulette,
+  spinRouletteNumber,
+  standBlackjack,
+  type BlackjackHand,
+  type CasinoState,
+  type CasinoStats,
+  type RouletteBet,
+  type RouletteSpin,
+} from './casino';
+import { CASINO } from '../data/casino';
 import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './loot';
 import { rollCost, rollTier, tierOdds } from './forge';
 import { DECOR, type DecorId, LAVA_BURN_SECONDS } from '../data/map';
@@ -208,6 +227,23 @@ export interface SlotSpin {
   outcome: SlotOutcome | null;
 }
 
+/**
+ * Why a casino action was refused: run over, not between two waves, not enough gold, bad
+ * stake, over the table limit, no bet, free chip missing or misused, a hand already being
+ * played, no hand to play, doubling not allowed.
+ */
+export type CasinoError =
+  | 'gameOver'
+  | 'notNow'
+  | 'gold'
+  | 'stake'
+  | 'limit'
+  | 'noBet'
+  | 'freeChip'
+  | 'handInProgress'
+  | 'noHand'
+  | 'cannotDouble';
+
 /** Effects bought at the slot machine for the next wave. */
 export interface WaveModifiers {
   fireRateBuff: boolean;
@@ -256,6 +292,8 @@ export interface RunStats {
    * their efficiency (average efficiency = efficientSeconds / magicSeconds).
    */
   mana: { magicSeconds: number; efficientSeconds: number };
+  /** Casino: games played, gold wagered and won per game, free chips. */
+  casino: CasinoStats;
 }
 
 /** A pending expansion: the offered tiles and how many rerolls were bought. */
@@ -369,7 +407,12 @@ export class Run {
     forges: { rolls: 0, kept: 0, legendaries: 0 },
     minesCollapsed: 0,
     mana: { magicSeconds: 0, efficientSeconds: 0 },
+    casino: newCasinoStats(),
   };
+  /** Casino: free chip, blackjack hand in progress, roulette history (saved with the run). */
+  casino: CasinoState = newCasinoState();
+  /** Debug: forces the pocket of the next roulette spin. */
+  debugRouletteNumber: number | null = null;
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
   nextWave: WaveDef | null = null;
   /**
@@ -480,6 +523,7 @@ export class Run {
       slotSpin: this.slotSpin,
       eyeUsedThisPrep: this.eyeUsedThisPrep,
       nextWaveModifiers: this.nextWaveModifiers,
+      casino: this.casino,
       stats: this.stats,
       nextWave: this.nextWave,
       towers: this.towers,
@@ -546,6 +590,9 @@ export class Run {
     Object.assign(run.nextWaveModifiers, snap.nextWaveModifiers);
     run.waveModifiers = { fireRateBuff: false, curse: false };
     Object.assign(run.stats, snap.stats);
+    // Saves made before the casino have no casino state nor statistics.
+    run.casino = snap.casino ?? newCasinoState();
+    run.stats.casino = snap.stats.casino ?? newCasinoStats();
     run.nextWave = snap.nextWave;
     for (const tower of snap.towers) {
       tower.rally ??= null;
@@ -897,6 +944,7 @@ export class Run {
   startWave(): boolean {
     if (this.phase !== 'prep' || !this.nextWave || this.choicePending) return false;
     if (this.slotSpin && !this.slotSpin.collected) this.collectSpin();
+    this.closeCasino();
     this.waveModifiers = { ...this.nextWaveModifiers };
     this.nextWaveModifiers.fireRateBuff = false;
     this.nextWaveModifiers.curse = false;
@@ -1239,7 +1287,7 @@ export class Run {
     this.fortuneStones += n;
   }
 
-  // --- slot machine (Roue du Chaman) ----------------------------------------------
+  // --- slot machine (Casino) -------------------------------------------------------
 
   /** Price of a spin now (it grows with the waves). */
   get spinPrice(): number {
@@ -1272,6 +1320,8 @@ export class Run {
     this.slotSpinsThisPrep++;
     this.stats.slots.spins++;
     this.stats.slots.goldSpent += stake;
+    this.stats.casino.games.slots.games++;
+    this.stats.casino.games.slots.wagered += stake;
     const reels = this.debugSlotReels
       ? [...this.debugSlotReels]
       : [rollSymbol(this.rng.gamble), rollSymbol(this.rng.gamble), rollSymbol(this.rng.gamble)];
@@ -1306,6 +1356,7 @@ export class Run {
     if (outcome.gold > 0) {
       this.addGold(outcome.gold);
       this.stats.slots.goldWon += outcome.gold;
+      this.stats.casino.games.slots.won += outcome.gold;
       this.stats.goldEarned += Math.max(0, outcome.gold - spin.stake);
     }
     this.forgeTokens += outcome.tokens;
@@ -1318,6 +1369,164 @@ export class Run {
     if (outcome.kind.startsWith('triple')) this.stats.slots.triples++;
     this.events.emit('slotCollected', { spin, outcome });
     return outcome;
+  }
+
+  // --- casino: roulette and blackjack (core/casino.ts) -----------------------------------
+
+  /** The casino is open between two waves only. */
+  checkCasino(): CasinoError | null {
+    if (this.isOver) return 'gameOver';
+    if (this.phase !== 'prep') return 'notNow';
+    return null;
+  }
+
+  /** A blackjack hand is being played (the player must hit, stand or double). */
+  get blackjackInProgress(): boolean {
+    return this.casino.hand?.status === 'playing';
+  }
+
+  /** Each preparation from CASINO.freeChipFromWave on gives one free chip (once per wave). */
+  private grantFreeChip(): void {
+    const n = this.wave + 1;
+    const value = freeChipFor(n);
+    if (value <= 0 || this.casino.freeChipWave >= n) return;
+    this.casino.freeChipWave = n;
+    this.casino.freeChip = value;
+    this.stats.casino.freeChips.given++;
+    this.events.emit('casinoFreeChip', { value });
+  }
+
+  /** When a wave starts: a hand in progress stands, an unused free chip is lost. */
+  private closeCasino(): void {
+    if (this.blackjackInProgress) this.blackjackAction('auto');
+    this.casino.freeChip = 0;
+  }
+
+  /** Takes the free chip for a bet worth `stake` (it must be exactly the chip). */
+  private useFreeChip(stake: number): boolean {
+    if (this.casino.freeChip <= 0 || stake !== this.casino.freeChip) return false;
+    this.casino.freeChip = 0;
+    this.stats.casino.freeChips.used++;
+    this.stats.casino.freeChips.gold += stake;
+    return true;
+  }
+
+  /**
+   * Spins the roulette with all the bets of this spin (stakes taken first, winnings paid
+   * after). At most one bet may use the free chip (`free: true`, stake = the chip's value).
+   */
+  casinoRoulette(bets: readonly RouletteBet[]): RouletteSpin | CasinoError {
+    const error = this.checkCasino();
+    if (error) return error;
+    if (bets.length === 0) return 'noBet';
+    if (!bets.every(isValidRouletteBet)) return 'stake';
+    const free = bets.filter((b) => b.free);
+    if (free.length > 1 || (free[0] && free[0].stake !== this.casino.freeChip)) return 'freeChip';
+    const total = bets.reduce((s, b) => s + b.stake, 0);
+    if (total > CASINO.rouletteTableLimit) return 'limit';
+    const real = total - (free[0]?.stake ?? 0);
+    if (real > this.gold) return 'gold';
+    if (free[0]) this.useFreeChip(free[0].stake);
+    this.addGold(-real);
+    const pocket = this.debugRouletteNumber ?? spinRouletteNumber(this.rng.gamble);
+    this.debugRouletteNumber = null;
+    const spin = resolveRoulette(bets, pocket);
+    if (spin.payout > 0) this.addGold(spin.payout);
+    this.stats.goldEarned += Math.max(0, spin.payout - real);
+    const stats = this.stats.casino.games.roulette;
+    stats.games++;
+    stats.wagered += spin.wagered;
+    stats.won += spin.payout;
+    this.casino.rouletteHistory.unshift(pocket);
+    this.casino.rouletteHistory.length = Math.min(
+      this.casino.rouletteHistory.length,
+      CASINO.rouletteHistory,
+    );
+    this.events.emit('rouletteSpun', { spin });
+    return spin;
+  }
+
+  /**
+   * Deals a blackjack hand. With `useFreeChip` the stake is the free chip (no gold taken);
+   * otherwise `stake` gold, up to CASINO.blackjackMaxStake.
+   */
+  blackjackDeal(stake: number, useFreeChip = false): BlackjackHand | CasinoError {
+    const error = this.checkCasino();
+    if (error) return error;
+    if (this.blackjackInProgress) return 'handInProgress';
+    if (useFreeChip) {
+      if (this.casino.freeChip <= 0) return 'freeChip';
+      stake = this.casino.freeChip;
+    } else {
+      if (!Number.isInteger(stake) || stake <= 0 || stake > CASINO.blackjackMaxStake) {
+        return 'stake';
+      }
+      if (stake > this.gold) return 'gold';
+    }
+    const free = useFreeChip && this.useFreeChip(stake) ? stake : 0;
+    this.addGold(-(stake - free));
+    const hand = dealBlackjack(stake, free, () => drawCard(this.rng.gamble));
+    this.casino.hand = hand;
+    const stats = this.stats.casino.games.blackjack;
+    stats.games++;
+    stats.wagered += stake;
+    this.events.emit('blackjackChanged', { hand, action: 'deal' });
+    if (hand.status !== 'playing') this.settleBlackjack(hand);
+    return hand;
+  }
+
+  /** « Tirer »: one more card for the player. */
+  blackjackHit(): BlackjackHand | CasinoError {
+    return this.blackjackAction('hit');
+  }
+
+  /** « Rester »: the dealer plays and the hand is settled. */
+  blackjackStand(): BlackjackHand | CasinoError {
+    return this.blackjackAction('stand');
+  }
+
+  /** « Doubler »: pays the stake once more (gold), one card, then stands. */
+  blackjackDouble(): BlackjackHand | CasinoError {
+    return this.blackjackAction('double');
+  }
+
+  /** Price of « Doubler » now (null when not allowed). */
+  get blackjackDoublePrice(): number | null {
+    const hand = this.casino.hand;
+    if (!hand || hand.status !== 'playing' || hand.player.length !== 2) return null;
+    return hand.stake;
+  }
+
+  private blackjackAction(
+    action: 'hit' | 'stand' | 'double' | 'auto',
+  ): BlackjackHand | CasinoError {
+    // 'auto' (the wave starts) stands whatever the phase.
+    if (action !== 'auto') {
+      const error = this.checkCasino();
+      if (error) return error;
+    }
+    const hand = this.casino.hand;
+    if (!hand || hand.status !== 'playing') return 'noHand';
+    const draw = () => drawCard(this.rng.gamble);
+    if (action === 'double') {
+      const price = this.blackjackDoublePrice;
+      if (price === null) return 'cannotDouble';
+      if (price > this.gold) return 'gold';
+      this.addGold(-price);
+      this.stats.casino.games.blackjack.wagered += price;
+      doubleBlackjack(hand, draw);
+    } else if (action === 'hit') hitBlackjack(hand, draw);
+    else standBlackjack(hand, draw);
+    this.events.emit('blackjackChanged', { hand, action });
+    if (hand.status !== 'playing') this.settleBlackjack(hand);
+    return hand;
+  }
+
+  private settleBlackjack(hand: BlackjackHand): void {
+    if (hand.payout > 0) this.addGold(hand.payout);
+    this.stats.casino.games.blackjack.won += hand.payout;
+    this.stats.goldEarned += Math.max(0, hand.payout - (hand.stake - hand.freeStake));
+    this.events.emit('blackjackSettled', { hand });
   }
 
   // --- treasurer, chests, relics ---------------------------------------------------
@@ -1602,6 +1811,7 @@ export class Run {
           endlessBudgetMult(n, this.totalWaves),
       });
     this.prepareBets();
+    this.grantFreeChip();
   }
 
   // --- bets --------------------------------------------------------------------

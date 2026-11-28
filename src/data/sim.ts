@@ -78,6 +78,13 @@ export const SIM_AI = {
   /** Gambler: spins once every this many waves, or when its gold is this many times the price. */
   spinEveryWaves: 3,
   spinWhenGoldTimesPrice: 3,
+  /**
+   * Casino: every strategy wagers the free chip (it costs nothing) on Rouge. The gambler also
+   * plays one blackjack hand of `blackjackStake` gold per preparation when it has that much
+   * gold beyond `blackjackReserve`, hitting below `hitBelow` (and doubling on 10 or 11 when the
+   * dealer shows 2 to 9).
+   */
+  casino: { blackjackStake: 25, blackjackReserve: 0, hitBelow: 17, doubleOn: [10, 11] },
   /** Gambler: takes a bet only if its expected payout (stake = 1) reaches this. */
   minBetValue: 1,
   /** Chance levels the AI assigns to a bet, from what it saw in the last wave. */

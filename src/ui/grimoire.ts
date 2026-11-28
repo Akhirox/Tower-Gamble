@@ -18,6 +18,7 @@ import { DECOR, type DecorId } from '../data/map';
 import { META, META_RARITIES, PERK_ORDER, PERKS } from '../data/meta';
 import { RELICS, type RelicId } from '../data/relics';
 import { SLOT_SYMBOL_DEFS, SLOT_SYMBOLS, SLOTS } from '../data/slots';
+import { BLACKJACK, CASINO, ROULETTE } from '../data/casino';
 import { THREAT_LEVELS } from '../data/threat';
 import { FEATURES, MINE, type FeatureId } from '../data/tiles';
 import { ALL_TOWERS, TOWER_UNLOCK, TOWERS } from '../data/towers';
@@ -32,7 +33,7 @@ type TabId =
   | 'mana'
   | 'forge'
   | 'bets'
-  | 'slots'
+  | 'casino'
   | 'relics'
   | 'cards'
   | 'treasure'
@@ -46,7 +47,7 @@ const TABS: readonly { id: TabId; label: string }[] = [
   { id: 'mana', label: ':mana: Mana' },
   { id: 'forge', label: ':hammer: Forge' },
   { id: 'bets', label: ':target: Paris' },
-  { id: 'slots', label: ':slots: Roue du Chaman' },
+  { id: 'casino', label: ':dice: Casino' },
   { id: 'relics', label: ':urn: Reliques' },
   { id: 'cards', label: ':pawn: Cartes' },
   { id: 'treasure', label: ':chest: Trésor' },
@@ -371,14 +372,43 @@ function betsTab(): string {
   );
 }
 
-function slotsTab(): string {
+function casinoTab(): string {
   const symbols = SLOT_SYMBOLS.map(
     (s) =>
       `<tr><td>${SLOT_SYMBOL_DEFS[s].icon} ${SLOT_SYMBOL_DEFS[s].name}</td><td>${SLOT_SYMBOL_DEFS[s].weight} %</td></tr>`,
   ).join('');
+  const even = (18 / 37) * 100;
+  const p = (v: number) => `${num(Math.round(v * 10) / 10)} %`;
   return `
     <article class="codex-card codex-card--wide">
-      <h3 class="codex-card__title">:slots: Roue du Chaman</h3>
+      <h3 class="codex-card__title">:dice: Casino</h3>
+      <p class="codex-desc">${HELP.casino}</p>
+      <p class="codex-note">Jetons de ${CASINO.chips.join(', ')} :coin:. Jeton offert : ${CASINO.freeChipValue} :coin: à chaque préparation dès la vague ${CASINO.freeChipFromWave}.</p>
+    </article>
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:wheel: Roulette (européenne)</h3>
+      <p class="codex-desc">37 cases : 0 (vert) et 1 à 36 (18 rouges, 18 noires). Une bille par lancer, toutes les mises du lancer sont réglées ensemble. Le 0 fait perdre toutes les mises simples et les douzaines. Limite de la table : ${CASINO.rouletteTableLimit} :coin: par lancer.</p>
+      <table class="codex-table">
+        <tr><th>Mise</th><th>Chance</th><th>Gain (mise comprise)</th></tr>
+        <tr><td>Rouge, Noir, Pair, Impair, Manque (1-18), Passe (19-36)</td><td>18 / 37 (${p(even)})</td><td>×${ROULETTE.payout.red}</td></tr>
+        <tr><td>Douzaine (1-12, 13-24, 25-36)</td><td>12 / 37 (${p((12 / 37) * 100)})</td><td>×${ROULETTE.payout.dozen}</td></tr>
+        <tr><td>Plein (un numéro, 0 compris)</td><td>1 / 37 (${p((1 / 37) * 100)})</td><td>×${ROULETTE.payout.straight}</td></tr>
+      </table>
+      <p class="codex-note">Toutes les mises rendent en moyenne 36 / 37 de la mise (${p((36 / 37) * 100)}) : la banque garde ${p((1 / 37) * 100)}.</p>
+    </article>
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:cards: Blackjack</h3>
+      <p class="codex-desc">Approchez 21 sans le dépasser. As = 1 ou 11, figures = 10. Tirer : une carte de plus ; Rester : le croupier joue ; Doubler (sur les 2 premières cartes) : la mise double et vous recevez une seule carte. Le croupier tire jusqu’à 16 et reste sur tous les 17. Pas de partage ni d’assurance. Sabot infini : chaque rang a 1 chance sur 13. Mise de ${CASINO.chips[0]} à ${CASINO.blackjackMaxStake} :coin:.</p>
+      <table class="codex-table">
+        <tr><th>Résultat</th><th>Gain (mise comprise)</th></tr>
+        <tr><td>Blackjack (21 en 2 cartes)</td><td>×${num(BLACKJACK.blackjackPayout)}</td></tr>
+        <tr><td>Victoire (ou le croupier dépasse 21)</td><td>×${BLACKJACK.winPayout}</td></tr>
+        <tr><td>Égalité</td><td>Mise rendue</td></tr>
+        <tr><td>Dépasser 21, ou moins que le croupier</td><td>Mise perdue</td></tr>
+      </table>
+    </article>
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:slots: Machine à sous</h3>
       <p class="codex-desc">${HELP.slots}</p>
       <div class="codex-cols">
         <table class="codex-table">
@@ -472,7 +502,7 @@ const RENDER: Record<TabId, () => string> = {
   mana: manaTab,
   forge: forgeTab,
   bets: betsTab,
-  slots: slotsTab,
+  casino: casinoTab,
   relics: relicsTab,
   cards: cardsTab,
   treasure: treasureTab,

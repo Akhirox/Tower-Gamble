@@ -52,7 +52,8 @@ export const RELICS: Record<RelicId, RelicDef> = {
   shamanEye: {
     name: 'Œil du Chaman',
     icon: ':eye:',
-    description: 'Une relance gratuite d’un rouleau de la Roue du Chaman par préparation.',
+    description:
+      'Une relance gratuite d’un rouleau de la machine à sous du Casino par préparation.',
     available: true,
   },
   doubleBet: {
