@@ -3,9 +3,13 @@
  *
  * STATS_ENDPOINT = the "Web app" URL of the Google Apps Script attached to the stats
  * spreadsheet (see docs/MISE_EN_LIGNE.md). Empty = nothing is sent (local dev, or until
- * the spreadsheet exists).
+ * the spreadsheet exists). Nothing is sent from the dev server (npm run dev), so local
+ * tests don't pollute the playtest data.
  */
-export const STATS_ENDPOINT = '';
+const SHEET_WEB_APP =
+  'https://script.google.com/macros/s/AKfycbxxe6795y0Q8H1Kd_01-EowRtjHH1-xNEPs5A5yMjPgSENbJmMuzHZuRHBFuu5HYpRedQ/exec';
+
+export const STATS_ENDPOINT: string = import.meta.env.DEV ? '' : SHEET_WEB_APP;
 
 /** Version tag written in every row, to compare builds (bump it when you ship changes). */
 export const GAME_VERSION = '0.9.0-playtest';

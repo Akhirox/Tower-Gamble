@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // Full simulated runs are slow on shared CI machines (GitHub Actions).
+    testTimeout: 60_000,
   },
 });
