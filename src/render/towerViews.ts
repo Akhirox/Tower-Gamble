@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { isStarred, type Tower } from '../core/towers';
 import { COLORS, ENTITY_VIEW } from '../data/render';
 import { TOWER_LOOK } from '../data/towerLook';
-import type { TowerId } from '../data/towers';
+import { TOWERS, type TowerId } from '../data/towers';
 import type { GridSpace } from './coords';
 
 const C = TOWER_LOOK.colors;
@@ -136,6 +136,8 @@ export interface TowerMesh {
   readonly flags: readonly THREE.Object3D[];
   /** Flickering flames. */
   readonly flames: readonly THREE.Object3D[];
+  /** Bubbles rising and popping in a loop (poison cauldron). */
+  readonly bubbles: readonly THREE.Object3D[];
   /** Golden star shown once the tower is "Forgée ★". */
   star?: THREE.Mesh;
   /** Recoil amount, 1 right after a shot and decaying to 0. */
@@ -151,6 +153,7 @@ class Build {
   readonly spinners: THREE.Object3D[] = [];
   readonly flags: THREE.Object3D[] = [];
   readonly flames: THREE.Object3D[] = [];
+  readonly bubbles: THREE.Object3D[] = [];
   pips: [THREE.Mesh[], THREE.Mesh[]] = [[], []];
 
   constructor(readonly kit: TowerKit) {
@@ -312,6 +315,7 @@ class Build {
       spinners: this.spinners,
       flags: this.flags,
       flames: this.flames,
+      bubbles: this.bubbles,
       kick: 0,
       lastCooldown: 0,
     };
@@ -678,10 +682,315 @@ function wizardMesh(kit: TowerKit): TowerMesh {
   return b.finish({ orb });
 }
 
+// ---------------------------------------------------------------------------
+// Ice: frosted pale stone tower, snowy ledge with icicles, a floating crystal that aims.
+// ---------------------------------------------------------------------------
+
+function iceMesh(kit: TowerKit): TowerMesh {
+  const b = new Build(kit);
+  const { root, head } = b;
+  const stone = kit.mat(C.iceStone);
+  const stoneDark = kit.mat(C.iceStoneDark);
+  const stoneLight = kit.mat(C.iceStoneLight);
+  const snow = kit.mat(C.snow);
+  const crystal = kit.mat(C.iceCrystal, C.iceCrystalEmissive);
+  const deep = kit.mat(C.iceDeep, C.iceDeepEmissive);
+
+  // Plinth, tapered shaft (0.1 → 0.78), courses and a snowy ledge with icicles.
+  b.oct(root, 0.38, 0.42, 0.1, 0.05, stoneDark);
+  b.oct(root, 0.25, 0.32, 0.68, 0.44, stone);
+  b.oct(root, 0.305, 0.31, 0.035, 0.3, stoneDark);
+  b.oct(root, 0.28, 0.285, 0.035, 0.6, stoneDark);
+  // Frosted windows (light blue glow) on three faces.
+  for (const angle of [PI / 2, PI, -PI / 2]) {
+    b.onFace(root, kit.box(0.06, 0.12, 0.03), crystal, angle, 0.275, 0.45);
+  }
+  b.mesh(root, kit.box(0.12, 0.17, 0.03), kit.mat(C.woodDark), 0, 0.185, 0.3);
+  b.oct(root, 0.34, 0.26, 0.08, 0.82, stoneLight);
+  b.oct(root, 0.35, 0.35, 0.04, 0.88, snow);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * PI) / 4 + PI / 8;
+    const len = i % 2 ? 0.1 : 0.15;
+    const icicle = b.mesh(
+      root,
+      kit.cone(0.025, len, 4),
+      crystal,
+      Math.sin(a) * 0.31,
+      0.78 - len / 2,
+      Math.cos(a) * 0.31,
+    );
+    icicle.rotation.x = PI;
+  }
+  // Crystal cradle: four frosty claws holding the crystal up.
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 2 + PI / 4;
+    b.beam(
+      root,
+      [Math.sin(a) * 0.24, 0.9, Math.cos(a) * 0.24],
+      [Math.sin(a) * 0.13, 1.08, Math.cos(a) * 0.13],
+      0.04,
+      stoneLight,
+    );
+  }
+  b.mesh(root, kit.cyl(0.12, 0.16, 0.05, 8), stoneDark, 0, 0.92, 0);
+  b.addPips(0.05, 0.395);
+
+  // Head: the floating crystal, pointing at its target (recoils on each shard).
+  head.position.y = HEIGHT.iceCrystal;
+  const gem = new THREE.Group();
+  head.add(gem);
+  b.mesh(gem, kit.octa(0.13), crystal, 0, 0, 0).scale.set(0.8, 0.8, 1.9);
+  b.mesh(gem, kit.octa(0.06), deep, 0, 0, 0.2).scale.set(0.7, 0.7, 1.4);
+
+  // Path A "Givre": frost ring at the base, orbiting snow crystals, red banner and snow cap.
+  const a1 = b.part(0, 1);
+  b.mesh(a1, kit.torus(0.36, 0.035, 4, 16), snow, 0, 0.11, 0).rotation.x = PI / 2;
+  const a2 = b.part(0, 2);
+  const flurry = new THREE.Group();
+  flurry.position.y = HEIGHT.iceCrystal;
+  a2.add(flurry);
+  b.spinners.push(flurry);
+  for (let i = 0; i < 3; i++) {
+    const a = (i * 2 * PI) / 3;
+    b.mesh(flurry, kit.octa(0.04), snow, Math.sin(a) * 0.26, 0, Math.cos(a) * 0.26).scale.y = 1.6;
+  }
+  const a3 = b.part(0, 3);
+  b.poleBanner(a3, -0.33, 0.9, -0.33, 0.5, C.pathA, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 2;
+    b.mesh(a3, kit.cone(0.04, 0.16, 4), crystal, Math.sin(a) * 0.3, 0.98, Math.cos(a) * 0.3);
+  }
+
+  // Path B "Gel": deep-ice rune stones, a spiky ice cluster, blue banner and a halo.
+  const b1 = b.part(1, 1);
+  for (let i = 0; i < 4; i++) {
+    b.onFace(b1, kit.box(0.07, 0.09, 0.07), deep, (i * PI) / 2 + PI / 4, 0.33, 0.15);
+  }
+  const b2 = b.part(1, 2);
+  for (const [x, z, h, tilt] of [
+    [0.22, 0.2, 0.22, 0.3],
+    [-0.2, 0.22, 0.17, -0.35],
+    [0.18, -0.22, 0.18, 0.25],
+  ] as const) {
+    const spike = b.mesh(b2, kit.cone(0.05, h, 5), deep, x, 0.9 + h / 2, z);
+    spike.rotation.z = tilt;
+  }
+  const b3 = b.part(1, 3);
+  b.poleBanner(b3, 0.33, 0.9, 0.33, 0.5, C.pathB, PI);
+  const halo = b.part(1, 3, head);
+  b.mesh(halo, kit.torus(0.2, 0.014, 4, 20), crystal, 0, 0, 0);
+
+  return b.finish({ recoil: gem, recoilDistance: ANIM.iceRecoil });
+}
+
+// ---------------------------------------------------------------------------
+// Fire: squat basalt tower with lava cracks, an iron brazier and a flame-spitting spout.
+// ---------------------------------------------------------------------------
+
+function fireMesh(kit: TowerKit): TowerMesh {
+  const b = new Build(kit);
+  const { root, head } = b;
+  const basalt = kit.mat(C.basalt);
+  const basaltDark = kit.mat(C.basaltDark);
+  const basaltLight = kit.mat(C.basaltLight);
+  const iron = kit.mat(C.iron);
+  const ironDark = kit.mat(C.ironDark);
+  const lava = kit.mat(C.lava, C.lavaEmissive);
+  const flame = kit.mat(C.flame, C.flameEmissive);
+  const ember = kit.mat(C.ember, C.emberEmissive);
+
+  // Plinth and a square, slightly tapered basalt body (0.08 → 0.7) with glowing cracks.
+  b.mesh(root, kit.box(0.84, 0.08, 0.84), basaltDark, 0, 0.04, 0);
+  b.mesh(root, kit.cyl(0.42, 0.52, 0.62, 4), basalt, 0, 0.39, 0).rotation.y = PI / 4;
+  b.mesh(root, kit.box(0.66, 0.04, 0.66), basaltDark, 0, 0.28, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 2;
+    const crack = b.onFace(root, kit.box(0.04, 0.2, 0.02), lava, a, 0.335, 0.47);
+    crack.rotation.z = i % 2 ? 0.4 : -0.3;
+  }
+  // Furnace mouth on the front.
+  b.mesh(root, kit.box(0.18, 0.13, 0.03), ironDark, 0, 0.16, 0.39);
+  b.mesh(root, kit.box(0.13, 0.08, 0.035), ember, 0, 0.15, 0.39);
+  // Corner pillars and the iron brazier bowl on top (its flames flicker).
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      b.mesh(root, kit.box(0.1, 0.12, 0.1), basaltLight, sx * 0.31, 0.76, sz * 0.31);
+    }
+  }
+  b.mesh(root, kit.box(0.74, 0.05, 0.74), basaltDark, 0, 0.72, 0);
+  b.mesh(root, kit.cyl(0.25, 0.15, 0.12, 10), iron, 0, 0.8, 0);
+  b.mesh(root, kit.cyl(0.235, 0.235, 0.02, 10), lava, 0, 0.86, 0);
+  for (let i = 0; i < 3; i++) {
+    const a = (i * 2 * PI) / 3;
+    const f = b.mesh(
+      root,
+      kit.cone(0.06, 0.16, 5),
+      flame,
+      Math.sin(a) * 0.13,
+      0.94,
+      Math.cos(a) * 0.13,
+    );
+    b.flames.push(f);
+  }
+  b.addPips(0.04, 0.43);
+
+  // Head: a spout on a swivel, pointing at its target (kicks back on each fire bolt).
+  head.position.y = HEIGHT.fireSpout;
+  b.mesh(head, kit.cyl(0.05, 0.05, 0.1, 8), ironDark, 0, -0.05, 0);
+  const spout = new THREE.Group();
+  head.add(spout);
+  const alongZ = (geo: THREE.BufferGeometry, mat: THREE.Material, z: number, parent = spout) => {
+    b.mesh(parent, geo, mat, 0, 0, z).rotation.x = PI / 2;
+  };
+  alongZ(kit.cyl(0.06, 0.09, 0.34, 8), iron, 0.06);
+  alongZ(kit.cyl(0.085, 0.07, 0.06, 8), ironDark, 0.24);
+  alongZ(kit.cyl(0.045, 0.045, 0.01, 8), ember, 0.275);
+  b.mesh(spout, kit.sphere(0.08, 8, 6), ironDark, 0, 0, -0.12);
+
+  // Path A "Brasier": hotter coals, a big flame and a red banner with iron horns.
+  const a1 = b.part(0, 1);
+  b.mesh(a1, kit.torus(0.25, 0.025, 4, 14), lava, 0, 0.865, 0).rotation.x = PI / 2;
+  const a2 = b.part(0, 2);
+  const big = b.mesh(a2, kit.cone(0.1, 0.26, 6), flame, 0, 0.99, 0);
+  b.flames.push(big);
+  const a3 = b.part(0, 3);
+  b.poleBanner(a3, -0.33, 0.82, 0.33, 0.45, C.pathA, 0);
+  for (const sx of [-1, 1]) {
+    const horn = b.mesh(a3, kit.cone(0.035, 0.16, 5), iron, sx * 0.31, 0.89, -0.31);
+    horn.rotation.z = -sx * 0.4;
+  }
+
+  // Path B "Gerbe de feu": side bellows, a fat nozzle, blue banner and twin side spouts.
+  const b1 = b.part(1, 1);
+  b.mesh(b1, kit.box(0.08, 0.14, 0.2), kit.mat(C.woodDark), 0.4, 0.42, 0);
+  b.mesh(b1, kit.box(0.09, 0.02, 0.21), iron, 0.4, 0.5, 0);
+  const b2 = b.part(1, 2, spout);
+  alongZ(kit.cyl(0.11, 0.11, 0.05, 8), ironDark, 0.2, b2);
+  const b3 = b.part(1, 3);
+  b.poleBanner(b3, 0.33, 0.82, -0.33, 0.45, C.pathB, PI);
+  const twins = b.part(1, 3, head);
+  for (const sx of [-1, 1]) {
+    const m = b.mesh(twins, kit.cyl(0.035, 0.05, 0.22, 6), iron, sx * 0.12, -0.02, 0.04);
+    m.rotation.x = PI / 2;
+  }
+
+  return b.finish({ recoil: spout, recoilDistance: ANIM.fireRecoil });
+}
+
+// ---------------------------------------------------------------------------
+// Poison: low mossy stone base, a black bubbling cauldron of venom, a cloud on the ground.
+// No aiming part: the cloud hurts everything around the tower.
+// ---------------------------------------------------------------------------
+
+function poisonMesh(kit: TowerKit): TowerMesh {
+  const b = new Build(kit);
+  const { root } = b;
+  const moss = kit.mat(C.moss);
+  const mossDark = kit.mat(C.mossDark);
+  const mossLight = kit.mat(C.mossLight);
+  const pot = kit.mat(C.cauldron);
+  const venom = kit.mat(C.venom, C.venomEmissive);
+  const wood = kit.mat(C.woodDark);
+  const bone = kit.mat(C.bone);
+
+  // Round stepped stone base (0 → 0.36) with moss patches.
+  b.oct(root, 0.42, 0.44, 0.1, 0.05, mossDark);
+  b.oct(root, 0.36, 0.4, 0.2, 0.2, moss);
+  b.oct(root, 0.38, 0.38, 0.04, 0.32, mossDark);
+  for (let i = 0; i < 4; i++) {
+    b.onFace(root, kit.box(0.14, 0.06, 0.02), mossLight, (i * PI) / 2 + PI / 4, 0.37, 0.16);
+  }
+  // Fire logs under the cauldron, the cauldron, its rim and the glowing venom.
+  for (let i = 0; i < 3; i++) {
+    const log = b.mesh(root, kit.cyl(0.03, 0.03, 0.4, 6), wood, 0, 0.37, 0);
+    log.rotation.set(PI / 2, (i * PI) / 3, 0, 'YXZ');
+  }
+  b.mesh(root, kit.sphere(0.3, 12, 8), pot, 0, 0.6, 0).scale.y = 0.75;
+  b.mesh(root, kit.torus(0.25, 0.04, 6, 16), pot, 0, HEIGHT.venom, 0).rotation.x = PI / 2;
+  b.mesh(root, kit.cyl(0.235, 0.235, 0.02, 14), venom, 0, HEIGHT.venom - 0.01, 0);
+  for (const sx of [-1, 1]) {
+    b.mesh(root, kit.torus(0.05, 0.015, 4, 8), pot, sx * 0.3, 0.68, 0).rotation.y = PI / 2;
+  }
+  b.addPips(0.05, 0.44);
+
+  // Bubbles rising from the venom (animated), on a slowly spinning group.
+  const bubbles = new THREE.Group();
+  bubbles.position.y = HEIGHT.venom;
+  root.add(bubbles);
+  b.spinners.push(bubbles);
+  for (let i = 0; i < 4; i++) {
+    const a = (i * PI) / 2;
+    const bubble = b.mesh(
+      bubbles,
+      kit.sphere(0.035, 6, 4),
+      venom,
+      Math.sin(a) * 0.12,
+      0,
+      Math.cos(a) * 0.12,
+    );
+    bubble.userData.phase = i / 4;
+    b.bubbles.push(bubble);
+  }
+
+  // Path A "Nuage toxique": chimney vents, a puffing cloud crown, red banner.
+  const a1 = b.part(0, 1);
+  for (const sx of [-1, 1]) {
+    b.mesh(a1, kit.cyl(0.04, 0.05, 0.3, 6), mossDark, sx * 0.33, 0.47, -0.2);
+    b.mesh(a1, kit.sphere(0.05, 6, 4), venom, sx * 0.33, 0.64, -0.2);
+  }
+  const a2 = b.part(0, 2);
+  const crown = new THREE.Group();
+  crown.position.y = 1.0;
+  a2.add(crown);
+  b.spinners.push(crown);
+  for (let i = 0; i < 3; i++) {
+    const a = (i * 2 * PI) / 3;
+    b.mesh(crown, kit.sphere(0.07, 6, 5), venom, Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12);
+  }
+  const a3 = b.part(0, 3);
+  b.poleBanner(a3, -0.34, 0.34, 0.3, 0.6, C.pathA, 0);
+
+  // Path B "Venin": a skull on the cauldron, a rack of vials, blue banner and green flames.
+  const b1 = b.part(1, 1);
+  b.mesh(b1, kit.box(0.1, 0.09, 0.08), bone, 0, 0.62, 0.27);
+  for (const sx of [-1, 1]) b.mesh(b1, kit.box(0.025, 0.025, 0.01), pot, sx * 0.025, 0.63, 0.312);
+  const b2 = b.part(1, 2);
+  b.mesh(b2, kit.box(0.24, 0.03, 0.08), wood, 0.22, 0.4, 0.3).rotation.y = -PI / 4;
+  for (let i = 0; i < 3; i++) {
+    b.mesh(
+      b2,
+      kit.cyl(0.025, 0.025, 0.09, 6),
+      kit.mat(C.glass, C.venomEmissive),
+      0.15 + i * 0.05,
+      0.46,
+      0.37 - i * 0.05,
+    );
+  }
+  const b3 = b.part(1, 3);
+  b.poleBanner(b3, 0.34, 0.34, -0.3, 0.6, C.pathB, PI);
+  for (let i = 0; i < 3; i++) {
+    const a = (i * 2 * PI) / 3 + PI / 6;
+    const f = b.mesh(
+      b3,
+      kit.cone(0.04, 0.12, 5),
+      venom,
+      Math.sin(a) * 0.36,
+      0.43,
+      Math.cos(a) * 0.36,
+    );
+    b.flames.push(f);
+  }
+
+  return b.finish({});
+}
+
 const BUILDERS: Record<TowerId, (kit: TowerKit) => TowerMesh> = {
   crossbow: crossbowMesh,
   cannon: cannonMesh,
   wizard: wizardMesh,
+  ice: iceMesh,
+  fire: fireMesh,
+  poison: poisonMesh,
 };
 
 export function createTowerMesh(type: TowerId, kit: TowerKit): TowerMesh {
@@ -711,15 +1020,95 @@ function lerpAngle(a: number, b: number, t: number): number {
   return a + d * t;
 }
 
+/** Translucent green cloud on the ground around a poison tower (radius = its range). */
+class PoisonCloud {
+  readonly group = new THREE.Group();
+  private readonly disc: THREE.Mesh;
+  private readonly ring: THREE.Mesh;
+  private readonly puffs: THREE.Mesh[] = [];
+
+  constructor(geo: CloudGeometry, mats: CloudMaterials) {
+    this.disc = new THREE.Mesh(geo.disc, mats.disc);
+    this.ring = new THREE.Mesh(geo.ring, mats.ring);
+    this.disc.renderOrder = 4;
+    this.ring.renderOrder = 4;
+    this.group.add(this.disc, this.ring);
+    for (let i = 0; i < CLOUD.puffs; i++) {
+      const puff = new THREE.Mesh(geo.puff, mats.puff);
+      puff.renderOrder = 4;
+      this.puffs.push(puff);
+      this.group.add(puff);
+    }
+  }
+
+  /** `radius` in world units. */
+  update(radius: number, time: number, seed: number): void {
+    this.disc.scale.set(radius, 1, radius);
+    this.ring.scale.set(radius, 1, radius);
+    this.group.rotation.y = time * CLOUD.spin + seed;
+    this.puffs.forEach((p, i) => {
+      const a = (i / this.puffs.length) * PI * 2;
+      const r = radius * (0.55 + 0.3 * ((i * 0.37) % 1));
+      p.position.set(
+        Math.sin(a) * r,
+        0.08 + Math.sin(time * 2 + i) * CLOUD.puffBob,
+        Math.cos(a) * r,
+      );
+      p.scale.setScalar(0.18 + 0.06 * Math.sin(time * 1.5 + i * 1.3));
+    });
+  }
+}
+
+interface CloudGeometry {
+  disc: THREE.BufferGeometry;
+  ring: THREE.BufferGeometry;
+  puff: THREE.BufferGeometry;
+}
+interface CloudMaterials {
+  disc: THREE.Material;
+  ring: THREE.Material;
+  puff: THREE.Material;
+}
+
+const CLOUD = TOWER_LOOK.cloud;
+
 export class TowerViews {
   readonly group = new THREE.Group();
   private readonly meshes = new Map<number, TowerMesh>();
+  private readonly clouds = new Map<number, PoisonCloud>();
   private readonly kit = new TowerKit();
   private time = 0;
+  private readonly cloudGeo: CloudGeometry = {
+    disc: new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
+    ring: new THREE.RingGeometry(0.95, 1, 64).rotateX(-Math.PI / 2),
+    puff: new THREE.SphereGeometry(1, 8, 6),
+  };
+  private readonly cloudMats: CloudMaterials = {
+    disc: new THREE.MeshBasicMaterial({
+      color: COLORS.poisonCloud,
+      transparent: true,
+      opacity: CLOUD.opacity,
+      depthWrite: false,
+    }),
+    ring: new THREE.MeshBasicMaterial({
+      color: COLORS.poisonCloud,
+      transparent: true,
+      opacity: CLOUD.ringOpacity,
+      depthWrite: false,
+    }),
+    puff: new THREE.MeshBasicMaterial({
+      color: COLORS.poisonCloud,
+      transparent: true,
+      opacity: CLOUD.puffOpacity,
+      depthWrite: false,
+    }),
+  };
 
   constructor(
     private readonly space: GridSpace,
     private readonly heightAt: (x: number, z: number) => number,
+    /** Range of a tower in cells (the poison cloud follows it). */
+    private readonly rangeOf: (t: Tower) => number = () => 0,
   ) {}
 
   sync(towers: readonly Tower[], dt: number): void {
@@ -750,12 +1139,34 @@ export class TowerViews {
       applyLevels(mesh, t.levels);
       if (isStarred(t) && !mesh.star) this.addStar(mesh);
       this.animate(mesh, t.id);
+      if (TOWERS[t.type].attack === 'aura') this.syncCloud(t);
     }
     for (const [id, mesh] of this.meshes) {
       if (seen.has(id)) continue;
       mesh.root.removeFromParent();
       this.meshes.delete(id);
     }
+    for (const [id, cloud] of this.clouds) {
+      if (seen.has(id)) continue;
+      cloud.group.removeFromParent();
+      this.clouds.delete(id);
+    }
+  }
+
+  private syncCloud(t: Tower): void {
+    let cloud = this.clouds.get(t.id);
+    if (!cloud) {
+      cloud = new PoisonCloud(this.cloudGeo, this.cloudMats);
+      // A haze layer at the height of the tower's cell, a little above the ground.
+      cloud.group.position.set(
+        this.space.toWorldX(t.x),
+        this.space.topY(this.heightAt(t.x, t.z)) + CLOUD.height,
+        this.space.toWorldZ(t.z),
+      );
+      this.group.add(cloud.group);
+      this.clouds.set(t.id, cloud);
+    }
+    cloud.update(this.space.toWorldLength(this.rangeOf(t)), this.time, t.id);
   }
 
   /** A jump of the cooldown means the tower just fired: kick the recoil. */
@@ -787,6 +1198,11 @@ export class TowerViews {
     mesh.flames.forEach((f, i) => {
       f.scale.y = 1 + Math.sin(time * ANIM.flameSpeed + id * 3 + i * 2.1) * ANIM.flameFlicker;
     });
+    for (const bubble of mesh.bubbles) {
+      const t = (time * ANIM.bubbleSpeed + (bubble.userData.phase as number) + id * 0.37) % 1;
+      bubble.position.y = t * ANIM.bubbleRise;
+      bubble.scale.setScalar(Math.sin(t * PI) + 0.05);
+    }
   }
 
   /** Golden star above the tower and a warm golden tint on its materials. */
@@ -805,6 +1221,10 @@ export class TowerViews {
   dispose(): void {
     for (const m of this.meshes.values()) m.root.removeFromParent();
     this.meshes.clear();
+    for (const c of this.clouds.values()) c.group.removeFromParent();
+    this.clouds.clear();
+    for (const g of Object.values(this.cloudGeo)) g.dispose();
+    for (const m of Object.values(this.cloudMats)) m.dispose();
     this.kit.dispose();
     this.group.removeFromParent();
   }

@@ -3,13 +3,14 @@ import { ENEMIES, type EnemyId } from '../data/enemies';
 import {
   ALL_TOWERS,
   STARTING_TOWERS,
+  TOWER_UNLOCK,
   TOWERS,
   UPGRADE_RULES,
   type TargetMode,
   type TowerId,
 } from '../data/towers';
 import { BET_RULES, type BetId } from '../data/bets';
-import { CARD_RULES, CARDS, type CardId } from '../data/cards';
+import { CARD_RULES, CARDS, type CardId, type EnemyStatus, type Synergy } from '../data/cards';
 import { FORGE, type ForgeStat, type ForgeTier } from '../data/forge';
 import { RELIC_RULES, RELICS, type RelicId } from '../data/relics';
 import { TREASURER, type LootKind } from '../data/loot';
@@ -24,12 +25,24 @@ import { rollCost, rollTier, tierOdds } from './forge';
 import { DECOR, type DecorId, LAVA_BURN_SECONDS } from '../data/map';
 import { CURSE, MINE, TILE_DECK } from '../data/tiles';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
-import { stepProjectile, type HitPayload, type Projectile } from './combat/projectiles';
 import {
+  stepProjectile,
+  type HitPayload,
+  type Projectile,
+  type ProjectileKind,
+} from './combat/projectiles';
+import {
+  canBeHeld,
   createEnemy,
   damageAfterArmor,
+  effectiveArmor,
+  holdEnemy,
+  isHeld,
+  isSlowed,
   moveEnemy,
+  resistMult,
   setProgress,
+  slowEnemy,
   type EnemyMods,
   updateEnemyAbilities,
   type Enemy,
@@ -61,6 +74,7 @@ import type { WorldMap } from './map/worldMap';
 import { createRunRng, normalizeSeed, type RunRng } from './rng';
 import {
   createTower,
+  poisonDps,
   selectTargets,
   sellValue,
   towerStats,
@@ -71,6 +85,22 @@ import {
   type TowerStats,
 } from './towers';
 import { amplifySchedule, buildSpawnSchedule, generateWave, type SpawnEntry } from './waves';
+
+/** What a hit does besides its raw damage (a projectile payload or a tower's stats). */
+type HitEffects = Pick<
+  TowerStats,
+  | 'damageType'
+  | 'armorPierce'
+  | 'ignoreArmor'
+  | 'burnDps'
+  | 'burnDuration'
+  | 'stunChance'
+  | 'armorShred'
+  | 'slow'
+  | 'slowDuration'
+  | 'freezeChance'
+  | 'critChance'
+>;
 
 /** prep = between waves (build), wave = enemies on the field. */
 export type GamePhase = 'prep' | 'wave' | 'victory' | 'defeat';
@@ -85,8 +115,12 @@ export interface RunOptions {
   /** Fixed list of waves (tests). By default waves are generated from the budget. */
   waves?: readonly WaveDef[];
   map?: (rng: RunRng) => WorldMap;
-  /** Towers available at the start (default: data/towers STARTING_TOWERS). */
-  towers?: readonly TowerId[];
+  /**
+   * Towers available at the start (default: data/towers STARTING_TOWERS), or 'choice': the
+   * player picks them before the first wave (the real game). Tests and the simulator can
+   * pass a fixed list to skip the choice.
+   */
+  towers?: readonly TowerId[] | 'choice';
   /**
    * How the map grows every TILE_DECK.expandEvery waves: the player picks 1 of 3 tiles
    * ('choice', default), a random tile is added ('random'), or it doesn't grow ('none').
@@ -106,6 +140,8 @@ export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlaceme
 export type MineError = 'gameOver' | 'noVein' | 'built' | 'gold';
 export type ForgePayment = 'gold' | 'token';
 export type BetError = 'gameOver' | 'notNow' | 'noOffer' | 'limit' | 'choice' | 'gold';
+export type UnlockError = 'gameOver' | 'choice' | 'unlocked' | 'gold';
+export type StartingTowersError = 'noChoice' | 'count' | 'unknown';
 
 /** One resolved bet, for the end-of-run history. */
 export interface BetRecord {
@@ -162,6 +198,8 @@ export interface ForgeRoll {
 export interface RunStats {
   goldEarned: number;
   killsByTower: Record<TowerId, number>;
+  /** Damage dealt by each tower type (hits, burns and poison; balance statistics). */
+  damageByTower: Record<TowerId, number>;
   tilesPlaced: number;
   cards: CardId[];
   leaked: number;
@@ -197,16 +235,23 @@ export class Run {
   castleHp: number = ECONOMY.castleHp;
   maxCastleHp: number = ECONOMY.castleHp;
   readonly unlockedTowers = new Set<TowerId>();
+  /** Towers the run started with (picked or preset), in order. */
+  startingTowers: TowerId[] = [];
+  /** Starting choice: how many towers the player must pick before wave 1 (null = done). */
+  towerChoice: number | null = null;
+  /** Towers bought during the run (the unlock price rises with each). */
+  unlocksBought = 0;
+  /** Synergy cards taken (their bonuses add up). */
+  readonly synergies: Synergy[] = [];
   /** Expansion waiting for the player's choice (blocks the next wave). */
   tileChoice: TileChoice | null = null;
   /** Cards waiting for the player's choice (blocks the next wave). */
   cardChoice: CardId[] | null = null;
   /** Global tower bonuses from cards. */
-  readonly towerBonuses: Record<TowerId, TowerBonus> = {
-    crossbow: neutralBonus(),
-    cannon: neutralBonus(),
-    wizard: neutralBonus(),
-  };
+  readonly towerBonuses = Object.fromEntries(ALL_TOWERS.map((t) => [t, neutralBonus()])) as Record<
+    TowerId,
+    TowerBonus
+  >;
   /** Mines built on gold veins. */
   readonly mines: GridPoint[] = [];
   /** Forge tokens: pay a forge attempt instead of gold. */
@@ -252,7 +297,8 @@ export class Run {
   debugSlotReels: SlotSymbol[] | null = null;
   readonly stats: RunStats = {
     goldEarned: 0,
-    killsByTower: { crossbow: 0, cannon: 0, wizard: 0 },
+    killsByTower: Object.fromEntries(ALL_TOWERS.map((t) => [t, 0])) as Record<TowerId, number>,
+    damageByTower: Object.fromEntries(ALL_TOWERS.map((t) => [t, 0])) as Record<TowerId, number>,
     tilesPlaced: 0,
     cards: [],
     leaked: 0,
@@ -293,7 +339,13 @@ export class Run {
     this.expansion = options.expansion ?? 'choice';
     this.perks = options.perks ?? NO_PERKS;
     this.cardsEnabled = options.cards ?? true;
-    for (const t of options.towers ?? STARTING_TOWERS) this.unlockedTowers.add(t);
+    const towers = options.towers ?? STARTING_TOWERS;
+    if (towers === 'choice') {
+      this.towerChoice = TOWER_UNLOCK.startingChoices + this.perks.extraStartingTowers;
+    } else {
+      for (const t of towers) this.unlockedTowers.add(t);
+      this.startingTowers = [...towers];
+    }
     this.applyPerks();
     this.prepareNextWave();
     this.events.emit('runStarted', { seed: this.seed });
@@ -346,7 +398,51 @@ export class Run {
 
   /** True while the player still has a tile or a card to choose. */
   get choicePending(): boolean {
-    return this.tileChoice !== null || this.cardChoice !== null || this.relicChoice !== null;
+    return (
+      this.tileChoice !== null ||
+      this.cardChoice !== null ||
+      this.relicChoice !== null ||
+      this.towerChoice !== null
+    );
+  }
+
+  /** Starting choice: unlocks the picked towers (exactly {@link towerChoice} distinct ones). */
+  chooseStartingTowers(types: readonly TowerId[]): StartingTowersError | null {
+    if (this.towerChoice === null) return 'noChoice';
+    if (types.some((t) => !ALL_TOWERS.includes(t))) return 'unknown';
+    if (new Set(types).size !== types.length || types.length !== this.towerChoice) return 'count';
+    this.towerChoice = null;
+    for (const t of types) this.unlockedTowers.add(t);
+    this.startingTowers = [...types];
+    this.events.emit('startingTowersChosen', { types: [...types] });
+    return null;
+  }
+
+  /** Price to unlock a locked tower now (rises with each unlock; Cercle des bâtisseurs). */
+  unlockPrice(): number {
+    const base = TOWER_UNLOCK.basePrice + TOWER_UNLOCK.priceStep * this.unlocksBought;
+    const discount = this.unlocksBought === 0 ? this.perks.firstUnlockDiscount : 0;
+    return Math.round(base * (1 - discount) * this.threat.priceMult);
+  }
+
+  checkUnlock(type: TowerId): UnlockError | null {
+    if (this.isOver) return 'gameOver';
+    if (this.towerChoice !== null) return 'choice';
+    if (this.unlockedTowers.has(type)) return 'unlocked';
+    if (this.gold < this.unlockPrice()) return 'gold';
+    return null;
+  }
+
+  /** Buys a locked tower: it can be built for the rest of the run. Allowed at any time. */
+  buyTowerUnlock(type: TowerId): UnlockError | null {
+    const error = this.checkUnlock(type);
+    if (error) return error;
+    const price = this.unlockPrice();
+    this.addGold(-price);
+    this.unlocksBought++;
+    this.unlockedTowers.add(type);
+    this.events.emit('towerUnlocked', { type, price });
+    return null;
   }
 
   /** Camp bonuses at the start of the run. */
@@ -357,7 +453,6 @@ export class Run {
     this.maxCastleHp += p.castleHp;
     this.forgeTokens += p.tokens;
     this.fortuneStones += p.stones;
-    for (const t of p.towers) this.unlockedTowers.add(t);
     if (p.heritage) {
       const choices: RelicId[] = [];
       for (let i = 0; i < PERK_VALUES.heritageChoices; i++) {
@@ -633,7 +728,7 @@ export class Run {
     this.cardChoice = null;
     this.stats.cards.push(id);
     const def = CARDS[id];
-    if (def.unlocks) this.unlockedTowers.add(def.unlocks);
+    if (def.synergy) this.synergies.push(def.synergy);
     switch (id) {
       case 'gold':
         this.earnGold(CARD_RULES.goldAmount);
@@ -1022,7 +1117,8 @@ export class Run {
     updateEnemyAbilities(this.enemies, dt);
     this.callReinforcements();
     this.applyLava();
-    this.applyBurns(dt);
+    this.applyPoisonClouds();
+    this.applyDamageOverTime(dt);
     this.moveEnemies(dt);
     if (this.isOver) return;
     this.updateTowers(dt);
@@ -1225,14 +1321,83 @@ export class Run {
     }
   }
 
-  private applyBurns(dt: number): void {
+  /** Burns and poison tick (they ignore armor; resistances and synergies apply). */
+  private applyDamageOverTime(dt: number): void {
     for (const e of this.enemies) {
-      if (!e.alive || e.burnLeft <= 0) continue;
-      const step = Math.min(dt, e.burnLeft);
-      e.burnLeft -= step;
-      this.dealDamage(e, e.burnDps * step, e.burnTowerId);
-      if (e.burnLeft <= 0) e.burnDps = 0;
+      if (e.alive && e.burnLeft > 0) {
+        const step = Math.min(dt, e.burnLeft);
+        e.burnLeft -= step;
+        const mult = resistMult(e.type, 'fire') * this.synergyMult(e.burnTowerId, e);
+        this.dealDamage(e, e.burnDps * step * mult, e.burnTowerId);
+        if (e.burnLeft <= 0) e.burnDps = 0;
+      }
+      if (e.alive && e.poisonLeft > 0) {
+        const step = Math.min(dt, e.poisonLeft);
+        e.poisonLeft -= step;
+        const mult = resistMult(e.type, 'poison') * this.synergyMult(e.poisonTowerId, e);
+        this.dealDamage(e, e.poisonDps * step * mult, e.poisonTowerId);
+        if (e.poisonLeft <= 0) {
+          e.poisonDps = 0;
+          e.healReduction = 0;
+        }
+      }
     }
+  }
+
+  /**
+   * Poison towers: every enemy inside a cloud is poisoned (clouds add up). The poison
+   * lingers UPGRADE_RULES.poisonLinger seconds after leaving the cloud.
+   */
+  private applyPoisonClouds(): void {
+    const clouds = this.towers.filter((t) => TOWERS[t.type].attack === 'aura');
+    if (clouds.length === 0) return;
+    const stats = clouds.map((t) => this.statsOf(t));
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      let dps = 0;
+      let best = 0;
+      let reduction = 0;
+      let towerId = 0;
+      clouds.forEach((t, i) => {
+        const s = stats[i] as TowerStats;
+        if ((e.x - t.x) ** 2 + (e.z - t.z) ** 2 > s.range * s.range) return;
+        const towerDps = poisonDps(s);
+        dps += towerDps;
+        reduction = Math.max(reduction, s.healReduction);
+        if (towerDps > best) {
+          best = towerDps;
+          towerId = t.id;
+        }
+      });
+      if (dps <= 0) continue;
+      e.poisonDps = dps;
+      e.poisonLeft = UPGRADE_RULES.poisonLinger;
+      e.healReduction = reduction;
+      e.poisonTowerId = towerId;
+    }
+  }
+
+  /** Whether an enemy is in a state a synergy card looks at. */
+  private hasStatus(e: Enemy, status: EnemyStatus): boolean {
+    switch (status) {
+      case 'slowed':
+        return isSlowed(e) || e.freezeLeft > 0;
+      case 'burning':
+        return e.burnLeft > 0;
+      case 'poisoned':
+        return e.poisonLeft > 0;
+    }
+  }
+
+  /** Damage multiplier of a tower against an enemy, from the synergy cards taken. */
+  synergyMult(towerId: number, e: Enemy): number {
+    if (this.synergies.length === 0 || towerId === 0) return 1;
+    const type = this.towerById(towerId)?.type;
+    let mult = 1;
+    for (const s of this.synergies) {
+      if (s.attacker === type && this.hasStatus(e, s.when)) mult += s.bonus;
+    }
+    return mult;
   }
 
   private moveEnemies(dt: number): void {
@@ -1263,6 +1428,7 @@ export class Run {
 
   private updateTowers(dt: number): void {
     for (const t of this.towers) {
+      if (TOWERS[t.type].attack === 'aura') continue; // poison clouds: applyPoisonClouds
       t.cooldown = Math.max(0, t.cooldown - dt);
       if (t.cooldown > 0) continue;
       const stats = this.statsOf(t);
@@ -1289,11 +1455,21 @@ export class Run {
       splashRadius: stats.splashRadius,
       pierceExtra: stats.pierceExtra,
       burnDps: stats.burnDps,
+      burnDuration: stats.burnDuration,
+      stunChance: stats.stunChance,
+      armorShred: stats.armorShred,
+      slow: stats.slow,
+      slowDuration: stats.slowDuration,
+      freezeChance: stats.freezeChance,
       critChance: stats.critChance,
     };
+    const kind: ProjectileKind =
+      stats.attack === 'cannonball' || stats.attack === 'shard' || stats.attack === 'firebolt'
+        ? stats.attack
+        : 'bolt';
     const p: Projectile = {
       id: this.nextId++,
-      kind: stats.attack === 'cannonball' ? 'cannonball' : 'bolt',
+      kind,
       towerId: t.id,
       targetId: target.id,
       speed: stats.projectileSpeed,
@@ -1340,36 +1516,44 @@ export class Run {
     this.events.emit('lightning', { towerId: t.id, points });
   }
 
-  private hitEnemy(
-    e: Enemy,
-    rawDamage: number,
-    towerId: number,
-    stats: Pick<
-      TowerStats,
-      'damageType' | 'armorPierce' | 'ignoreArmor' | 'burnDps' | 'stunChance' | 'critChance'
-    >,
-  ): void {
+  /**
+   * One hit of a tower on an enemy: damage (crit, synergies, armor), then the on-hit effects
+   * (burn, slow, shrapnel, stun or freeze). Random rolls use the combat stream.
+   */
+  private hitEnemy(e: Enemy, rawDamage: number, towerId: number, stats: HitEffects): void {
     if (!e.alive) return;
-    if (stats.burnDps > 0) {
-      e.burnDps = Math.max(e.burnDps, stats.burnDps);
-      e.burnLeft = UPGRADE_RULES.burnDuration;
-      e.burnTowerId = towerId;
-    }
-    if (stats.stunChance > 0 && !ENEMIES[e.type].stunImmune) {
-      if (this.rng.combat.chance(stats.stunChance)) {
-        e.stunLeft = Math.max(e.stunLeft, UPGRADE_RULES.stunDuration);
-      }
-    }
     const crit = stats.critChance > 0 && this.rng.combat.chance(stats.critChance);
     if (crit) this.events.emit('criticalHit', { x: e.x, z: e.z, towerId });
     const dmg = damageAfterArmor(
-      rawDamage * (crit ? FORGE.critMultiplier : 1),
+      rawDamage * (crit ? FORGE.critMultiplier : 1) * this.synergyMult(towerId, e),
       stats.damageType,
-      e.armor,
+      effectiveArmor(e),
       stats.armorPierce,
       stats.ignoreArmor,
       e.magicShield,
     );
+    if (stats.burnDps > 0) {
+      if (stats.burnDps >= e.burnDps || e.burnLeft <= 0) {
+        e.burnDps = stats.burnDps;
+        e.burnTowerId = towerId;
+      }
+      e.burnLeft = Math.max(e.burnLeft, stats.burnDuration);
+    }
+    if (stats.slow > 0) slowEnemy(e, stats.slow, stats.slowDuration);
+    if (stats.armorShred > 0) {
+      e.armorShred = Math.max(e.armorShred, stats.armorShred);
+      e.armorShredLeft = UPGRADE_RULES.armorShredDuration;
+    }
+    // Stun (cannon) and freeze (ice): no roll at all while the enemy can't be held.
+    if (canBeHeld(e) && !isHeld(e)) {
+      if (stats.freezeChance > 0 && this.rng.combat.chance(stats.freezeChance)) {
+        holdEnemy(e, UPGRADE_RULES.freezeDuration, true);
+        this.events.emit('enemyHeld', { id: e.id, x: e.x, z: e.z, freeze: true });
+      } else if (stats.stunChance > 0 && this.rng.combat.chance(stats.stunChance)) {
+        holdEnemy(e, UPGRADE_RULES.stunDuration, false);
+        this.events.emit('enemyHeld', { id: e.id, x: e.x, z: e.z, freeze: false });
+      }
+    }
     this.events.emit('enemyDamaged', { id: e.id, x: e.x, z: e.z, amount: dmg, crit });
     this.dealDamage(e, dmg, towerId);
   }
@@ -1389,7 +1573,7 @@ export class Run {
   }
 
   private resolveImpact(p: Projectile, target: Enemy | undefined): void {
-    const stats = { ...p.hit, stunChance: 0 };
+    const stats = p.hit;
     if (p.hit.splashRadius > 0) {
       // Cannonballs explode where they land, even if the target died on the way.
       const r2 = p.hit.splashRadius * p.hit.splashRadius;
@@ -1398,7 +1582,9 @@ export class Run {
           this.hitEnemy(e, p.hit.damage, p.towerId, stats);
         }
       }
-      this.events.emit('explosion', { x: p.x, z: p.z, radius: p.hit.splashRadius });
+      if (p.kind === 'cannonball') {
+        this.events.emit('explosion', { x: p.x, z: p.z, radius: p.hit.splashRadius });
+      }
       return;
     }
     if (!target) return; // bolt whose target is already gone: wasted
@@ -1415,6 +1601,8 @@ export class Run {
 
   private dealDamage(e: Enemy, amount: number, towerId: number): void {
     if (!e.alive || amount <= 0) return;
+    const type = towerId > 0 ? this.towerById(towerId)?.type : undefined;
+    if (type) this.stats.damageByTower[type] += Math.min(amount, e.hp);
     e.hp -= amount;
     if (e.hp <= 0) this.killEnemy(e, towerId);
   }
@@ -1575,6 +1763,7 @@ export class Run {
       if (!dps) continue;
       if (e.burnDps <= dps) {
         e.burnDps = dps;
+        e.burnTowerId = 0;
         e.burnLeft = Math.max(e.burnLeft, LAVA_BURN_SECONDS);
       }
     }

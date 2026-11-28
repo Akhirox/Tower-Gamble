@@ -14,21 +14,15 @@ export function neutralBonus(): TowerBonus {
   return { rangeMult: 1, damageMult: 1, fireRateMult: 1, extraChain: 0 };
 }
 
-/** Cards that make sense now (unlock cards only for locked towers, boosts for owned ones). */
+/** Cards that make sense now (tower boosts and synergies only for owned towers). */
 export function availableCards(unlocked: ReadonlySet<TowerId>, relicsLeft = true): CardId[] {
   return (Object.keys(CARDS) as CardId[]).filter((id) => {
-    const def = CARDS[id];
     if (id === 'relic') return relicsLeft;
-    if (def.unlocks) return !unlocked.has(def.unlocks);
-    if (def.needsTower) return unlocked.has(def.needsTower);
-    return true;
+    return (CARDS[id].needs ?? []).every((t) => unlocked.has(t));
   });
 }
 
-/**
- * Draws distinct cards. While only one tower type is unlocked, an unlock card is guaranteed
- * (ROADMAP 3.10: Cannon or Wizard in the first draw).
- */
+/** Draws distinct cards, weighted. */
 export function drawCards(
   unlocked: ReadonlySet<TowerId>,
   rng: RandomStream,
@@ -37,14 +31,6 @@ export function drawCards(
 ): CardId[] {
   let pool = availableCards(unlocked, relicsLeft);
   const out: CardId[] = [];
-  if (unlocked.size <= 1) {
-    const unlocks = pool.filter((id) => CARDS[id].unlocks);
-    if (unlocks.length > 0) {
-      const pick = rng.pick(unlocks);
-      out.push(pick);
-      pool = pool.filter((id) => id !== pick);
-    }
-  }
   while (out.length < count && pool.length > 0) {
     const pick = rng.weighted(pool.map((id) => ({ item: id, weight: CARDS[id].weight })));
     out.push(pick);

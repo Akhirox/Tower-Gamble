@@ -81,6 +81,33 @@ export class Sfx {
     this.noise(0.1, 6000, 0.05);
   }
 
+  /** Ice tower: a short glassy ping. */
+  shotIce(): void {
+    if (!this.allow('ice')) return;
+    this.tone(1760, 0.09, 'sine', 0.05, 2400);
+    this.tone(2640, 0.06, 'triangle', 0.03, 3000, 0.02);
+  }
+
+  /** Fire tower: a soft whoosh. */
+  shotFire(): void {
+    if (!this.allow('fire')) return;
+    this.noise(0.18, 1100, 0.12);
+    this.tone(220, 0.15, 'sawtooth', 0.04, 140);
+  }
+
+  /** An enemy frozen solid: an icy crack. */
+  freeze(): void {
+    if (!this.allow('freeze')) return;
+    this.noise(0.06, 7000, 0.1);
+    this.tone(2200, 0.18, 'square', 0.03, 900);
+  }
+
+  /** An enemy stunned by a cannonball: a dull ring. */
+  stun(): void {
+    if (!this.allow('stun')) return;
+    this.tone(660, 0.2, 'triangle', 0.05, 620);
+  }
+
   /** A cannonball landing. */
   boom(): void {
     if (!this.allow('boom')) return;

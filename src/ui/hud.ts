@@ -1,4 +1,4 @@
-import { enemyAbilities } from './enemyTraits';
+import { enemyAbilities, resistTag } from './enemyTraits';
 import { BIOMES } from '../data/biomes';
 import { THREAT_LEVELS } from '../data/threat';
 import { HELP } from '../data/help';
@@ -28,6 +28,8 @@ export interface HudCallbacks {
   onTogglePause(): void;
   onCycleSpeed(): void;
   onSelectTower(type: TowerId): void;
+  /** Click on a locked tower of the build bar: buy it. */
+  onUnlockTower(type: TowerId): void;
   onRestart(): void;
   onReplaySeed(): void;
   onMenu(): void;
@@ -177,10 +179,18 @@ export class Hud {
     this.speedBtn.title = 'Vitesse ×1 / ×2 / ×4 (F pendant une vague)';
     this.pauseBtn.addEventListener('click', () => cb.onTogglePause());
     this.speedBtn.addEventListener('click', () => cb.onCycleSpeed());
-    const helpBtn = el('button', 'btn btn--small hud__help-btn', ':question: Commandes');
+    const helpBtn = el(
+      'button',
+      'btn btn--small hud__help-btn',
+      ':question: <span class="btn-label">Commandes</span>',
+    );
     helpBtn.title = 'Afficher / cacher les commandes (H)';
     helpBtn.addEventListener('click', () => this.toggleHelp());
-    const grimoireBtn = el('button', 'btn btn--small hud__grimoire-btn', ':book: Grimoire');
+    const grimoireBtn = el(
+      'button',
+      'btn btn--small hud__grimoire-btn',
+      ':book: <span class="btn-label">Grimoire</span>',
+    );
     grimoireBtn.title = 'Grimoire : toutes les tours, ennemis et bonus (I)';
     grimoireBtn.addEventListener('click', () => cb.onGrimoire());
     controls.append(grimoireBtn, helpBtn, this.pauseBtn, this.speedBtn);
@@ -201,8 +211,10 @@ export class Hud {
          <span class="tower-card__name">${def.name}</span>
          <span class="tower-card__cost">:coin: ${def.cost}</span>`,
       );
-      btn.title = `${def.name} : ${def.damage} dégâts, ${def.fireRate} tirs/s, portée ${def.range} cases`;
-      btn.addEventListener('click', () => cb.onSelectTower(id));
+      btn.dataset.tip = `${def.name} (${def.role}) : ${def.description}`;
+      btn.addEventListener('click', () =>
+        btn.classList.contains('is-locked') ? cb.onUnlockTower(id) : cb.onSelectTower(id),
+      );
       this.towerBtns.set(id, btn);
       build.append(btn);
     });
@@ -360,8 +372,17 @@ export class Hud {
     const traits = enemyAbilities(def);
     if (e.speedBuff > 1) traits.push(':drum: Accéléré par un Tambour');
     if (e.magicShield > 0) traits.push(':orb: Protégé de la magie par une Sorcière');
-    if (e.burnLeft > 0) traits.push(`:fire: Brûle (${e.burnDps}/s)`);
+    if (e.burnLeft > 0) traits.push(`:fire: Brûle (${Math.round(e.burnDps)}/s)`);
+    if (e.poisonLeft > 0) {
+      const heal = Math.round(e.healReduction * 100);
+      traits.push(
+        `:poison: Empoisonné (${Math.round(e.poisonDps)}/s${heal > 0 ? `, soins −${heal} %` : ''})`,
+      );
+    }
+    if (e.freezeLeft > 0) traits.push(':snow: Gelé');
+    else if (e.slowLeft > 0) traits.push(`:snow: Ralenti (−${Math.round(e.slow * 100)} %)`);
     if (e.stunLeft > 0) traits.push(':bolt: Étourdi');
+    if (e.armorShredLeft > 0) traits.push(`:shield: Armure −${e.armorShred}`);
     this.setText(
       this.enemyCard,
       `${def.name} — ${Math.ceil(e.hp)} / ${e.maxHp} PV\n${traits.join(' · ')}`,
@@ -427,13 +448,15 @@ export class Hud {
     this.startBtn.classList.toggle('is-ready', prep && !run.choicePending);
     this.setText(
       this.startBtn,
-      run.relicChoice
-        ? 'Choisissez une relique'
-        : run.tileChoice
-          ? 'Choisissez une tuile'
-          : run.cardChoice
-            ? 'Choisissez une carte'
-            : `Lancer la vague ${run.wave + 1} :play:`,
+      run.towerChoice !== null
+        ? 'Choisissez vos tours'
+        : run.relicChoice
+          ? 'Choisissez une relique'
+          : run.tileChoice
+            ? 'Choisissez une tuile'
+            : run.cardChoice
+              ? 'Choisissez une carte'
+              : `Lancer la vague ${run.wave + 1} :play:`,
     );
     const alive = run.enemies.length;
     this.setText(
@@ -444,7 +467,7 @@ export class Hud {
           ? `Prochaine vague : ${waveComposition(run.nextWave)
               .map(
                 (c) =>
-                  `${ENEMIES[c.enemy].boss ? ':crown: ' : ''}${ENEMIES[c.enemy].name} ×${c.count}`,
+                  `${ENEMIES[c.enemy].boss ? ':crown: ' : ''}${ENEMIES[c.enemy].name} ×${c.count}${resistTag(ENEMIES[c.enemy])}`,
               )
               .join(' · ')}`
           : '',
@@ -457,14 +480,22 @@ export class Hud {
     this.modsBox.hidden = mods.length === 0;
     this.setText(this.modsBox, mods.join(' · '));
 
+    const unlockPrice = run.unlockPrice();
     for (const [id, btn] of this.towerBtns) {
       const locked = !run.unlockedTowers.has(id);
-      btn.hidden = locked;
+      // Hidden during the starting choice; afterwards locked towers can be bought.
+      btn.hidden = run.towerChoice !== null;
+      btn.classList.toggle('is-locked', locked);
       btn.classList.toggle('is-selected', s.building === id);
-      const price = run.towerPrice(id);
+      const price = locked ? unlockPrice : run.towerPrice(id);
       btn.classList.toggle('is-disabled', run.gold < price);
       const costEl = btn.querySelector('.tower-card__cost');
-      if (costEl) this.setText(costEl as HTMLElement, `:coin: ${price}`);
+      if (costEl) {
+        this.setText(
+          costEl as HTMLElement,
+          locked ? `:lock: Débloquer · ${price}` : `:coin: ${price}`,
+        );
+      }
     }
     this.pauseOverlay.hidden = !s.paused || run.isOver;
 

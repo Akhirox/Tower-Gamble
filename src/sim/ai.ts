@@ -22,6 +22,7 @@ import { FORGE_STATS, type ForgeStat } from '../data/forge';
 import { TREASURER } from '../data/loot';
 import { SIM_AI } from '../data/sim';
 import { CURSE, type ExpansionType } from '../data/tiles';
+import { BIOMES } from '../data/biomes';
 import { TOWERS, type TowerId } from '../data/towers';
 
 const DT = 1 / 60;
@@ -29,16 +30,36 @@ const DT = 1 / 60;
 export type Strategy = 'greedy' | 'cautious' | 'gambler';
 export const STRATEGIES: readonly Strategy[] = ['greedy', 'cautious', 'gambler'];
 
-/** Preferred main upgrade path per tower. */
-const MAIN_PATH: Record<TowerId, PathIndex> = { crossbow: 0, cannon: 1, wizard: 0 };
-const BUILD_ORDER: readonly TowerId[] = [
-  'crossbow',
-  'crossbow',
-  'wizard',
-  'cannon',
-  'crossbow',
-  'wizard',
-];
+const MAIN_PATH = SIM_AI.mainPath;
+
+/**
+ * The AI's towers in its order of preference: the starting ones (direct damage first, the
+ * cheapest first), then the ones bought during the run.
+ */
+function towerOrder(run: Run): TowerId[] {
+  // Strong direct damage first (cheapest first: it is built most), then the support towers.
+  const rank = (t: TowerId) => (TOWERS[t].directDamage ? 0 : 1e6) + TOWERS[t].cost;
+  const start = [...run.startingTowers].sort((a, b) => rank(a) - rank(b));
+  return [...start, ...[...run.unlockedTowers].filter((t) => !start.includes(t))];
+}
+
+/**
+ * Next tower type to build: a tower bought during the run first (it was bought for a
+ * reason) until SIM_AI.unlock.build copies stand, then SIM_AI.buildPattern over
+ * {@link towerOrder}.
+ */
+function plannedTower(run: Run): TowerId {
+  const order = towerOrder(run);
+  const bought = order.find(
+    (t) =>
+      !run.startingTowers.includes(t) &&
+      run.towers.filter((x) => x.type === t).length < SIM_AI.unlock.build,
+  );
+  if (bought) return bought;
+  const pattern = SIM_AI.buildPattern;
+  const slot = pattern[run.towers.length % pattern.length] ?? 0;
+  return order[slot] ?? order[0] ?? 'crossbow';
+}
 
 /** Buildable cells sorted by how many path cells they cover (best first). */
 export function bestCells(run: Run, range = 3.5): { x: number; z: number }[] {
@@ -77,26 +98,38 @@ export function isSavingForTower(run: Run, maxTowers = SIM_AI.maxTowers): boolea
 /** Spends gold: alternates new towers and the cheapest useful upgrade. */
 export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void {
   for (let guard = 0; guard < 100; guard++) {
-    let nextType = BUILD_ORDER[run.towers.length % BUILD_ORDER.length] as TowerId;
-    if (!run.unlockedTowers.has(nextType)) nextType = 'crossbow';
-    // Can't afford the planned tower: a cheap crossbow now beats waiting.
-    if (run.gold < run.towerPrice(nextType) && run.towers.length < 2) nextType = 'crossbow';
+    let nextType = plannedTower(run);
+    // Can't afford the planned tower: the cheapest starting tower now beats waiting.
+    if (run.gold < run.towerPrice(nextType) && run.towers.length < 2) {
+      nextType = towerOrder(run).reduce(
+        (best, t) => (run.towerPrice(t) < run.towerPrice(best) ? t : best),
+        nextType,
+      );
+    }
     const buildCost = run.towers.length < maxTowers ? run.towerPrice(nextType) : Infinity;
 
-    let bestUpgrade: { id: number; path: PathIndex; cost: number } | undefined;
+    let bestUpgrade: { id: number; path: PathIndex; cost: number; weight: number } | undefined;
     for (const t of run.towers) {
       for (const path of [MAIN_PATH[t.type], (1 - MAIN_PATH[t.type]) as PathIndex]) {
         if (upgradeBlock(t, path)) continue;
         if (path !== MAIN_PATH[t.type] && t.levels[path] >= 1) continue;
         const cost = run.upgradePrice(t, path);
-        if (!bestUpgrade || cost < bestUpgrade.cost) bestUpgrade = { id: t.id, path, cost };
+        // Support towers (slow, poison...) get their upgrades last.
+        const weight = TOWERS[t.type].directDamage ? 1 : SIM_AI.supportUpgradeCostMult;
+        if (!bestUpgrade || cost * weight < bestUpgrade.cost * bestUpgrade.weight) {
+          bestUpgrade = { id: t.id, path, cost, weight };
+        }
       }
     }
 
     // Early on, more towers beat upgrades: below the target count, save for the next tower.
     const needTower = run.towers.length < wantedTowers(run) && buildCost < Infinity;
     if (needTower && run.gold < buildCost) break;
-    const upgradeCostValue = needTower ? Infinity : (bestUpgrade?.cost ?? Infinity);
+    const upgradeCostValue = needTower
+      ? Infinity
+      : bestUpgrade
+        ? bestUpgrade.cost * bestUpgrade.weight
+        : Infinity;
     if (buildCost <= upgradeCostValue && run.gold >= buildCost) {
       const range = TOWERS[nextType].range;
       const spot = bestCells(run, range).find(
@@ -123,8 +156,11 @@ const TILE_PREFERENCE: readonly ExpansionType[] = [
   'crossroads',
 ];
 const CARD_PREFERENCE: readonly CardId[] = [
-  'unlockWizard',
-  'unlockCannon',
+  'shatter',
+  'thermalShock',
+  'flammableGas',
+  'conductor',
+  'kindling',
   'allFireRate',
   'wizardChain',
   'cannonDamage',
@@ -133,8 +169,49 @@ const CARD_PREFERENCE: readonly CardId[] = [
   'gold',
 ];
 
+/**
+ * Starting towers: `trio` (default SIM_AI.defaultTrio), completed with the AI's preferred
+ * towers when more can be picked (Arsenal perk).
+ */
+export function chooseStartingTowers(
+  run: Run,
+  trio: readonly TowerId[] = SIM_AI.defaultTrio,
+): void {
+  const count = run.towerChoice;
+  if (count === null) return;
+  const picks = [...new Set([...trio, ...SIM_AI.unlockPreference])].slice(0, count);
+  run.chooseStartingTowers(picks);
+}
+
+/** True when some enemy of the biome resists this tower's element (fire / poison). */
+function resistedInBiome(run: Run, type: TowerId): boolean {
+  const element = type === 'fire' ? 'fire' : type === 'poison' ? 'poison' : null;
+  if (!element) return false;
+  const biome = BIOMES[run.biome];
+  return [...biome.enemies, ...Object.values(biome.bosses)].some(
+    (e) => (ENEMIES[e].resist?.[element] ?? 1) < 1,
+  );
+}
+
+/**
+ * Buys a locked tower once the run is going (SIM_AI.unlock rules), when the gold is not
+ * needed for the next planned tower.
+ */
+export function maybeBuyUnlock(run: Run): void {
+  const rules = SIM_AI.unlock;
+  if (run.wave < rules.fromWave || run.unlocksBought >= rules.max) return;
+  if (isSavingForTower(run)) return;
+  const type = SIM_AI.unlockPreference.find(
+    (t) => !run.unlockedTowers.has(t) && !resistedInBiome(run, t),
+  );
+  if (!type) return;
+  if (run.gold < run.unlockPrice() + rules.goldReserve) return;
+  run.buyTowerUnlock(type);
+}
+
 /** Picks a tile (safe and long paths first) and a card, so the next wave can start. */
-export function resolveChoices(run: Run): void {
+export function resolveChoices(run: Run, trio?: readonly TowerId[]): void {
+  chooseStartingTowers(run, trio);
   if (run.relicChoice) run.takeStartingRelic(0);
   if (run.tileChoice) {
     const offers = run.tileChoice.offers;
@@ -433,7 +510,11 @@ function betMetric(run: Run, id: BetId, blitz: { last: number; walk: number }): 
 }
 
 /** Plays a whole run with a strategy and reports what the simulator needs. */
-export function playRun(run: Run, strategy: Strategy): RunReport {
+export function playRun(
+  run: Run,
+  strategy: Strategy,
+  opts: { trio?: readonly TowerId[] } = {},
+): RunReport {
   let towersBuilt = 0;
   const off = run.events.on('towerPlaced', () => towersBuilt++);
   const report: RunReport = { strategy, towersBuilt: 0, seconds: 0, virtualBets: [] };
@@ -442,10 +523,12 @@ export function playRun(run: Run, strategy: Strategy): RunReport {
   const gambles = strategy === 'gambler';
 
   for (let guard = 0; !run.isOver && guard < 100; guard++) {
+    chooseStartingTowers(run, opts.trio);
     if (usesLoot) openLoot(run);
     if (gambles) maybeSpin(run);
+    maybeBuyUnlock(run);
     spendGold(run);
-    resolveChoices(run);
+    resolveChoices(run, opts.trio);
     if (usesLoot) useForgeItems(run);
     // Bets as the game offers them, once the tile is placed (it redraws them).
     const blitzLimit = run.blitzLimit();

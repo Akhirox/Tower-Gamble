@@ -47,8 +47,11 @@ export interface EnemyDef {
   readonly heavy?: boolean;
   /** Every `every` seconds, leaps `cells` forward along the path in `duration` seconds. */
   readonly jump?: { readonly every: number; readonly cells: number; readonly duration: number };
-  /** No regeneration while burning (fire counters regeneration). */
-  readonly regenBlockedByBurn?: boolean;
+  /**
+   * Damage multipliers against damage over time (0.5 = takes half). Fire = burns (Fire
+   * tower, lava), poison = the Poison tower's cloud. Kept rare and readable on purpose.
+   */
+  readonly resist?: { readonly fire?: number; readonly poison?: number };
   /** Neighbours within `radius` cells take `magicResist` less magic damage. */
   readonly magicShield?: { readonly radius: number; readonly magicResist: number };
   /** Speeds up the other enemies within `radius` cells (speed x `mult`). */
@@ -156,6 +159,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     cost: 2,
     fromWave: 3,
     jump: { every: 3, cells: 2, duration: 0.4 },
+    resist: { poison: 0.5 },
   },
   witch: {
     name: 'Sorcière des marais',
@@ -178,8 +182,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     gold: 18,
     cost: 9,
     fromWave: 9,
-    regenPerSecond: 0.025,
-    regenBlockedByBurn: true,
+    regenPerSecond: 0.018,
     heavy: true,
   },
   trollKing: {
@@ -192,11 +195,11 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     cost: 0,
     fromWave: 20,
     regenPerSecond: 0.025,
-    regenBlockedByBurn: true,
     boss: true,
     stunImmune: true,
     heavy: true,
     splitInto: { enemy: 'swampTroll', count: 2, spacing: 0.4 },
+    resist: { poison: 0.5 },
   },
   // --- Forteresse orque (ROADMAP 3.13) ---
   shieldOrc: {
@@ -208,6 +211,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     gold: 8,
     cost: 4,
     fromWave: 6,
+    resist: { fire: 0.5 },
   },
   drummer: {
     name: 'Tambour de guerre',
@@ -231,6 +235,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     fromWave: 11,
     stunImmune: true,
     heavy: true,
+    resist: { fire: 0.5 },
   },
   overlord: {
     name: 'Seigneur de guerre orc',
@@ -252,6 +257,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     boss: true,
     stunImmune: true,
     heavy: true,
+    resist: { fire: 0.6 },
   },
 };
 

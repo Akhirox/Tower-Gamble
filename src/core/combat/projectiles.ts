@@ -1,6 +1,7 @@
 import type { DamageType } from '../../data/enemies';
 
-export type ProjectileKind = 'bolt' | 'cannonball';
+/** bolt = crossbow, cannonball = cannon, shard = ice, firebolt = fire. */
+export type ProjectileKind = 'bolt' | 'cannonball' | 'shard' | 'firebolt';
 
 /** What happens when a projectile lands. */
 export interface HitPayload {
@@ -13,6 +14,13 @@ export interface HitPayload {
   /** Extra enemies hit near the target (piercing bolt). */
   readonly pierceExtra: number;
   readonly burnDps: number;
+  readonly burnDuration: number;
+  /** Chance to stun each enemy hit. */
+  readonly stunChance: number;
+  readonly armorShred: number;
+  readonly slow: number;
+  readonly slowDuration: number;
+  readonly freezeChance: number;
   /** Chance that the hit is critical (forge bonus). */
   readonly critChance: number;
 }

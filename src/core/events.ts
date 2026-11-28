@@ -28,6 +28,12 @@ export interface GameEvents {
   enemyKilled: { id: number; type: EnemyId; gold: number; x: number; z: number; towerId: number };
   enemyLeaked: { id: number; type: EnemyId; damage: number };
   towerPlaced: { id: number; type: TowerId; x: number; z: number };
+  /** The towers picked before the first wave. */
+  startingTowersChosen: { types: TowerId[] };
+  /** A locked tower was bought during the run. */
+  towerUnlocked: { type: TowerId; price: number };
+  /** An enemy was stunned (cannon) or frozen solid (ice). */
+  enemyHeld: { id: number; x: number; z: number; freeze: boolean };
   projectileFired: { id: number; towerId: number };
   towerUpgraded: { id: number; path: 0 | 1; level: number };
   towerSold: { id: number; refund: number };

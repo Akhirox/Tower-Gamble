@@ -10,7 +10,6 @@ import {
 } from '../data/meta';
 import { BIOME_ORDER, BIOMES, type BiomeId } from '../data/biomes';
 import { MAX_THREAT } from '../data/threat';
-import type { TowerId } from '../data/towers';
 import { threatModifiers } from './threat';
 import type { RandomStream } from './rng';
 
@@ -250,7 +249,10 @@ export interface RunPerks {
   readonly tokens: number;
   readonly stones: number;
   readonly cartographer: boolean;
-  readonly towers: readonly TowerId[];
+  /** Extra towers picked at the start of the run (Arsenal). */
+  readonly extraStartingTowers: number;
+  /** Discount on the first tower unlock bought during the run (0.5 = -50 %). */
+  readonly firstUnlockDiscount: number;
   readonly heritage: boolean;
   readonly extraCard: boolean;
 }
@@ -261,22 +263,21 @@ export const NO_PERKS: RunPerks = {
   tokens: 0,
   stones: 0,
   cartographer: false,
-  towers: [],
+  extraStartingTowers: 0,
+  firstUnlockDiscount: 0,
   heritage: false,
   extraCard: false,
 };
 
 export function runPerks(state: MetaState): RunPerks {
-  const towers: TowerId[] = [];
-  if (perkLevel(state, 'artillery') > 0) towers.push('cannon');
-  if (perkLevel(state, 'mageCircle') > 0) towers.push('wizard');
   return {
     startGold: perkLevel(state, 'warChest') * PERK_VALUES.startGoldPerLevel,
     castleHp: perkLevel(state, 'ramparts') * PERK_VALUES.castleHpPerLevel,
     tokens: perkLevel(state, 'smithReserve') * PERK_VALUES.tokensPerLevel,
     stones: perkLevel(state, 'stoneBag') * PERK_VALUES.stonesPerLevel,
     cartographer: perkLevel(state, 'cartographer') > 0,
-    towers,
+    extraStartingTowers: perkLevel(state, 'artillery') > 0 ? PERK_VALUES.artilleryExtraTowers : 0,
+    firstUnlockDiscount: perkLevel(state, 'mageCircle') > 0 ? PERK_VALUES.mageCircleDiscount : 0,
     heritage: perkLevel(state, 'heritage') > 0,
     extraCard: perkLevel(state, 'strategist') > 0,
   };

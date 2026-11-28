@@ -203,9 +203,14 @@ tests/
 
 | Tour | Coût | Dégâts | Cadence (tirs/s) | Portée (cases) | Type | Débloquée |
 |---|---|---|---|---|---|---|
-| **Arbalète** | 100 | 8 | 1.2 | 3.5 | Physique, cible unique | Dès le départ |
-| **Canon** | 200 | 25 (zone, rayon de 1 case) | 0.5 | 3 | Physique, zone | Via une carte |
-| **Tour de Sorcier** | 250 | 18 | 0.8 | 3 | Magique, éclair qui rebondit sur 3 cibles (−30 % de dégâts par rebond) | Via une carte |
+| **Arbalète** | 100 | 8 | 1.2 | 3.5 | Physique, cible unique | Au choix (Phase 10) |
+| **Canon** | 200 | 25 (zone, rayon de 1 case) | 0.5 | 3 | Physique, zone, 10 % d'étourdir 0,6 s | Au choix |
+| **Tour de Sorcier** | 250 | 18 | 0.8 | 3 | Magique, éclair qui rebondit sur 3 cibles (−30 % de dégâts par rebond) | Au choix |
+| **Tour de glace** | 125 | 4 (petite zone 0,6) | 1 | 3 | Ralentit de 30 % pendant 2 s | Au choix |
+| **Tour de feu** | 175 | 4 + brûlure 10/s pendant 3 s | 0.6 | 3 | Brûlure (ignore l'armure, bloque la régénération) | Au choix |
+| **Tour de poison** | 175 | 6/s à tous les ennemis du nuage | — | 2 | Poison (ignore l'armure), soins reçus −50 % | Au choix |
+
+> Depuis la Phase 10 : 3 tours au choix au départ, les autres s'achètent pendant la partie (200 or, +100 à chaque déblocage).
 
 **Voies d'upgrade** (coûts : niveau 1 = 60 % du prix de la tour, niveau 2 = 120 %, niveau 3 = 250 %) :
 
@@ -214,10 +219,13 @@ tests/
   - B « Tir en rafale » : +30 % / +60 % de cadence, au niveau 3 tire 3 carreaux en éventail.
 - **Canon**
   - A « Mortier » : +portée et +rayon, au niveau 3 peut viser n'importe où sur la carte (ciblage manuel).
-  - B « Boulets incendiaires » : brûlure de 5 / 10 / 20 dégâts par seconde pendant 3 s.
+  - B « Éclats » (Phase 10, remplace les boulets incendiaires) : −2 / −3 / −5 d'armure pendant 3 s aux ennemis touchés (+8 / +15 dégâts aux niveaux 2 et 3, 30 % d'étourdir au niveau 3).
 - **Tour de Sorcier**
   - A « Tempête » : 4 / 5 / 7 rebonds.
-  - B « Foudre paralysante » : 10 % / 20 % / 30 % de chances d'étourdir 0,5 s (les boss ne peuvent pas être étourdis).
+  - B « Haute tension » (Phase 10, remplace la foudre paralysante) : +25 % / +40 % / +60 % de cadence, +6 / +16 dégâts aux niveaux 2 et 3.
+- **Tour de glace** : A « Givre » ralentit de 40 / 50 / 55 % (3 s dès le niveau 2, zone plus large au niveau 3) · B « Gel » 8 / 14 / 22 % de chances de geler net 1 s.
+- **Tour de feu** : A « Brasier » brûlure 14 / 20 / 32 par seconde (4 s dès le niveau 2) · B « Gerbe de feu » +25 % de cadence, puis enflamme les voisins de la cible, puis 2 boules de feu.
+- **Tour de poison** : A « Nuage toxique » +0,5 / +1 / +1,5 de portée (+3 / +8 dégâts/s) · B « Venin » +4 / +9 / +18 dégâts/s, soins reçus −75 % puis −100 %.
 
 **Ciblage** (au choix, comme dans BTD6) : Premier, Dernier, Plus fort, Plus proche.
 
@@ -306,7 +314,7 @@ tests/
 
 ### 3.10 Cartes (choix roguelite, toutes les 4 vagues)
 Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte parmi 3** :
-- Débloquer le **Canon** ou la **Tour de Sorcier** (garanti dans le premier tirage si aucune n'est encore débloquée).
+- Une **synergie** entre deux tours débloquées (Phase 10, remplace les cartes de déblocage), par ex. « Glace fragile » : les ennemis ralentis ou gelés subissent +20 % de dégâts des Canons.
 - Une relique.
 - +150 or.
 - +3 PV au château.
@@ -349,8 +357,8 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 | Rare | Réserve du forgeron | +1 Jeton de forge au départ | 3 |
 | Rare | Bourse de pierres | +1 Pierre de fortune au départ | 2 |
 | Rare | Cartographe | La première relance de tuiles de chaque préparation coûte 50 % de moins | 1 |
-| Épique | Artilleurs | Le Canon est débloqué dès le départ | 1 |
-| Épique | Cercle des mages | La Tour de Sorcier est débloquée dès le départ | 1 |
+| Épique | Arsenal (ex-Artilleurs) | 4 tours au choix au départ au lieu de 3 | 1 |
+| Épique | Cercle des bâtisseurs (ex-Cercle des mages) | Premier déblocage de tour de chaque partie à −50 % | 1 |
 | Légendaire | Héritage | En début de partie, choisir 1 relique parmi 3 | 1 |
 | Légendaire | Grand stratège | Les cartes proposent 4 choix au lieu de 3 | 1 |
 
@@ -637,18 +645,40 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 
 **Rôles :** Arbalète = cible unique rapide · Canon = dégâts de zone + étourdissement · Sorcier = magie qui ignore l'armure (éclairs en chaîne) · Glace = ralentissement · Feu = dégâts sur la durée sur une cible (bloque la régénération) · Poison = dégâts sur la durée en zone autour de la tour (réduit les soins reçus) · Caserne = blocage (Phase 14).
 
-- [ ] **Départ** : le joueur choisit librement **3 tours** parmi toutes avant la première vague (avertissement, sans interdiction, si aucune n'inflige de gros dégâts directs).
-- [ ] **Déblocage par achat** en cours de partie (bouton sur la carte de tour verrouillée), prix croissant à chaque déblocage. Les cartes « débloque une tour » disparaissent.
-- [ ] Bonus du Trésor revus : Artilleurs → « 4 tours au choix au départ », Cercle des mages → « premier déblocage à −50 % ».
-- [ ] **Canon** : dégâts de zone + étourdissement, avec immunité courte après un étourdissement ; sa voie de brûlure est remplacée (éclats qui réduisent l'armure). **Sorcier** : plus d'étourdissement. Les dégâts sur la durée sont réservés au Feu et au Poison (la lave brûle toujours).
-- [ ] **Tour de glace** : ralentit ; une voie peut geler net (chance affichée).
-- [ ] **Tour de feu** : brûlure forte sur une cible, bloque la régénération.
-- [ ] **Tour de poison** : nuage permanent autour de la tour, dégâts sur la durée à tous les ennemis dedans, soins reçus réduits.
-- [ ] **Résistances** feu / poison sur certains ennemis, affichées (fiche ennemi, Grimoire, aperçu de vague).
-- [ ] Cartes : les cartes de déblocage deviennent des cartes de **synergie** entre tours.
-- [ ] Modèles 3D, icônes, fiches du Grimoire des nouvelles tours ; simulateur (choix de départ, achats de déblocage) ; équilibrage.
+- [x] **Départ** : le joueur choisit librement **3 tours** parmi toutes avant la première vague (avertissement, sans interdiction, si aucune n'inflige de gros dégâts directs).
+- [x] **Déblocage par achat** en cours de partie (bouton sur la carte de tour verrouillée), prix croissant à chaque déblocage. Les cartes « débloque une tour » disparaissent.
+- [x] Bonus du Trésor revus : Artilleurs → « 4 tours au choix au départ », Cercle des mages → « premier déblocage à −50 % ».
+- [x] **Canon** : dégâts de zone + étourdissement, avec immunité courte après un étourdissement ; sa voie de brûlure est remplacée (éclats qui réduisent l'armure). **Sorcier** : plus d'étourdissement. Les dégâts sur la durée sont réservés au Feu et au Poison (la lave brûle toujours).
+- [x] **Tour de glace** : ralentit ; une voie peut geler net (chance affichée).
+- [x] **Tour de feu** : brûlure forte sur une cible, bloque la régénération.
+- [x] **Tour de poison** : nuage permanent autour de la tour, dégâts sur la durée à tous les ennemis dedans, soins reçus réduits.
+- [x] **Résistances** feu / poison sur certains ennemis, affichées (fiche ennemi, Grimoire, aperçu de vague).
+- [x] Cartes : les cartes de déblocage deviennent des cartes de **synergie** entre tours.
+- [x] Modèles 3D, icônes, fiches du Grimoire des nouvelles tours ; simulateur (choix de départ, achats de déblocage) ; équilibrage.
 
 **Terminé quand :** on choisit 3 tours au départ, on peut acheter les autres en cours de partie, les 6 tours ont chacune un rôle distinct, et chaque biome reste gagnable par l'IA avec plusieurs trios de départ différents.
+
+> Notes (valeurs dans `data/towers.ts`, `data/cards.ts`, `data/enemies.ts`, `data/meta.ts`) :
+> - **Départ et achats** : `RunOptions.towers = 'choice'` (le vrai jeu) bloque la vague 1 jusqu'à `chooseStartingTowers` ; les tests et le simulateur peuvent passer une liste fixe (par défaut Arbalète, Sorcier, Canon). Déblocage pendant la partie : 200 or, +100 à chaque déblocage (× prix de la Menace), possible à tout moment. Arsenal (ex-Artilleurs) : 4 tours au départ ; Cercle des bâtisseurs (ex-Cercle des mages) : premier déblocage −50 %. Les ids `artillery` / `mageCircle` sont gardés : les sauvegardes restent valides.
+> - **Canon** : 10 % d'étourdir 0,6 s chaque ennemi touché ; après un étourdissement ou un gel, immunité de 1,5 s (les boss ne sont jamais étourdis ni gelés). Voie B « Éclats » : −2 / −3 / −5 d'armure pendant 3 s. **Sorcier** : voie B « Haute tension » (cadence + dégâts) au lieu de l'étourdissement.
+> - **Glace** (125 or) : éclats en petite zone (0,6), ralentit de 30 % pendant 2 s, vise d'abord les ennemis pas encore ralentis ; les boss ne ressentent que la moitié d'un ralentissement. **Feu** (175 or) : brûlure 10/s pendant 3 s, vise d'abord les ennemis qui ne brûlent pas ; **toute** brûlure (feu ou lave) bloque désormais la régénération (le drapeau `regenBlockedByBurn` a disparu). **Poison** (175 or) : nuage de 6 dégâts/s (portée 2), les nuages s'additionnent, le poison reste 1 s après la sortie du nuage, soins reçus −50 % (régénération comprise).
+> - **Résistances** (×0,5 aux dégâts sur la durée) : feu = Orc à bouclier, Bélier, Seigneur de guerre (×0,6) ; poison = Crapaud, Roi troll. Affichées sur la fiche ennemi, dans le Grimoire et dans l'aperçu de la vague.
+> - **Synergies** (remplacent les cartes de déblocage) : Glace fragile (Canon +20 % sur ralentis/gelés), Cibles enflammées (Arbalète +25 % sur ennemis en feu), Venin conducteur (Sorcier +30 % sur empoisonnés), Choc thermique (Feu +40 % sur ralentis), Gaz inflammable (Feu +40 % sur empoisonnés). Le même bonus pris deux fois s'additionne.
+> - **Changements d'équilibrage hors tours** : les soins des Chamans et des Sorcières ne s'additionnent plus (comme les autres auras : un ennemi reçoit le meilleur soin autour de lui), sinon 6 chamans groupés rendaient obligatoire une tour de zone ; Troll des marais : régénération 1,8 %/s (au lieu de 2,5) et pas de résistance au poison, car la brûlure du Canon, qui le contrait, a disparu.
+> - **Simulateur** : `--trio` (tours de départ, `all` = 8 trios de `SIM_AI.trios`) ; l'IA construit d'abord ses tours à gros dégâts directs (la moins chère en premier), achète 1 tour dès la vague 5 (Sorcier, Arbalète, Canon, Feu, Glace, Poison, en évitant l'élément que le biome résiste) et la construit tout de suite ; elle améliore les tours de soutien en dernier. Le résumé donne les dégâts par or investi de chaque type de tour.
+>
+> | IA gloutonne, Menace 0, 40 parties | Plaine | Marais | Forteresse |
+> |---|---|---|---|
+> | Avant (Arbalète seule + cartes de déblocage) | 50 % | 33 % | 20 % |
+> | Arbalète, Sorcier, Canon (+ achat) | 60 % | 48 % | 30 % |
+> | Arbalète, Canon, Glace | 33 % | 20 % | 38 % |
+> | Arbalète, Feu, Poison | 48 % | 33 % | 3 % |
+> | Canon, Poison, Arbalète | 30 % | 28 % | 15 % |
+> | Arbalète, Sorcier, Glace | 25 % | 40 % | 18 % |
+> | Arbalète, Feu, Glace | 33 % | 8 % | 0 % |
+> | Sorcier, Glace, Feu / Sorcier, Canon, Poison | 0-5 % | 0-5 % | 0 % |
+>
+> L'IA joueuse fait 33 à 70 % en Plaine selon le trio (Arbalète-Feu-Poison 70 %). Dégâts par or investi (toutes parties) : Arbalète 14, Canon 21, Sorcier 18, Feu 16, Poison 17, Glace 5 (la Glace vaut par son ralentissement : remplacer le Canon par la Glace dans le trio de base fait passer la Forteresse de 30 à 38 %). Les trios sans Arbalète démarrent lentement pour l'IA (une seule tour au début avec 250 or) ; Sorcier-Canon-Feu fait tout de même 50 % en Plaine. Le Feu est faible en Forteresse (résistances), c'est voulu. La Roue rend −9 % de l'or misé sur cet échantillon (−16 % avant), à surveiller.
 
 ### Phase 11 — ⛏️ Mine d'or améliorable
 - [ ] Mine à 3 niveaux (plus d'or par vague à chaque niveau).

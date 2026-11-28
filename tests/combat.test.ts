@@ -25,7 +25,7 @@ import {
   waveBudget,
 } from '../src/core/waves';
 import { ENEMIES, ENEMY_RULES } from '../src/data/enemies';
-import { ALL_TOWERS, TOWERS } from '../src/data/towers';
+import { ALL_TOWERS, TOWERS, type TowerId } from '../src/data/towers';
 import { WAVE_GEN, type WaveDef } from '../src/data/waves';
 
 const DT = 1 / 60;
@@ -116,10 +116,32 @@ describe('towers', () => {
     expect(computeStats('crossbow', [0, 3]).multiShot).toBe(3);
     expect(computeStats('crossbow', [0, 2]).fireRate).toBeCloseTo(1.2 * 1.6);
     expect(computeStats('crossbow', [3, 0]).ignoreArmor).toBe(true);
-    expect(computeStats('cannon', [0, 2]).burnDps).toBe(10);
+    expect(computeStats('cannon', [0, 0]).stunChance).toBe(TOWERS.cannon.stunChance);
+    expect(computeStats('cannon', [0, 2]).armorShred).toBe(3);
+    expect(computeStats('cannon', [0, 3]).stunChance).toBe(0.3);
     expect(computeStats('cannon', [3, 0]).globalRange).toBe(true);
     expect(computeStats('wizard', [3, 0]).chainTargets).toBe(7);
-    expect(computeStats('wizard', [0, 1]).stunChance).toBe(0.1);
+    expect(computeStats('ice', [2, 0]).slow).toBe(0.5);
+    expect(computeStats('ice', [2, 0]).slowDuration).toBe(3);
+    expect(computeStats('ice', [0, 2]).freezeChance).toBe(0.14);
+    expect(computeStats('fire', [3, 0]).burnDps).toBe(32);
+    expect(computeStats('fire', [3, 0]).burnDuration).toBe(4);
+    expect(computeStats('poison', [0, 3]).healReduction).toBe(1);
+  });
+
+  it('damage over time belongs to Fire and Poison; the Wizard no longer stuns', () => {
+    for (const id of ALL_TOWERS) {
+      const max: [number, number][] = [
+        [3, 1],
+        [1, 3],
+      ];
+      for (const levels of max) {
+        const s = computeStats(id, levels);
+        if (id !== 'fire') expect(s.burnDps, id).toBe(0);
+        if (id !== 'poison') expect(s.healReduction, id).toBe(0);
+        if (id === 'wizard') expect(s.stunChance).toBe(0);
+      }
+    }
   });
 
   it('target modes pick the right enemy', () => {
@@ -151,11 +173,7 @@ describe('combat in a run', () => {
   ];
 
   /** Puts a tower right next to the path, 4 cells into the route. */
-  function setup(
-    waves: WaveDef[],
-    type: 'crossbow' | 'cannon' | 'wizard',
-    levels: [number, number],
-  ) {
+  function setup(waves: WaveDef[], type: TowerId, levels: [number, number]) {
     const run = new Run(1, { waves, towers: ALL_TOWERS });
     run.gold = 100_000;
     const route = run.map.routeFrom(run.spawnPoints()[0]!);
@@ -197,33 +215,36 @@ describe('combat in a run', () => {
     expect(points - 1).toBeGreaterThanOrEqual(2);
   });
 
-  it('incendiary cannonballs keep burning after the hit', () => {
-    const { run } = setup(oneEnemy('troll'), 'cannon', [0, 1]);
+  it('the fire tower keeps its target burning', () => {
+    const { run } = setup(oneEnemy('troll'), 'fire', [0, 0]);
     run.startWave();
     let burning = false;
     for (let i = 0; i < 60 * 30 && !burning; i++) {
       run.tick(DT);
-      burning = run.enemies.some((e) => e.burnLeft > 0 && e.burnDps === 5);
+      burning = run.enemies.some((e) => e.burnLeft > 0 && e.burnDps === TOWERS.fire.burnDps);
     }
     expect(burning).toBe(true);
   });
 
-  it('bosses are never stunned', () => {
+  it('bosses are never stunned nor frozen', () => {
     const { run } = setup(
       [{ groups: [{ enemy: 'warlord', count: 1, interval: 1 }] }],
-      'wizard',
+      'cannon',
       [0, 3],
     );
+    const ice = run.map.cellList.find((c) => run.checkPlacement('ice', c.x, c.z) === null)!;
+    const t = run.placeTower('ice', ice.x, ice.z);
+    if (typeof t === 'object') for (let i = 0; i < 3; i++) run.upgradeTower(t.id, 1);
     run.startWave();
     for (let i = 0; i < 60 * 30; i++) {
       run.tick(DT);
-      expect(run.enemies.every((e) => e.stunLeft === 0)).toBe(true);
+      expect(run.enemies.every((e) => e.stunLeft === 0 && e.freezeLeft === 0)).toBe(true);
     }
   });
 
   it('the stun roll uses the combat RNG stream (reproducible)', () => {
     const play = () => {
-      const { run } = setup(oneEnemy('troll'), 'wizard', [0, 3]);
+      const { run } = setup(oneEnemy('troll'), 'cannon', [0, 3]);
       let stuns = 0;
       run.startWave();
       for (let i = 0; i < 60 * 30; i++) {

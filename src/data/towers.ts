@@ -1,11 +1,19 @@
 import type { DamageType } from './enemies';
 
-/** Tower stats and upgrade paths (ROADMAP 3.4). Range in cells, fire rate in shots/s. */
+/**
+ * Tower stats and upgrade paths (ROADMAP 3.4 and Phase 10). Range in cells, fire rate in
+ * shots/s. One tower = one clear role: Crossbow single target, Cannon area + stun, Wizard
+ * armor-ignoring magic, Ice slow, Fire damage over time on one target, Poison damage over
+ * time around the tower.
+ */
 
-export type TowerId = 'crossbow' | 'cannon' | 'wizard';
+export type TowerId = 'crossbow' | 'cannon' | 'wizard' | 'ice' | 'fire' | 'poison';
 
-/** How the tower attacks. */
-export type AttackKind = 'bolt' | 'cannonball' | 'lightning';
+/**
+ * How the tower attacks. `aura` = no projectile: every enemy in range is affected
+ * continuously (Poison: damage per second = damage x fire rate).
+ */
+export type AttackKind = 'bolt' | 'cannonball' | 'lightning' | 'shard' | 'firebolt' | 'aura';
 
 export type TargetMode = 'first' | 'last' | 'strong' | 'close';
 
@@ -38,14 +46,26 @@ export interface TowerMods {
   readonly pierceExtra?: number;
   /** Shoots at this many different targets at once. */
   readonly multiShot?: number;
-  /** Burn damage per second applied on hit (ignores armor). */
+  /** Burn damage per second applied on hit (ignores armor). Replaces the base value. */
   readonly burnDps?: number;
+  /** Added to the burn duration (seconds). */
+  readonly burnDuration?: number;
   /** Total number of enemies hit by a lightning chain. */
   readonly chainTargets?: number;
-  /** Chance (0..1) to stun on hit. */
+  /** Chance (0..1) to stun on hit. Replaces the base value if higher. */
   readonly stunChance?: number;
   /** Can hit anywhere on the map. */
   readonly globalRange?: boolean;
+  /** Armor removed from the enemies hit, for UPGRADE_RULES.armorShredDuration seconds. */
+  readonly armorShred?: number;
+  /** Speed lost by the enemies hit (0.4 = -40 %). Replaces the base value if higher. */
+  readonly slow?: number;
+  /** Added to the slow duration (seconds). */
+  readonly slowDuration?: number;
+  /** Chance (0..1) to freeze the enemy hit solid (UPGRADE_RULES.freezeDuration). */
+  readonly freezeChance?: number;
+  /** Healing lost by poisoned enemies (0.5 = -50 %). Replaces the base value if higher. */
+  readonly healReduction?: number;
 }
 
 export interface UpgradeLevel {
@@ -61,14 +81,19 @@ export interface UpgradePath {
 
 export interface TowerDef {
   readonly name: string;
+  /** Short role shown on the starting choice and in the Grimoire. */
+  readonly role: string;
   readonly description: string;
+  /** Deals strong direct damage (the starting choice warns when no such tower is picked). */
+  readonly directDamage: boolean;
   readonly cost: number;
+  /** Damage per hit (aura: damage per second, multiplied by the fire rate). */
   readonly damage: number;
   readonly fireRate: number;
   readonly range: number;
   readonly damageType: DamageType;
   readonly attack: AttackKind;
-  /** Projectile speed in cells per second (unused for lightning). */
+  /** Projectile speed in cells per second (unused for lightning and auras). */
   readonly projectileSpeed: number;
   readonly splashRadius?: number;
   readonly chainTargets?: number;
@@ -76,6 +101,16 @@ export interface TowerDef {
   readonly chainFalloff?: number;
   /** Max distance between two lightning bounces (cells). */
   readonly chainRange?: number;
+  /** Chance (0..1) to stun each enemy hit (UPGRADE_RULES.stunDuration). */
+  readonly stunChance?: number;
+  /** Burn damage per second applied on hit, for `burnDuration` seconds. */
+  readonly burnDps?: number;
+  readonly burnDuration?: number;
+  /** Slow applied on hit (0.35 = -35 % speed) for `slowDuration` seconds. */
+  readonly slow?: number;
+  readonly slowDuration?: number;
+  /** Poison aura: healing lost by the poisoned enemies (0.5 = -50 %). */
+  readonly healReduction?: number;
   readonly paths: readonly [UpgradePath, UpgradePath];
 }
 
@@ -88,9 +123,24 @@ export const UPGRADE_RULES = {
   /** Fraction of the invested gold refunded when selling. */
   sellRefund: 0.7,
   /** Stun duration (seconds). */
-  stunDuration: 0.5,
-  /** Burn duration (seconds). */
-  burnDuration: 3,
+  stunDuration: 0.6,
+  /**
+   * After a stun or a freeze ends, the enemy can't be stunned or frozen again for this many
+   * seconds (so a group can't be stun-locked forever).
+   */
+  stunImmunity: 1.5,
+  /** Freeze duration (seconds): the enemy stops dead. */
+  freezeDuration: 1,
+  /** Bosses only feel this share of a slow (they are never frozen nor stunned). */
+  bossSlowFactor: 0.5,
+  /** Armor shred duration (seconds). */
+  armorShredDuration: 3,
+  /** A poisoned enemy stays poisoned this long after leaving the cloud (seconds). */
+  poisonLinger: 1,
+  /** A fire tower prefers targets that are not burning, or whose burn ends within this (s). */
+  burnRetarget: 1,
+  /** Same for an ice tower and slowed enemies (s). */
+  slowRetarget: 1,
   /** Radius (cells) in which a piercing bolt finds extra victims. */
   pierceRadius: 1.2,
 } as const;
@@ -98,7 +148,9 @@ export const UPGRADE_RULES = {
 export const TOWERS: Record<TowerId, TowerDef> = {
   crossbow: {
     name: 'Arbalète',
+    role: 'Cible unique rapide',
     description: 'Tir rapide sur une seule cible.',
+    directDamage: true,
     cost: 100,
     damage: 8,
     fireRate: 1.2,
@@ -151,7 +203,10 @@ export const TOWERS: Record<TowerId, TowerDef> = {
   },
   cannon: {
     name: 'Canon',
-    description: 'Boulets explosifs : dégâts de zone.',
+    role: 'Dégâts de zone + étourdissement',
+    description:
+      'Boulets explosifs : dégâts de zone, 10 % de chances d’étourdir chaque ennemi touché.',
+    directDamage: true,
     cost: 200,
     damage: 25,
     fireRate: 0.5,
@@ -160,6 +215,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     attack: 'cannonball',
     projectileSpeed: 7,
     splashRadius: 1,
+    stunChance: 0.1,
     paths: [
       {
         name: 'Mortier',
@@ -171,29 +227,33 @@ export const TOWERS: Record<TowerId, TowerDef> = {
           },
           {
             name: 'Mortier de siège',
-            description: '+2 de portée, explosion encore plus large',
+            description: '+2 de portée, explosion encore plus large, +10 dégâts',
             mods: { range: 2, splashRadius: 0.5, damage: 10 },
           },
           {
             name: 'Bombarde',
-            description: 'Peut tirer n’importe où sur la carte',
+            description: 'Peut tirer n’importe où sur la carte, +25 dégâts',
             mods: { range: 2, splashRadius: 0.75, damage: 25, globalRange: true },
           },
         ],
       },
       {
-        name: 'Boulets incendiaires',
+        name: 'Éclats',
         levels: [
-          { name: 'Poix', description: 'Brûlure : 5 dégâts/s pendant 3 s', mods: { burnDps: 5 } },
           {
-            name: 'Huile ardente',
-            description: 'Brûlure : 10 dégâts/s pendant 3 s',
-            mods: { burnDps: 10 },
+            name: 'Mitraille',
+            description: 'Les ennemis touchés perdent 2 d’armure pendant 3 s',
+            mods: { armorShred: 2 },
           },
           {
-            name: 'Feu grégeois',
-            description: 'Brûlure : 20 dégâts/s pendant 3 s',
-            mods: { burnDps: 20 },
+            name: 'Éclats d’acier',
+            description: '−3 d’armure pendant 3 s, +8 dégâts',
+            mods: { armorShred: 3, damage: 8 },
+          },
+          {
+            name: 'Boulet à fragmentation',
+            description: '−5 d’armure pendant 3 s, +15 dégâts, 30 % d’étourdir',
+            mods: { armorShred: 5, damage: 15, stunChance: 0.3 },
           },
         ],
       },
@@ -201,7 +261,9 @@ export const TOWERS: Record<TowerId, TowerDef> = {
   },
   wizard: {
     name: 'Tour de Sorcier',
+    role: 'Magie qui ignore l’armure',
     description: 'Éclair magique qui rebondit (ignore l’armure).',
+    directDamage: true,
     cost: 250,
     damage: 18,
     fireRate: 0.8,
@@ -234,22 +296,196 @@ export const TOWERS: Record<TowerId, TowerDef> = {
         ],
       },
       {
-        name: 'Foudre paralysante',
+        name: 'Haute tension',
         levels: [
           {
-            name: 'Engourdissement',
-            description: '10 % de chances d’étourdir 0,5 s',
-            mods: { stunChance: 0.1 },
+            name: 'Surtension',
+            description: '+25 % de cadence',
+            mods: { fireRateMult: 1.25 },
           },
           {
-            name: 'Paralysie',
-            description: '20 % de chances d’étourdir 0,5 s',
-            mods: { stunChance: 0.2 },
+            name: 'Foudre en boule',
+            description: '+40 % de cadence, +6 dégâts',
+            mods: { fireRateMult: 1.4, damage: 6 },
           },
           {
-            name: 'Foudre figeante',
-            description: '30 % de chances d’étourdir 0,5 s, +30 % de cadence',
-            mods: { stunChance: 0.3, fireRateMult: 1.3 },
+            name: 'Jugement',
+            description: '+60 % de cadence, +16 dégâts',
+            mods: { fireRateMult: 1.6, damage: 16 },
+          },
+        ],
+      },
+    ],
+  },
+  ice: {
+    name: 'Tour de glace',
+    role: 'Ralentissement',
+    description:
+      'Éclats de glace qui éclatent en petite zone : les ennemis touchés sont ralentis de 30 % pendant 2 s.',
+    directDamage: false,
+    cost: 125,
+    damage: 4,
+    fireRate: 1,
+    range: 3,
+    damageType: 'physical',
+    attack: 'shard',
+    projectileSpeed: 10,
+    splashRadius: 0.6,
+    slow: 0.3,
+    slowDuration: 2,
+    paths: [
+      {
+        name: 'Givre',
+        levels: [
+          {
+            name: 'Froid mordant',
+            description: 'Ralentit de 40 %',
+            mods: { slow: 0.4 },
+          },
+          {
+            name: 'Givre profond',
+            description: 'Ralentit de 50 % pendant 3 s',
+            mods: { slow: 0.5, slowDuration: 1 },
+          },
+          {
+            name: 'Blizzard',
+            description: 'Ralentit de 55 % pendant 3 s, zone bien plus large',
+            mods: { slow: 0.55, slowDuration: 1, splashRadius: 0.6 },
+          },
+        ],
+      },
+      {
+        name: 'Gel',
+        levels: [
+          {
+            name: 'Engelure',
+            description: '8 % de chances de geler net la cible (1 s)',
+            mods: { freezeChance: 0.08 },
+          },
+          {
+            name: 'Gel net',
+            description: '14 % de chances de geler net (1 s), +4 dégâts',
+            mods: { freezeChance: 0.14, damage: 4 },
+          },
+          {
+            name: 'Cœur de glace',
+            description: '22 % de chances de geler net (1 s), +8 dégâts, +30 % de cadence',
+            mods: { freezeChance: 0.22, damage: 8, fireRateMult: 1.3 },
+          },
+        ],
+      },
+    ],
+  },
+  fire: {
+    name: 'Tour de feu',
+    role: 'Brûlure sur une cible',
+    description:
+      'Trait de feu : la cible brûle (10 dégâts/s pendant 3 s, ignore l’armure). La brûlure bloque toute régénération.',
+    directDamage: false,
+    cost: 175,
+    damage: 4,
+    fireRate: 0.6,
+    range: 3,
+    damageType: 'physical',
+    attack: 'firebolt',
+    projectileSpeed: 8,
+    burnDps: 10,
+    burnDuration: 3,
+    paths: [
+      {
+        name: 'Brasier',
+        levels: [
+          {
+            name: 'Braises',
+            description: 'Brûlure de 14 dégâts/s',
+            mods: { burnDps: 14 },
+          },
+          {
+            name: 'Fournaise',
+            description: 'Brûlure de 20 dégâts/s pendant 4 s',
+            mods: { burnDps: 20, burnDuration: 1 },
+          },
+          {
+            name: 'Feu infernal',
+            description: 'Brûlure de 32 dégâts/s pendant 4 s',
+            mods: { burnDps: 32, burnDuration: 1 },
+          },
+        ],
+      },
+      {
+        name: 'Gerbe de feu',
+        levels: [
+          {
+            name: 'Souffle',
+            description: '+25 % de cadence',
+            mods: { fireRateMult: 1.25 },
+          },
+          {
+            name: 'Boule de feu',
+            description: 'Enflamme aussi les ennemis proches de la cible, +25 % de cadence',
+            mods: { fireRateMult: 1.25, splashRadius: 0.7 },
+          },
+          {
+            name: 'Pluie de feu',
+            description: 'Deux boules de feu sur deux cibles, zone plus large',
+            mods: { fireRateMult: 1.25, splashRadius: 0.9, multiShot: 2 },
+          },
+        ],
+      },
+    ],
+  },
+  poison: {
+    name: 'Tour de poison',
+    role: 'Nuage toxique autour de la tour',
+    description:
+      'Nuage permanent : 6 dégâts/s à tous les ennemis dedans (ignore l’armure). Les ennemis empoisonnés reçoivent 50 % de soins en moins.',
+    directDamage: false,
+    cost: 175,
+    damage: 6,
+    fireRate: 1,
+    range: 2,
+    damageType: 'physical',
+    attack: 'aura',
+    projectileSpeed: 0,
+    healReduction: 0.5,
+    paths: [
+      {
+        name: 'Nuage toxique',
+        levels: [
+          {
+            name: 'Vapeurs',
+            description: '+0,5 de portée',
+            mods: { range: 0.5 },
+          },
+          {
+            name: 'Brouillard vert',
+            description: '+1 de portée, +3 dégâts/s',
+            mods: { range: 1, damage: 3 },
+          },
+          {
+            name: 'Miasme',
+            description: '+1,5 de portée, +8 dégâts/s',
+            mods: { range: 1.5, damage: 8 },
+          },
+        ],
+      },
+      {
+        name: 'Venin',
+        levels: [
+          {
+            name: 'Venin',
+            description: '+4 dégâts/s',
+            mods: { damage: 4 },
+          },
+          {
+            name: 'Venin noir',
+            description: '+9 dégâts/s, soins reçus −75 %',
+            mods: { damage: 9, healReduction: 0.75 },
+          },
+          {
+            name: 'Peste',
+            description: '+18 dégâts/s, plus aucun soin reçu',
+            mods: { damage: 18, healReduction: 1 },
           },
         ],
       },
@@ -258,7 +494,26 @@ export const TOWERS: Record<TowerId, TowerDef> = {
 };
 
 /** Build-bar order. */
-export const ALL_TOWERS: readonly TowerId[] = ['crossbow', 'cannon', 'wizard'];
+export const ALL_TOWERS: readonly TowerId[] = [
+  'crossbow',
+  'cannon',
+  'wizard',
+  'ice',
+  'fire',
+  'poison',
+];
 
-/** Towers available at the start of a run. Cannon and Wizard are unlocked by cards. */
-export const STARTING_TOWERS: readonly TowerId[] = ['crossbow'];
+/**
+ * Towers of a run created without a starting choice (tests, simulator presets).
+ * A real game uses the starting choice instead (RunOptions.towers = 'choice').
+ */
+export const STARTING_TOWERS: readonly TowerId[] = ['crossbow', 'wizard', 'cannon'];
+
+/** Starting choice and purchase of the other towers during the run (Phase 10). */
+export const TOWER_UNLOCK = {
+  /** Towers picked before the first wave (the Artilleurs perk raises it). */
+  startingChoices: 3,
+  /** Price of the first unlock bought during the run, then + `priceStep` per unlock. */
+  basePrice: 200,
+  priceStep: 100,
+} as const;

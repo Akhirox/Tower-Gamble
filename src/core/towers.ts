@@ -51,12 +51,23 @@ export interface TowerStats {
   readonly ignoreArmor: boolean;
   readonly pierceExtra: number;
   readonly multiShot: number;
+  /** Burn applied on hit (damage per second, seconds). */
   readonly burnDps: number;
+  readonly burnDuration: number;
   readonly chainTargets: number;
   readonly chainFalloff: number;
   readonly chainRange: number;
   readonly stunChance: number;
   readonly globalRange: boolean;
+  /** Armor removed from the enemies hit (cannon shrapnel). */
+  readonly armorShred: number;
+  /** Slow applied on hit (0.4 = -40 % speed) and its duration. */
+  readonly slow: number;
+  readonly slowDuration: number;
+  /** Chance (0..1) to freeze the enemy hit. */
+  readonly freezeChance: number;
+  /** Poison aura: healing lost by the poisoned enemies. */
+  readonly healReduction: number;
   /** Chance (0..1) that a hit deals FORGE.critMultiplier times the damage. */
   readonly critChance: number;
 }
@@ -97,10 +108,16 @@ export function computeStats(
   let ignoreArmor = false;
   let pierceExtra = 0;
   let multiShot = 1;
-  let burnDps = 0;
+  let burnDps = def.burnDps ?? 0;
+  let burnDuration = def.burnDuration ?? 0;
   let chainTargets = def.chainTargets ?? 1;
-  let stunChance = 0;
+  let stunChance = def.stunChance ?? 0;
   let globalRange = false;
+  let armorShred = 0;
+  let slow = def.slow ?? 0;
+  let slowDuration = def.slowDuration ?? 0;
+  let freezeChance = 0;
+  let healReduction = def.healReduction ?? 0;
   def.paths.forEach((path, i) => {
     const level = levels[i] ?? 0;
     if (level <= 0) return;
@@ -115,9 +132,15 @@ export function computeStats(
     pierceExtra = Math.max(pierceExtra, m.pierceExtra ?? 0);
     multiShot = Math.max(multiShot, m.multiShot ?? 1);
     burnDps = Math.max(burnDps, m.burnDps ?? 0);
+    burnDuration += m.burnDuration ?? 0;
     chainTargets = Math.max(chainTargets, m.chainTargets ?? 0);
     stunChance = Math.max(stunChance, m.stunChance ?? 0);
     globalRange ||= m.globalRange ?? false;
+    armorShred = Math.max(armorShred, m.armorShred ?? 0);
+    slow = Math.max(slow, m.slow ?? 0);
+    slowDuration += m.slowDuration ?? 0;
+    freezeChance = Math.max(freezeChance, m.freezeChance ?? 0);
+    healReduction = Math.max(healReduction, m.healReduction ?? 0);
   });
   return {
     damage: damage * (bonus?.damageMult ?? 1) * (1 + (forge?.damage ?? 0)),
@@ -139,13 +162,27 @@ export function computeStats(
     pierceExtra,
     multiShot,
     burnDps,
+    burnDuration,
     chainTargets:
       def.attack === 'lightning' ? chainTargets + (bonus?.extraChain ?? 0) : chainTargets,
     chainFalloff: def.chainFalloff ?? 0,
     chainRange: def.chainRange ?? 0,
     stunChance,
     globalRange,
+    armorShred,
+    slow,
+    slowDuration,
+    freezeChance,
+    healReduction,
   };
+}
+
+/**
+ * Damage per second of a poison cloud: damage x fire rate, the forge crit counted as its
+ * average (a cloud has no single hit to double).
+ */
+export function poisonDps(stats: TowerStats): number {
+  return stats.damage * stats.fireRate * (1 + stats.critChance * (FORGE.critMultiplier - 1));
 }
 
 export function towerStats(tower: Tower, bonus?: TowerBonus): TowerStats {
@@ -206,7 +243,23 @@ function targetScore(tower: Tower, e: Enemy): number {
   }
 }
 
-/** Up to `count` living enemies in range, best first according to the target mode. */
+/**
+ * An enemy that a fire tower (already burning) or an ice tower (already slowed) would
+ * rather not waste a shot on: their effect is still on it for a while.
+ */
+function alreadyAffected(e: Enemy, stats: TowerStats): boolean {
+  if (stats.attack === 'firebolt') {
+    return e.burnDps >= stats.burnDps && e.burnLeft > UPGRADE_RULES.burnRetarget;
+  }
+  if (stats.attack === 'shard')
+    return e.slow >= stats.slow && e.slowLeft > UPGRADE_RULES.slowRetarget;
+  return false;
+}
+
+/**
+ * Up to `count` living enemies in range, best first according to the target mode.
+ * Fire and Ice towers prefer enemies that don't carry their effect yet.
+ */
 export function selectTargets(
   tower: Tower,
   stats: TowerStats,
@@ -214,6 +267,15 @@ export function selectTargets(
   count = 1,
 ): Enemy[] {
   const candidates = enemies.filter((e) => e.alive && inRange(tower, e, stats));
-  candidates.sort((a, b) => targetScore(tower, a) - targetScore(tower, b) || a.id - b.id);
+  const rank = (e: Enemy) => (alreadyAffected(e, stats) ? 1 : 0);
+  candidates.sort(
+    (a, b) => rank(a) - rank(b) || targetScore(tower, a) - targetScore(tower, b) || a.id - b.id,
+  );
   return candidates.slice(0, count);
+}
+
+/** True when none of these towers deals strong direct damage (starting choice warning). */
+export function lacksDirectDamage(types: Iterable<TowerId>): boolean {
+  for (const t of types) if (TOWERS[t].directDamage) return false;
+  return true;
 }

@@ -91,9 +91,9 @@ export class CardPicker {
             .map((id, i) => {
               const c = CARDS[id];
               return `
-                <button type="button" class="bonus-card ${c.unlocks ? 'is-unlock' : ''}" data-index="${i}" style="--i:${i}">
+                <button type="button" class="bonus-card ${c.synergy ? 'is-unlock' : ''}" data-index="${i}" style="--i:${i}">
                   <span class="bonus-card__icon">${c.icon}</span>
-                  <span class="bonus-card__tag">${c.unlocks ? 'Nouvelle tour' : 'Bonus'}</span>
+                  <span class="bonus-card__tag">${c.synergy ? 'Synergie' : 'Bonus'}</span>
                   <span class="bonus-card__name">${c.name}</span>
                   <span class="bonus-card__desc">${c.description}</span>
                 </button>`;

@@ -6,11 +6,28 @@ import type { GridSpace } from './coords';
 const GEOMETRY: Record<ProjectileKind, THREE.BufferGeometry> = {
   bolt: new THREE.BoxGeometry(0.05, 0.05, 0.32),
   cannonball: new THREE.SphereGeometry(0.11, 10, 8),
+  // Ice shard: a long crystal pointing along +Z.
+  shard: new THREE.OctahedronGeometry(0.09).scale(0.6, 0.6, 2.2),
+  firebolt: new THREE.IcosahedronGeometry(0.1, 0),
 };
 const MATERIAL: Record<ProjectileKind, THREE.Material> = {
   bolt: new THREE.MeshLambertMaterial({ color: COLORS.bolt }),
   cannonball: new THREE.MeshLambertMaterial({ color: COLORS.cannonball }),
+  shard: new THREE.MeshLambertMaterial({
+    color: COLORS.iceShard,
+    emissive: COLORS.freeze,
+    emissiveIntensity: 0.5,
+    flatShading: true,
+  }),
+  firebolt: new THREE.MeshLambertMaterial({
+    color: COLORS.fireBolt,
+    emissive: COLORS.burn,
+    emissiveIntensity: 0.9,
+    flatShading: true,
+  }),
 };
+/** Projectiles that turn to face their target (the others are round). */
+const POINTED: ReadonlySet<ProjectileKind> = new Set(['bolt', 'shard']);
 const lookTarget = new THREE.Vector3();
 
 /**
@@ -20,7 +37,12 @@ const lookTarget = new THREE.Vector3();
 export class ProjectileViews {
   readonly group = new THREE.Group();
   private readonly active = new Map<number, THREE.Mesh>();
-  private readonly pools: Record<ProjectileKind, THREE.Mesh[]> = { bolt: [], cannonball: [] };
+  private readonly pools: Record<ProjectileKind, THREE.Mesh[]> = {
+    bolt: [],
+    cannonball: [],
+    shard: [],
+    firebolt: [],
+  };
 
   constructor(
     private readonly space: GridSpace,
@@ -55,7 +77,8 @@ export class ProjectileViews {
         startY + (endY - startY) * t + arc,
         this.space.toWorldZ(gz),
       );
-      if (p.kind === 'bolt') {
+      if (p.kind === 'firebolt') mesh.rotation.set(t * 9, t * 7, 0);
+      if (POINTED.has(p.kind)) {
         lookTarget.set(this.space.toWorldX(p.targetX), endY, this.space.toWorldZ(p.targetZ));
         if (lookTarget.distanceToSquared(mesh.position) > 1e-6) mesh.lookAt(lookTarget);
       }
@@ -70,8 +93,7 @@ export class ProjectileViews {
 
   dispose(): void {
     this.active.clear();
-    this.pools.bolt.length = 0;
-    this.pools.cannonball.length = 0;
+    for (const pool of Object.values(this.pools)) pool.length = 0;
     this.group.removeFromParent();
   }
 }

@@ -50,6 +50,10 @@ export class FxView {
     this.offs = [
       events.on('explosion', (e) => this.spawnExplosion(e.x, e.z, e.radius)),
       events.on('lightning', (e) => this.spawnLightning(e.points)),
+      // Frost flakes on a freeze, yellow sparks on a stun.
+      events.on('enemyHeld', (e) =>
+        this.spawnSparks(e.x, e.z, e.freeze ? COLORS.iceShard : COLORS.stun, e.freeze ? 9 : 5),
+      ),
     ];
   }
 
@@ -75,6 +79,32 @@ export class FxView {
       puff.size = 0.22;
       const a = Math.random() * Math.PI * 2;
       const speed = 1.4 + Math.random() + tier * 0.2;
+      puff.mesh.position.set(this.space.toWorldX(gx), y, this.space.toWorldZ(gz));
+      puff.vx = Math.cos(a) * speed;
+      puff.vz = Math.sin(a) * speed;
+      puff.age = 0;
+      puff.mesh.visible = true;
+      this.dust.push(puff);
+    }
+  }
+
+  /** A small burst of coloured sparks around an enemy (grid coordinates). */
+  spawnSparks(gx: number, gz: number, color: number, count: number): void {
+    const y = this.space.topY(0) + ENTITY_VIEW.boltHitHeight + 0.15;
+    for (let i = 0; i < count; i++) {
+      let puff = this.freeDust.pop();
+      if (!puff) {
+        const mesh = new THREE.Mesh(
+          this.sphere,
+          new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+        );
+        this.group.add(mesh);
+        puff = { mesh, age: 0, vx: 0, vz: 0, size: 1 };
+      }
+      puff.mesh.material.color.setHex(color);
+      puff.size = 0.14;
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+      const speed = 0.9 + Math.random() * 0.6;
       puff.mesh.position.set(this.space.toWorldX(gx), y, this.space.toWorldZ(gz));
       puff.vx = Math.cos(a) * speed;
       puff.vz = Math.sin(a) * speed;

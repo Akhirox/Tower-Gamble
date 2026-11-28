@@ -144,11 +144,16 @@ class EnemyMesh {
       crouch,
     });
 
-    // Status tint: stun (cyan) > burn (flickering orange) > enrage (red).
+    // Status tint: frozen (ice blue) > stun (yellow) > burn (flickering orange) >
+    // poison (green pulse) > slowed (frost blue) > enrage (red) > auras.
     const em = this.model.skin.emissive;
-    if (e.stunLeft > 0) em.setHex(COLORS.stun).multiplyScalar(0.6);
+    if (e.freezeLeft > 0) em.setHex(COLORS.freeze).multiplyScalar(0.75);
+    else if (e.stunLeft > 0) em.setHex(COLORS.stun).multiplyScalar(0.5);
     else if (e.burnLeft > 0)
       em.setHex(COLORS.burn).multiplyScalar(0.35 + 0.25 * Math.sin(time * 25));
+    else if (e.poisonLeft > 0)
+      em.setHex(COLORS.poisoned).multiplyScalar(0.25 + 0.15 * Math.sin(time * 6));
+    else if (e.slowLeft > 0) em.setHex(COLORS.frost).multiplyScalar(0.45);
     else if (e.enraged) em.setHex(COLORS.enrage).multiplyScalar(0.3 + 0.15 * Math.sin(time * 8));
     else if (e.speedBuff > 1) {
       em.setHex(COLORS.speedBuff).multiplyScalar(0.25 + 0.1 * Math.sin(time * 10));

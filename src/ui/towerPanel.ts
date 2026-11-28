@@ -5,7 +5,14 @@ import { damageAfterArmor } from '../core/enemies';
 import { statValue } from '../core/forge';
 import { ENEMIES, type EnemyId } from '../data/enemies';
 import type { ForgeError, ForgePayment, Run, UpgradeError } from '../core/runState';
-import { isStarred, sellValue, upgradeBlock, type PathIndex, type Tower } from '../core/towers';
+import {
+  isStarred,
+  poisonDps,
+  sellValue,
+  upgradeBlock,
+  type PathIndex,
+  type Tower,
+} from '../core/towers';
 import {
   FORGE,
   FORGE_STAT_DEFS,
@@ -15,7 +22,13 @@ import {
   type ForgeTier,
 } from '../data/forge';
 import { MAP } from '../data/map';
-import { TARGET_MODE_LABELS, TARGET_MODES, TOWERS, type TargetMode } from '../data/towers';
+import {
+  TARGET_MODE_LABELS,
+  TARGET_MODES,
+  TOWERS,
+  UPGRADE_RULES,
+  type TargetMode,
+} from '../data/towers';
 
 export interface TowerPanelCallbacks {
   onUpgrade(towerId: number, path: PathIndex): void;
@@ -207,7 +220,8 @@ export class TowerPanel {
   private render(run: Run, tower: Tower): string {
     const def = TOWERS[tower.type];
     const s = run.statsOf(tower);
-    const dmgType = s.damageType === 'magic' ? 'Magique' : 'Physique';
+    const aura = s.attack === 'aura';
+    const dmgType = aura ? 'Poison' : s.damageType === 'magic' ? 'Magique' : 'Physique';
     const extras: string[] = [];
     if (s.splashRadius > 0) extras.push(`Zone ${fmt(s.splashRadius)} case`);
     if (s.chainTargets > 1) extras.push(`${s.chainTargets} cibles`);
@@ -215,9 +229,41 @@ export class TowerPanel {
     if (s.pierceExtra > 0) extras.push(`Traverse ${s.pierceExtra + 1} ennemis`);
     if (s.ignoreArmor) extras.push('Ignore l’armure');
     else if (s.armorPierce > 0) extras.push(`Perce ${s.armorPierce} d’armure`);
-    if (s.burnDps > 0) extras.push(`Brûlure ${s.burnDps}/s`);
-    if (s.stunChance > 0) extras.push(`Étourdit ${Math.round(s.stunChance * 100)} %`);
-    if (s.critChance > 0) extras.push(`Critique ${Math.round(s.critChance * 100)} % (×2)`);
+    if (s.burnDps > 0) {
+      extras.push(`:fire: Brûlure ${fmt(s.burnDps)}/s pendant ${fmt(s.burnDuration)} s`);
+    }
+    if (s.slow > 0) {
+      extras.push(`:snow: Ralentit de ${pct(s.slow)} pendant ${fmt(s.slowDuration)} s`);
+    }
+    if (s.freezeChance > 0) {
+      extras.push(
+        `:snow: ${pct(s.freezeChance)} de chances de geler net (${fmt(UPGRADE_RULES.freezeDuration)} s)`,
+      );
+    }
+    if (s.stunChance > 0) {
+      extras.push(
+        `:bolt: ${pct(s.stunChance)} de chances d’étourdir (${fmt(UPGRADE_RULES.stunDuration)} s)`,
+      );
+    }
+    if (s.armorShred > 0) {
+      extras.push(`:shield: −${s.armorShred} d’armure (${UPGRADE_RULES.armorShredDuration} s)`);
+    }
+    if (aura) {
+      extras.push(`:poison: ${fmt(poisonDps(s))} dégâts/s à tous les ennemis du nuage`);
+      if (s.healReduction > 0) extras.push(`Soins reçus −${pct(s.healReduction)}`);
+    }
+    if (s.critChance > 0) {
+      extras.push(
+        aura
+          ? `Critique ${Math.round(s.critChance * 100)} % (compté en moyenne)`
+          : `Critique ${Math.round(s.critChance * 100)} % (×2)`,
+      );
+    }
+    if (s.freezeChance > 0 || s.stunChance > 0) {
+      extras.push(
+        `Ni boss ni ennemi déjà étourdi ou gelé il y a moins de ${fmt(UPGRADE_RULES.stunImmunity)} s`,
+      );
+    }
     const vsArmor = armoredEnemies(run)
       .map((id) => {
         const dmg = damageAfterArmor(
@@ -278,17 +324,26 @@ export class TowerPanel {
         <button type="button" class="tower-panel__close" data-action="close" title="Fermer (Échap)">✕</button>
       </div>
       <dl class="tower-panel__stats">
-        <div><dt>Dégâts</dt><dd>${fmt(s.damage)} <small>${dmgType}</small></dd></div>
-        <div><dt>Cadence</dt><dd>${fmt(s.fireRate)} /s</dd></div>
+        ${
+          aura
+            ? `<div><dt>Dégâts/s</dt><dd>${fmt(poisonDps(s))} <small>${dmgType}</small></dd></div>
+        <div><dt>Soins reçus</dt><dd>−${pct(s.healReduction)}</dd></div>`
+            : `<div><dt>Dégâts</dt><dd>${fmt(s.damage)} <small>${dmgType}</small></dd></div>
+        <div><dt>Cadence</dt><dd>${fmt(s.fireRate)} /s</dd></div>`
+        }
         <div><dt>Portée</dt><dd>${s.globalRange ? 'Toute la carte' : `${fmt(s.range)} cases`}${tower.h > 0 && !s.globalRange ? ` <small>+${Math.round(tower.h * MAP.rangeBonusPerHeight * 100)} % hauteur</small>` : ''}</dd></div>
         <div><dt>Ennemis tués</dt><dd>${tower.kills}</dd></div>
       </dl>
-      <div class="tower-panel__vs" title="Dégâts réels par coup après l’armure (hors critique). La magie ignore l’armure.">Par coup contre ${vsArmor}</div>
+      ${aura ? '' : `<div class="tower-panel__vs" title="Dégâts réels par coup après l’armure (hors critique). La magie ignore l’armure.">Par coup contre ${vsArmor}</div>`}
       ${extras.length ? `<div class="tower-panel__extras">${extras.map((e) => `<span>${e}</span>`).join('')}</div>` : ''}
       ${paths}
       ${this.renderForge(run, tower)}
-      <div class="tower-panel__section">Cible</div>
-      <div class="chips">${modes}</div>
+      ${
+        aura
+          ? ''
+          : `<div class="tower-panel__section">Cible</div>
+      <div class="chips">${modes}</div>`
+      }
       <button type="button" class="btn btn--sell" data-action="sell">Vendre · +:coin: ${sellValue(tower)}</button>`;
   }
 }

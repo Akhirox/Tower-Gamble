@@ -6,7 +6,7 @@ import type { GridCell } from './core/map/grid';
 import type { TileSlot } from './core/map/worldMap';
 import { addRunSkulls, recordBiomeResult, runPerks, skullsForRun } from './core/meta';
 import { randomSeed } from './core/rng';
-import { Run, type PlaceError } from './core/runState';
+import { Run, type PlaceError, type UnlockError } from './core/runState';
 import { MAP } from './data/map';
 import { BIOME_LOOK, CAMERA, JUICE } from './data/render';
 import * as THREE from 'three';
@@ -30,6 +30,7 @@ import { BiomeSelect, type BiomeChoice } from './ui/biomeSelect';
 import { BIOMES } from './data/biomes';
 import { loadMeta, saveMeta } from './ui/metaStorage';
 import { RelicPicker } from './ui/relicPicker';
+import { TowerPicker } from './ui/towerPicker';
 import { FloatingNumbers } from './ui/floatingNumbers';
 import { CoinRain } from './ui/coinRain';
 import { createVolumeControl } from './ui/volumeControl';
@@ -92,9 +93,16 @@ const sfx = new Sfx();
 window.addEventListener('pointerdown', () => sfx.unlock());
 window.addEventListener('keydown', () => sfx.unlock());
 
+const UNLOCK_ERRORS: Record<UnlockError, string> = {
+  gameOver: 'La partie est terminée',
+  choice: 'Choisissez d’abord vos tours de départ',
+  unlocked: 'Cette tour est déjà débloquée',
+  gold: "Pas assez d'or pour débloquer cette tour",
+};
+
 const PLACE_ERRORS: Record<PlaceError, string> = {
   gameOver: 'La partie est terminée',
-  locked: 'Cette tour n’est pas encore débloquée',
+  locked: 'Cette tour n’est pas encore débloquée (cliquez sur sa carte pour l’acheter)',
   noCell: 'Hors de la carte',
   path: 'Impossible de construire sur le chemin',
   blocked: 'Case occupée (clique sur un arbre pour l’abattre)',
@@ -134,6 +142,7 @@ const hud = new Hud(uiEl, {
   onTogglePause: () => session?.loop.togglePause(),
   onCycleSpeed: () => session?.loop.cycleSpeed(),
   onSelectTower: (type) => selectBuild(type),
+  onUnlockTower: (type) => unlockTower(type),
   onRestart: () => startSession(randomSeed()),
   onReplaySeed: () => {
     if (session) {
@@ -265,6 +274,7 @@ const coinRain = new CoinRain(
 hud.addControl(createVolumeControl(sfx));
 
 const relicPicker = new RelicPicker(uiEl, (index) => session?.run.takeStartingRelic(index));
+const towerPicker = new TowerPicker(uiEl, (types) => session?.run.chooseStartingTowers(types));
 
 /** Seed typed in the menu, used by the run started from the biome screen. */
 let pendingSeed: string | null = null;
@@ -313,6 +323,7 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
   const run = new Run(seed, {
     events,
     perks: runPerks(meta),
+    towers: 'choice',
     biome: choice.biome,
     threat: choice.threat,
   });
@@ -387,6 +398,13 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
       const type = run.towerById(towerId)?.type;
       if (type === 'cannon') sfx.shotCannon();
       else if (type === 'crossbow') sfx.shotCrossbow();
+      else if (type === 'ice') sfx.shotIce();
+      else if (type === 'fire') sfx.shotFire();
+    }),
+    events.on('enemyHeld', ({ freeze }) => (freeze ? sfx.freeze() : sfx.stun())),
+    events.on('towerUnlocked', ({ type }) => {
+      hud.banner(`:unlock: ${TOWERS[type].name} débloquée !`);
+      sfx.success();
     }),
     events.on('lightning', () => sfx.zap()),
     events.on('explosion', () => {
@@ -497,6 +515,7 @@ function endSession(): void {
   expansionPanel.update(null, null, 0);
   cardPicker.update(null);
   relicPicker.update(null);
+  towerPicker.update(null);
   floatingNumbers.detach();
   coinRain.clear();
   slowMo = 0;
@@ -512,6 +531,10 @@ function endSession(): void {
 function startWave(): void {
   if (!session) return;
   const { run } = session;
+  if (run.towerChoice !== null) {
+    hud.toast('Choisissez d’abord vos tours de départ');
+    return;
+  }
   if (run.relicChoice) {
     hud.toast('Choisissez d’abord une relique');
     return;
@@ -526,6 +549,12 @@ function startWave(): void {
   }
   if (session.loop.paused) session.loop.setPaused(false);
   run.startWave();
+}
+
+/** Buys a locked tower (build bar). */
+function unlockTower(type: TowerId): void {
+  const error = session?.run.buyTowerUnlock(type);
+  if (error) hud.toast(UNLOCK_ERRORS[error]);
 }
 
 function selectBuild(type: TowerId): void {
@@ -795,6 +824,7 @@ function frame(now: number): void {
     cellPanel.update(run, cell);
     expansionPanel.update(run, s.placing?.offer ?? null, layoutCount);
     cardPicker.update(run);
+    towerPicker.update(run);
     relicPicker.update(run);
     reveal.update(dt);
     floatingNumbers.update(dt);

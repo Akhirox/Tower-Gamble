@@ -12,7 +12,7 @@ import { RELICS, type RelicId } from '../data/relics';
 import { SLOT_SYMBOL_DEFS, SLOT_SYMBOLS, SLOTS } from '../data/slots';
 import { THREAT_LEVELS } from '../data/threat';
 import { FEATURES, type FeatureId } from '../data/tiles';
-import { ALL_TOWERS, TOWERS } from '../data/towers';
+import { ALL_TOWERS, TOWER_UNLOCK, TOWERS } from '../data/towers';
 import { enemyPortrait, towerPortrait } from '../render/portraits';
 import { enemyAbilities } from './enemyTraits';
 
@@ -122,6 +122,10 @@ function towersTab(): string {
     const extras: string[] = [];
     if (t.splashRadius) extras.push(stat('Zone', `${num(t.splashRadius)} case`));
     if (t.chainTargets) extras.push(stat('Rebonds', `${t.chainTargets} cibles`));
+    if (t.stunChance) extras.push(stat('Étourdit', pct(t.stunChance)));
+    if (t.slow) extras.push(stat('Ralentit', `${pct(t.slow)} · ${num(t.slowDuration ?? 0)} s`));
+    if (t.burnDps) extras.push(stat('Brûlure', `${t.burnDps}/s · ${num(t.burnDuration ?? 0)} s`));
+    if (t.healReduction) extras.push(stat('Soins reçus', `−${pct(t.healReduction)}`));
     const paths = t.paths
       .map(
         (p, pi) => `
@@ -139,18 +143,25 @@ function towersTab(): string {
     return card({
       title: t.name,
       portrait: towerPortrait(id),
-      tags: [t.damageType === 'magic' ? 'Magique (ignore l’armure)' : 'Physique'],
+      tags: [
+        t.role,
+        t.attack === 'aura'
+          ? 'Poison (ignore l’armure)'
+          : t.damageType === 'magic'
+            ? 'Magique (ignore l’armure)'
+            : 'Physique',
+      ],
       body: `
         <p class="codex-desc">${t.description}</p>
         <div class="codex-stats">
           ${stat('Coût', `:coin: ${t.cost}`)}
-          ${stat('Dégâts', t.damage)}
-          ${stat('Tirs / s', num(t.fireRate))}
+          ${t.attack === 'aura' ? stat('Dégâts / s', num(t.damage * t.fireRate)) : stat('Dégâts', t.damage)}
+          ${t.attack === 'aura' ? '' : stat('Tirs / s', num(t.fireRate))}
           ${stat('Portée', `${num(t.range)} cases`)}
           ${extras.join('')}
         </div>
         <div class="codex-paths">${paths}</div>
-        <p class="codex-note">Une seule voie peut dépasser le niveau 1 : l’autre se verrouille.</p>`,
+        <p class="codex-note">Une seule voie peut dépasser le niveau 1 : l’autre se verrouille. Au départ, vous choisissez ${TOWER_UNLOCK.startingChoices} tours ; les autres s’achètent pendant la partie (:unlock: ${TOWER_UNLOCK.basePrice} or, +${TOWER_UNLOCK.priceStep} à chaque déblocage).</p>`,
     });
   }).join('');
 }
@@ -325,7 +336,7 @@ function relicsTab(): string {
 }
 
 function cardsTab(): string {
-  const intro = `<article class="codex-card codex-card--wide"><p class="codex-desc">Toutes les quelques vagues, choisissez 1 carte parmi 3. Les cartes qui débloquent une tour n’apparaissent que si elle est encore verrouillée.</p></article>`;
+  const intro = `<article class="codex-card codex-card--wide"><p class="codex-desc">Toutes les quelques vagues, choisissez 1 carte parmi 3. Les bonus d’une tour et les synergies n’apparaissent que si les tours concernées sont débloquées. Les tours verrouillées s’achètent dans la barre de construction.</p></article>`;
   return (
     intro +
     (Object.keys(CARDS) as CardId[])
@@ -334,7 +345,7 @@ function cardsTab(): string {
         return card({
           title: c.name,
           icon: c.icon,
-          tags: c.unlocks ? ['Nouvelle tour'] : [],
+          tags: [...(c.synergy ? ['Synergie'] : []), ...(c.needs ?? []).map((t) => TOWERS[t].name)],
           body: `<p class="codex-desc">${c.description}</p>`,
         });
       })

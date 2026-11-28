@@ -83,7 +83,7 @@ export class WorldView {
         map.getCell(map.castle.x + (dx ?? 0), map.castle.z + (dz ?? 0))?.kind === 'path',
     );
     if (exit) this.castle.rotation.y = Math.atan2(exit[0] ?? 0, exit[1] ?? 0);
-    this.towers = new TowerViews(this.space, heightAt);
+    this.towers = new TowerViews(this.space, heightAt, (t) => run.statsOf(t).range);
     this.enemies = new EnemyViews(this.space);
     this.projectiles = new ProjectileViews(this.space, heightAt);
     this.highlight = new CellHighlight(this.space);

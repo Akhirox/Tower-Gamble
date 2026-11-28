@@ -52,6 +52,8 @@ export function buildRunReport(run: Run, ctx: ReportContext): RunReport {
     gold_left: Math.round(run.gold),
     leaks: st.leaked,
     towers: run.towers.length,
+    starting_towers: run.startingTowers.join(' '),
+    towers_bought: run.unlocksBought,
     ...towersByType,
     ...killsByType,
     upgrades: run.towers.reduce((s, t) => s + t.levels[0] + t.levels[1], 0),

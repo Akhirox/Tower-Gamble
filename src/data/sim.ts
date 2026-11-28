@@ -1,5 +1,39 @@
+import type { TowerId } from './towers';
+
 /** Settings of the simulator's AI players (src/sim/ai.ts). Not used by the game itself. */
 export const SIM_AI = {
+  /** Starting towers when none is given (first = main damage dealer). */
+  defaultTrio: ['crossbow', 'wizard', 'cannon'] as readonly TowerId[],
+  /** Trios tried by `npm run sim -- --trio all` (first = main damage dealer). */
+  trios: [
+    ['crossbow', 'wizard', 'cannon'],
+    ['crossbow', 'cannon', 'ice'],
+    ['crossbow', 'fire', 'poison'],
+    ['wizard', 'ice', 'fire'],
+    ['cannon', 'poison', 'crossbow'],
+    ['crossbow', 'wizard', 'ice'],
+    ['wizard', 'cannon', 'poison'],
+    ['crossbow', 'fire', 'ice'],
+  ] as readonly (readonly TowerId[])[],
+  /**
+   * Build order: each number is an index in the AI's towers (starting ones in their
+   * order, then the bought ones); an index it does not have falls back to the first.
+   */
+  buildPattern: [0, 0, 1, 2, 0, 1, 3, 0, 2] as readonly number[],
+  /** Preferred main upgrade path per tower. */
+  mainPath: { crossbow: 0, cannon: 0, wizard: 0, ice: 0, fire: 0, poison: 1 } as Record<
+    TowerId,
+    0 | 1
+  >,
+  /** Towers bought during the run, in this order of preference. */
+  unlockPreference: ['wizard', 'crossbow', 'cannon', 'fire', 'ice', 'poison'] as readonly TowerId[],
+  /**
+   * Buys an unlock from this wave on, at most `max` times, keeping `goldReserve` aside,
+   * then builds `build` copies of the bought tower before anything else.
+   */
+  unlock: { fromWave: 5, max: 1, goldReserve: 0, build: 1 },
+  /** Upgrades of support towers (no strong direct damage) count as this much more costly. */
+  supportUpgradeCostMult: 2,
   /** Towers the AI builds at most. */
   maxTowers: 14,
   /** Gambler: forge rolls paid with gold per preparation, and gold always kept aside. */

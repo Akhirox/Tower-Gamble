@@ -42,6 +42,10 @@ export const PERK_VALUES = {
   heritageChoices: 3,
   /** Strategist: cards offered instead of 3. */
   strategistCards: 4,
+  /** Artilleurs: extra towers picked at the start (3 + 1 = 4). */
+  artilleryExtraTowers: 1,
+  /** Cercle des mages: discount on the first tower unlock bought during the run. */
+  mageCircleDiscount: 0.5,
 } as const;
 
 export const PERKS: Record<PerkId, PerkDef> = {
@@ -80,19 +84,20 @@ export const PERKS: Record<PerkId, PerkDef> = {
     maxLevel: 1,
     effect: () => 'Première relance de tuiles de chaque préparation à −50 %',
   },
+  // Ids kept from before Phase 10 so the saves stay valid; the effects changed.
   artillery: {
-    name: 'Artilleurs',
-    icon: ':bomb:',
+    name: 'Arsenal',
+    icon: ':castle:',
     rarity: 'epic',
     maxLevel: 1,
-    effect: () => 'Le Canon est débloqué dès le départ',
+    effect: () => '4 tours au choix au départ au lieu de 3',
   },
   mageCircle: {
-    name: 'Cercle des mages',
-    icon: ':orb:',
+    name: 'Cercle des bâtisseurs',
+    icon: ':key:',
     rarity: 'epic',
     maxLevel: 1,
-    effect: () => 'La Tour de Sorcier est débloquée dès le départ',
+    effect: () => 'Premier déblocage de tour de chaque partie à −50 %',
   },
   heritage: {
     name: 'Héritage',

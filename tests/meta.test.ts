@@ -151,8 +151,9 @@ describe('perks in a run', () => {
     expect(run.maxCastleHp).toBe(ECONOMY.castleHp + 6);
     expect(run.forgeTokens).toBe(1);
     expect(run.fortuneStones).toBe(2);
-    expect(run.unlockedTowers.has('cannon')).toBe(true);
-    expect(run.unlockedTowers.has('wizard')).toBe(true);
+    // Arsenal and Cercle des bâtisseurs (ids artillery / mageCircle kept for old saves).
+    expect(run.perks.extraStartingTowers).toBe(1);
+    expect(run.perks.firstUnlockDiscount).toBe(0.5);
   });
 
   it('Héritage: choose 1 relic among 3 before the first wave', () => {

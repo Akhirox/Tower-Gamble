@@ -25,7 +25,8 @@ export class RelicPicker {
 
   update(run: Run | null): void {
     const relics = run?.relicChoice;
-    if (!run || !relics || run.isOver) {
+    // The starting towers are chosen first.
+    if (!run || !relics || run.isOver || run.towerChoice !== null) {
       this.exit.leave();
       this.renderedKey = '';
       return;

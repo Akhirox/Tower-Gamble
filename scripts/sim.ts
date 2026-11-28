@@ -8,6 +8,8 @@
  *   --biome LIST        plains,swamp,fortress or "all" (default all)
  *   --threat LIST       e.g. 0 | 0,2 | 0-5 | all (default 0)
  *   --strategy LIST     greedy,cautious,gambler or "all" (default all)
+ *   --trio LIST         starting towers, e.g. crossbow,ice,fire ; several separated by "/",
+ *                       or "all" for every trio of SIM_AI.trios (default SIM_AI.defaultTrio)
  *   --seed-start N      first seed (default 1); run i uses seed N + i
  *   --workers N         parallel processes (default: CPU count - 1)
  *   --out DIR           output folder (default sim-results)
@@ -25,6 +27,7 @@ import { BETS, type BetId } from '../src/data/bets';
 import { BIOME_ORDER, type BiomeId } from '../src/data/biomes';
 import { MAX_THREAT } from '../src/data/threat';
 import { SIM_AI } from '../src/data/sim';
+import { ALL_TOWERS, type TowerId } from '../src/data/towers';
 import { playRun, STRATEGIES, type Strategy } from '../src/sim/ai';
 
 interface Job {
@@ -33,6 +36,8 @@ interface Job {
   biome: BiomeId;
   threat: number;
   strategy: Strategy;
+  /** Starting towers, comma separated. */
+  trio: string;
 }
 
 interface BetRow {
@@ -50,6 +55,7 @@ interface Row {
   biome: BiomeId;
   threat: number;
   strategy: Strategy;
+  trio: string;
   result: string;
   wave: number;
   castleHp: number;
@@ -73,6 +79,14 @@ interface Row {
   chests: number;
   relics: number;
   seconds: number;
+  /** Towers bought during the run. */
+  unlocked: string;
+  /** Kills per tower type, e.g. "crossbow:120 ice:4". */
+  kills: string;
+  /** Share of the damage dealt per tower type, e.g. "crossbow:62 ice:5" (percent). */
+  damage: string;
+  /** Damage dealt per gold invested, per tower type still standing at the end. */
+  efficiency: string;
   bets: BetRow[];
 }
 
@@ -81,6 +95,7 @@ const CSV_COLUMNS: readonly (keyof Row)[] = [
   'biome',
   'threat',
   'strategy',
+  'trio',
   'result',
   'wave',
   'castleHp',
@@ -104,11 +119,16 @@ const CSV_COLUMNS: readonly (keyof Row)[] = [
   'chests',
   'relics',
   'seconds',
+  'unlocked',
+  'kills',
+  'damage',
+  'efficiency',
 ];
 
 function simulate(job: Job): Row {
-  const run = new Run(job.seed, { biome: job.biome, threat: job.threat });
-  const report = playRun(run, job.strategy);
+  const run = new Run(job.seed, { biome: job.biome, threat: job.threat, towers: 'choice' });
+  const trio = job.trio.split(',') as TowerId[];
+  const report = playRun(run, job.strategy, { trio });
   const bets = run.betHistory;
   const s = run.stats;
   return {
@@ -136,8 +156,30 @@ function simulate(job: Job): Row {
     chests: s.chestsOpened,
     relics: run.relics.length,
     seconds: Math.round(report.seconds),
+    unlocked: [...run.unlockedTowers].filter((t) => !trio.includes(t)).join(' '),
+    kills: ALL_TOWERS.filter((t) => s.killsByTower[t] > 0)
+      .map((t) => `${t}:${s.killsByTower[t]}`)
+      .join(' '),
+    damage: damageShares(s.damageByTower)
+      .map(([t, v]) => `${t}:${v}`)
+      .join(' '),
+    efficiency: ALL_TOWERS.map((t) => {
+      const invested = run.towers.filter((x) => x.type === t).reduce((a, x) => a + x.invested, 0);
+      return invested > 0 ? `${t}:${(s.damageByTower[t] / invested).toFixed(1)}` : '';
+    })
+      .filter(Boolean)
+      .join(' '),
     bets: report.virtualBets.map((b) => ({ ...b })),
   };
+}
+
+/** Percent of the total damage dealt by each tower type that dealt any. */
+function damageShares(damage: Record<TowerId, number>): [TowerId, number][] {
+  const total = ALL_TOWERS.reduce((sum, t) => sum + damage[t], 0) || 1;
+  return ALL_TOWERS.filter((t) => damage[t] > 0).map((t) => [
+    t,
+    Math.round((100 * damage[t]) / total),
+  ]);
 }
 
 // --- command line ---------------------------------------------------------------------
@@ -183,13 +225,26 @@ function buildJobs(args: Map<string, string>): Job[] {
   const seedStart = Number(args.get('seed-start') ?? 1);
   const biomes = list(args.get('biome'), BIOME_ORDER, [...BIOME_ORDER]);
   const strategies = list(args.get('strategy'), STRATEGIES, [...STRATEGIES]);
+  const trios = parseTrios(args.get('trio'));
   const jobs: Job[] = [];
   for (const biome of biomes)
     for (const threat of threats(args.get('threat')))
       for (const strategy of strategies)
-        for (let i = 0; i < runs; i++)
-          jobs.push({ index: jobs.length, seed: seedStart + i, biome, threat, strategy });
+        for (const trio of trios)
+          for (let i = 0; i < runs; i++)
+            jobs.push({ index: jobs.length, seed: seedStart + i, biome, threat, strategy, trio });
   return jobs;
+}
+
+function parseTrios(value: string | undefined): string[] {
+  if (!value) return [SIM_AI.defaultTrio.join(',')];
+  if (value === 'all') return SIM_AI.trios.map((t) => t.join(','));
+  return value.split('/').map((trio) => {
+    const towers = trio.split(',').map((t) => t.trim());
+    for (const t of towers)
+      if (!ALL_TOWERS.includes(t as TowerId)) throw new Error(`Unknown tower "${t}"`);
+    return towers.join(',');
+  });
 }
 
 // --- parallel workers (child processes running this same file) --------------------------
@@ -284,10 +339,21 @@ function writeCsv(dir: string, stamp: string, rows: Row[]): string[] {
   return [runsFile, betsFile];
 }
 
+/** Average damage share per tower type over a group of runs, e.g. "cr 55 · ic 8". */
+function averageShares(rows: Row[]): string {
+  const sums = new Map<string, number>();
+  for (const r of rows)
+    for (const part of r.damage.split(' ').filter(Boolean)) {
+      const [t, v] = part.split(':') as [string, string];
+      sums.set(t, (sums.get(t) ?? 0) + Number(v));
+    }
+  return [...sums].map(([t, v]) => `${t.slice(0, 2)} ${Math.round(v / rows.length)}`).join(' · ');
+}
+
 function printSummary(rows: Row[]): void {
   const groups = new Map<string, Row[]>();
   for (const r of rows) {
-    const key = `${r.biome}|${r.threat}|${r.strategy}`;
+    const key = `${r.biome}|${r.threat}|${r.strategy}|${r.trio}`;
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   const table = [...groups.values()].map((g) => {
@@ -297,6 +363,7 @@ function printSummary(rows: Row[]): void {
       biome: r0.biome,
       threat: r0.threat,
       strategy: r0.strategy,
+      trio: r0.trio,
       runs: g.length,
       wins: `${wins.length} (${pct(wins.length, g.length)})`,
       'median wave': median(g.map((r) => r.wave)),
@@ -305,10 +372,33 @@ function printSummary(rows: Row[]): void {
       forges: avg(g.map((r) => r.forgeRolls)).toFixed(1),
       'bets net': Math.round(avg(g.map((r) => r.betsNet))),
       'slots net': Math.round(avg(g.map((r) => r.slotNet))),
+      unlocks: avg(g.map((r) => (r.unlocked ? r.unlocked.split(' ').length : 0))).toFixed(1),
+      'damage %': averageShares(g),
     };
   });
   console.log('\nRuns per biome x Threat x strategy');
   console.table(table);
+
+  // Towers: damage per gold invested (towers standing at the end), and damage share.
+  const towerTable = ALL_TOWERS.map((t) => {
+    const pick = (field: string) =>
+      rows.flatMap((r) =>
+        field
+          .split('|')
+          .flatMap((f) => (f === 'e' ? r.efficiency : r.damage).split(' '))
+          .filter((p) => p.startsWith(`${t}:`))
+          .map((p) => Number(p.split(':')[1])),
+      );
+    const effs = pick('e');
+    return {
+      tower: t,
+      runs: effs.length,
+      'damage / gold': avg(effs).toFixed(2),
+      'damage share %': avg(pick('d')).toFixed(0),
+    };
+  });
+  console.log('\nTowers (runs where the tower was built)');
+  console.table(towerTable);
 
   // Bet study: every bet available at every wave, payout per unit of stake.
   const value = (b: BetRow) =>

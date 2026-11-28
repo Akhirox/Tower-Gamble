@@ -50,7 +50,15 @@ export const COLORS = {
   horn: 0xd8c9a8,
   crown: 0xe2b53c,
   burn: 0xff7a1a,
-  stun: 0x7fd8ff,
+  stun: 0xfff07a,
+  /** Frozen solid (ice tower), slowed (frost tint), poisoned (green pulse). */
+  freeze: 0x7fd8ff,
+  frost: 0x4a8acc,
+  poisoned: 0x5ad84a,
+  /** Ice shard, fire bolt, poison cloud. */
+  iceShard: 0xcff4ff,
+  fireBolt: 0xff8a2a,
+  poisonCloud: 0x7ad84a,
   enrage: 0xff2020,
   cannonBarrel: 0x2c2c30,
   cannonball: 0x1d1d22,
@@ -206,6 +214,8 @@ export const ENTITY_VIEW = {
   /** Max height of the cannonball arc above the straight line. */
   cannonArc: 1.2,
   explosionDuration: 0.35,
+  /** Ice shard burst / frost flash on a freeze (seconds). */
+  frostBurstDuration: 0.45,
   lightningDuration: 0.18,
   /** Random sideways offset of lightning segments (world units). */
   lightningJitter: 0.18,

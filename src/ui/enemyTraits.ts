@@ -5,7 +5,9 @@ export function enemyAbilities(def: EnemyDef): string[] {
   const traits: string[] = [];
   traits.push(def.armor > 0 ? `:shield: Armure ${def.armor}` : ':shield: Sans armure');
   if (def.regenPerSecond) {
-    traits.push(`:regen: Régénère ${Math.round(def.regenPerSecond * 100)} % PV/s`);
+    traits.push(
+      `:regen: Régénère ${Math.round(def.regenPerSecond * 100)} % PV/s (bloqué par la brûlure)`,
+    );
   }
   if (def.heal) traits.push(`:cross: Soigne ses voisins (${def.heal.perSecond} PV/s)`);
   if (def.enrage) {
@@ -14,7 +16,7 @@ export function enemyAbilities(def: EnemyDef): string[] {
   if (def.stunImmune) traits.push('Insensible à l’étourdissement');
   if (def.treasurer) traits.push(':sack: Lâche un coffre');
   if (def.jump) traits.push(`:frog: Saute ${def.jump.cells} cases toutes les ${def.jump.every} s`);
-  if (def.regenBlockedByBurn) traits.push(':fire: La brûlure bloque sa régénération');
+  traits.push(...enemyResists(def));
   if (def.magicShield) {
     traits.push(
       `:orb: Protège ses voisins : −${Math.round(def.magicShield.magicResist * 100)} % de dégâts magiques`,
@@ -26,4 +28,29 @@ export function enemyAbilities(def: EnemyDef): string[] {
   }
   if (def.reinforcements) traits.push(':horn: Appelle des renforts à mi-vie');
   return traits;
+}
+
+/** Fire / poison resistances, e.g. ":fire: Résiste au feu (−50 %)". Empty when none. */
+export function enemyResists(def: EnemyDef): string[] {
+  const out: string[] = [];
+  const line = (icon: string, label: string, mult: number | undefined) => {
+    if (mult !== undefined && mult < 1) {
+      out.push(`${icon} Résiste ${label} (−${Math.round((1 - mult) * 100)} %)`);
+    }
+  };
+  line(':fire:', 'au feu', def.resist?.fire);
+  line(':poison:', 'au poison', def.resist?.poison);
+  return out;
+}
+
+/** Short resistance tags for the next-wave preview, e.g. " (:fire: −50 %)". */
+export function resistTag(def: EnemyDef): string {
+  const parts: string[] = [];
+  if (def.resist?.fire !== undefined && def.resist.fire < 1) {
+    parts.push(`:fire: −${Math.round((1 - def.resist.fire) * 100)} %`);
+  }
+  if (def.resist?.poison !== undefined && def.resist.poison < 1) {
+    parts.push(`:poison: −${Math.round((1 - def.resist.poison) * 100)} %`);
+  }
+  return parts.length ? ` (${parts.join(' ')})` : '';
 }

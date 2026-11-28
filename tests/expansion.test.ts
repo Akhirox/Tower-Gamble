@@ -183,24 +183,20 @@ describe('cursed tiles', () => {
 });
 
 describe('cards', () => {
-  it('the first draw (crossbow only) always offers an unlock card', () => {
+  it('draws distinct cards, never a boost or synergy for a locked tower', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const cards = drawCards(new Set(['crossbow']), new RandomStream(seed));
+      const owned = new Set(['crossbow', 'cannon', 'ice'] as const);
+      const cards = drawCards(owned, new RandomStream(seed));
       expect(cards).toHaveLength(3);
       expect(new Set(cards).size).toBe(3);
-      expect(cards.some((c) => CARDS[c].unlocks)).toBe(true);
+      for (const c of cards) {
+        for (const t of CARDS[c].needs ?? []) expect(owned.has(t as 'crossbow')).toBe(true);
+      }
     }
   });
 
-  it('never offers an unlock for an owned tower nor a boost for a locked one', () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const owned = new Set(['crossbow', 'cannon'] as const);
-      for (const c of drawCards(owned, new RandomStream(seed))) {
-        const def = CARDS[c];
-        if (def.unlocks) expect(owned.has(def.unlocks as 'crossbow')).toBe(false);
-        if (def.needsTower) expect(owned.has(def.needsTower as 'crossbow')).toBe(true);
-      }
-    }
+  it('no card unlocks a tower anymore (towers are bought)', () => {
+    for (const def of Object.values(CARDS)) expect('unlocks' in def).toBe(false);
   });
 
   it('cards are offered every 4 waves and their effects apply', () => {
@@ -211,12 +207,13 @@ describe('cards', () => {
       runWave(run);
     }
     expect(run.wave).toBe(4);
-    const unlockIndex = run.cardChoice.findIndex((c) => CARDS[c].unlocks);
-    const unlocked = CARDS[run.cardChoice[unlockIndex]!].unlocks!;
-    expect(run.unlockedTowers.has(unlocked)).toBe(false);
-    run.takeCard(unlockIndex);
-    expect(run.unlockedTowers.has(unlocked)).toBe(true);
+    const goldIndex = run.cardChoice.indexOf('gold');
+    const index = Math.max(0, goldIndex);
+    const gold = run.gold;
+    run.takeCard(index);
+    if (goldIndex >= 0) expect(run.gold).toBe(gold + 150);
     expect(run.stats.cards).toHaveLength(1);
+    expect(run.cardChoice).toBeNull();
   });
 });
 

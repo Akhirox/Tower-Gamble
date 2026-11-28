@@ -13,13 +13,13 @@ Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
 
 - `npm run dev` : serveur de dev Vite
 - `npm test` : tests Vitest (logique pure, dans `tests/`)
-- `npm run sim` : simulateur headless (Phase 9, `scripts/sim.ts`, IA dans `src/sim/ai.ts`). Joue N parties avec des IA (`greedy`, `cautious`, `gambler`) et écrit un CSV dans `sim-results/` (ignoré par git) + un résumé. Ex. : `npm run sim -- --runs 40 --biome all --threat 0-5 --strategy greedy,gambler --seed-start 1`
+- `npm run sim` : simulateur headless (Phase 9, `scripts/sim.ts`, IA dans `src/sim/ai.ts`). Joue N parties avec des IA (`greedy`, `cautious`, `gambler`) et écrit un CSV dans `sim-results/` (ignoré par git) + un résumé. Ex. : `npm run sim -- --runs 40 --biome all --threat 0-5 --strategy greedy,gambler --seed-start 1`. Tours de départ : `--trio crossbow,ice,fire` (plusieurs séparés par `/`) ou `--trio all` (trios de `SIM_AI.trios`) ; le résumé donne aussi les dégâts par or investi de chaque tour.
 - `npm run typecheck` · `npm run lint` · `npm run format`
 - `npm run build` : typecheck + build de production
 
 ## Débogage
 
-- En dev (`npm run dev`), la partie en cours est exposée dans la console du navigateur via `window.tdc` (`tdc.run`, `tdc.loop`…). Pratique pour avancer la simulation à la main : `tdc.run.tick(1/60)`.
+- En dev (`npm run dev`), la partie en cours est exposée dans la console du navigateur via `window.tdc` (`tdc.run`, `tdc.loop`…). Pratique pour avancer la simulation à la main : `tdc.run.tick(1/60)`. Choix des tours de départ sans le menu : `tdc.run.chooseStartingTowers(['crossbow', 'ice', 'fire'])`.
 - Touche F1 : panneau debug. Avec le panneau ouvert : `G` = +500 or, `K` = tuer tous les ennemis, `U` = débloquer les tours, `T` = ajouter une tuile, `P` = flèches « case suivante », `J` = +3 jetons et pierres, `O` = forcer le palier de forge, `B` = forcer les paris, `Y` = Trésorier, `L` = forcer le loot, `R` = +1 relique, `M` = forcer la Roue du Chaman. `window.tdcCamera` donne accès à la caméra. `window.tdcMeta` = progression du Camp (ex. `tdcMeta.skulls = 500`).
 
 ## Règles d'architecture (non négociables)
