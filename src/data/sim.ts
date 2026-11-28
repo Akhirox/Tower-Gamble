@@ -14,6 +14,10 @@ export const SIM_AI = {
     ['crossbow', 'wizard', 'ice'],
     ['wizard', 'cannon', 'poison'],
     ['crossbow', 'fire', 'ice'],
+    ['crossbow', 'barracks', 'wizard'],
+    ['wizard', 'barracks', 'fire'],
+    ['cannon', 'barracks', 'ice'],
+    ['barracks', 'fire', 'poison'],
   ] as readonly (readonly TowerId[])[],
   /**
    * Build order: each number is an index in the AI's towers (starting ones in their
@@ -21,14 +25,34 @@ export const SIM_AI = {
    */
   buildPattern: [0, 0, 1, 2, 0, 1, 3, 0, 2] as readonly number[],
   /** Preferred main upgrade path per tower. */
-  mainPath: { crossbow: 0, cannon: 0, wizard: 0, ice: 0, fire: 0, poison: 1 } as Record<
-    TowerId,
-    0 | 1
-  >,
-  /** Towers bought during the run, in this order of preference. */
-  unlockPreference: ['wizard', 'crossbow', 'cannon', 'fire', 'ice', 'poison'] as readonly TowerId[],
+  mainPath: {
+    crossbow: 0,
+    cannon: 0,
+    wizard: 0,
+    ice: 0,
+    fire: 0,
+    poison: 1,
+    barracks: 1,
+  } as Record<TowerId, 0 | 1>,
   /**
-   * Buys an unlock from this wave on, at most `max` times, keeping `goldReserve` aside,
+   * Barracks placement: a rally point on a bend scores `bendBonus` (plus 1 per tower covering
+   * it); never closer than `minCastleDistance` cells to the castle nor `minSpacing` cells
+   * to another barracks' rally point.
+   */
+  barracks: { bendBonus: 2, minCastleDistance: 3, minSpacing: 2 },
+  /** Towers bought during the run, in this order of preference. */
+  unlockPreference: [
+    'wizard',
+    'crossbow',
+    'cannon',
+    'fire',
+    'ice',
+    'poison',
+    'barracks',
+  ] as readonly TowerId[],
+  /**
+   * Buys an unlock from this wave on (the Crossbow first when no starting damage tower is as
+   * cheap), at most `max` times, keeping `goldReserve` aside,
    * then builds `build` copies of the bought tower before anything else.
    */
   unlock: { fromWave: 5, max: 1, goldReserve: 0, build: 1 },

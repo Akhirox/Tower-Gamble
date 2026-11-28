@@ -14,10 +14,15 @@ export const MANA = {
    * Mana per second consumed by each tower during a wave (0 = not a magic tower). Flat per
    * tower: upgrading a magic tower is "free" in mana, building more of them is not.
    */
-  upkeep: { crossbow: 0, cannon: 0, wizard: 1, ice: 0.5, fire: 0.75, poison: 0.75 } as Record<
-    TowerId,
-    number
-  >,
+  upkeep: {
+    crossbow: 0,
+    cannon: 0,
+    wizard: 1,
+    ice: 0.5,
+    fire: 0.75,
+    poison: 0.75,
+    barracks: 0,
+  } as Record<TowerId, number>,
   /**
    * The castle's own production (mana per second during a wave): a start without any mana
    * source still runs 3 to 4 magic towers at full power.

@@ -4,16 +4,19 @@ import type { DamageType } from './enemies';
  * Tower stats and upgrade paths (ROADMAP 3.4 and Phase 10). Range in cells, fire rate in
  * shots/s. One tower = one clear role: Crossbow single target, Cannon area + stun, Wizard
  * armor-ignoring magic, Ice slow, Fire damage over time on one target, Poison damage over
- * time around the tower.
+ * time around the tower, Barracks blocking (soldiers on the path, Phase 14).
  */
 
-export type TowerId = 'crossbow' | 'cannon' | 'wizard' | 'ice' | 'fire' | 'poison';
+export type TowerId = 'crossbow' | 'cannon' | 'wizard' | 'ice' | 'fire' | 'poison' | 'barracks';
 
 /**
  * How the tower attacks. `aura` = no projectile: every enemy in range is affected
- * continuously (Poison: damage per second = damage x fire rate).
+ * continuously (Poison: damage per second = damage x fire rate). `melee` = the tower never
+ * shoots: its soldiers fight on the path (Barracks; damage and fire rate are a soldier's
+ * hit and swings per second, the range is where its rally point can be).
  */
-export type AttackKind = 'bolt' | 'cannonball' | 'lightning' | 'shard' | 'firebolt' | 'aura';
+export type AttackKind =
+  'bolt' | 'cannonball' | 'lightning' | 'shard' | 'firebolt' | 'aura' | 'melee';
 
 export type TargetMode = 'first' | 'last' | 'strong' | 'close';
 
@@ -66,6 +69,24 @@ export interface TowerMods {
   readonly freezeChance?: number;
   /** Healing lost by poisoned enemies (0.5 = -50 %). Replaces the base value if higher. */
   readonly healReduction?: number;
+  /** Barracks: soldiers added to the base count. */
+  readonly soldiers?: number;
+  /** Barracks: HP added to each soldier. */
+  readonly soldierHp?: number;
+  /** Barracks: armor added to each soldier. */
+  readonly soldierArmor?: number;
+  /** Barracks: multiplies the respawn delay (0.7 = 30 % faster). */
+  readonly respawnMult?: number;
+}
+
+/** The soldiers of a Barracks (Phase 14, shared rules in data/soldiers.ts). */
+export interface SoldierDef {
+  readonly count: number;
+  readonly hp: number;
+  /** Removed from each enemy melee hit (min ENEMY_RULES.minDamage). */
+  readonly armor: number;
+  /** Seconds before a dead soldier comes back (at the barracks). */
+  readonly respawn: number;
 }
 
 export interface UpgradeLevel {
@@ -111,6 +132,8 @@ export interface TowerDef {
   readonly slowDuration?: number;
   /** Poison aura: healing lost by the poisoned enemies (0.5 = -50 %). */
   readonly healReduction?: number;
+  /** Barracks: its soldiers. */
+  readonly soldiers?: SoldierDef;
   readonly paths: readonly [UpgradePath, UpgradePath];
 }
 
@@ -491,6 +514,63 @@ export const TOWERS: Record<TowerId, TowerDef> = {
       },
     ],
   },
+  barracks: {
+    name: 'Caserne',
+    role: 'Blocage au corps à corps',
+    description:
+      'Des soldats gardent le chemin près de la caserne : chacun bloque un ennemi et le combat à l’épée. Un soldat tombé revient après quelques secondes.',
+    directDamage: false,
+    cost: 150,
+    damage: 7,
+    fireRate: 1,
+    range: 2.5,
+    damageType: 'physical',
+    attack: 'melee',
+    projectileSpeed: 0,
+    soldiers: { count: 2, hp: 85, armor: 2, respawn: 9 },
+    paths: [
+      {
+        name: 'Garnison',
+        levels: [
+          {
+            name: 'Recrues',
+            description: '+1 soldat (3)',
+            mods: { soldiers: 1 },
+          },
+          {
+            name: 'Escouade',
+            description: '3 soldats, +50 PV chacun',
+            mods: { soldiers: 1, soldierHp: 50 },
+          },
+          {
+            name: 'Compagnie',
+            description: '4 soldats, +120 PV chacun, réapparition 30 % plus rapide',
+            mods: { soldiers: 2, soldierHp: 120, respawnMult: 0.7 },
+          },
+        ],
+      },
+      {
+        name: 'Vétérans',
+        levels: [
+          {
+            name: 'Épées affûtées',
+            description: '+5 dégâts, +2 armure',
+            mods: { damage: 5, soldierArmor: 2 },
+          },
+          {
+            name: 'Cottes de mailles',
+            description: '+12 dégâts, +4 armure, +40 PV',
+            mods: { damage: 12, soldierArmor: 4, soldierHp: 40 },
+          },
+          {
+            name: 'Champions',
+            description: '+25 dégâts, +7 armure, +100 PV, réapparition 40 % plus rapide',
+            mods: { damage: 25, soldierArmor: 7, soldierHp: 100, respawnMult: 0.6 },
+          },
+        ],
+      },
+    ],
+  },
 };
 
 /** Build-bar order. */
@@ -501,6 +581,7 @@ export const ALL_TOWERS: readonly TowerId[] = [
   'ice',
   'fire',
   'poison',
+  'barracks',
 ];
 
 /**

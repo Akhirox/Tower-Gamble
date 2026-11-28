@@ -170,6 +170,7 @@ const SAVE_EVENTS: readonly (keyof GameEvents)[] = [
   'towerUpgraded',
   'towerSold',
   'towerUnlocked',
+  'rallyMoved',
   'forgeResolved',
   'mineBuilt',
   'mineUpgraded',
@@ -207,6 +208,7 @@ const PLACE_ERRORS: Record<PlaceError, string> = {
   blocked: 'Case occupée (clique sur un arbre pour l’abattre)',
   occupied: 'Il y a déjà une tour ici',
   gold: "Pas assez d'or",
+  noPath: 'Une caserne doit avoir le chemin à portée (ses soldats s’y postent)',
 };
 
 /** Placing an offered tile: which offer, which slot is aimed at, which orientation. */
@@ -646,6 +648,12 @@ function openSession(
       sfx.success();
     }),
     events.on('lightning', () => sfx.zap()),
+    events.on('soldierStrike', () => sfx.clang()),
+    events.on('soldierDied', () => sfx.soldierDown()),
+    events.on('soldierSpawned', () => {
+      if (run.phase === 'wave') sfx.soldierUp();
+    }),
+    events.on('enemyBrokeFree', () => sfx.breakFree()),
     events.on('explosion', () => {
       sfx.boom();
       cameraController.shake(JUICE.shakeExplosion);
@@ -872,6 +880,17 @@ function onMapClick(): void {
     return;
   }
   const tower = cell ? s.run.towerAt(cell.x, cell.z) : undefined;
+  // A barracks is selected and a path cell is clicked: move its rally point there.
+  const barracks = s.selectedId !== null ? s.run.towerById(s.selectedId) : undefined;
+  if (barracks?.rally && cell?.kind === 'path') {
+    const error = s.run.setRallyPoint(barracks.id, cell.x, cell.z);
+    hud.toast(
+      error === null
+        ? 'Point de ralliement déplacé'
+        : 'Hors de portée : le point de ralliement doit être un chemin dans la portée de la caserne',
+    );
+    return;
+  }
   s.selectedId = tower ? tower.id : null;
   // Clicking a tree, a gold vein, an altar… opens the cell panel.
   s.selectedCell = !tower && hasCellInfo(cell) && cell ? { x: cell.x, z: cell.z } : null;

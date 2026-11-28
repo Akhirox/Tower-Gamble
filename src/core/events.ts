@@ -78,6 +78,15 @@ export interface GameEvents {
   gameOver: { result: GameOverResult; wave: number };
   /** The player chose to go on after the victory: endless waves start (Phase 13). */
   endlessStarted: { wave: number };
+  /** A barracks soldier appeared (new barracks, upgrade, respawn). Grid coordinates. */
+  soldierSpawned: { id: number; towerId: number; x: number; z: number };
+  soldierDied: { id: number; towerId: number; x: number; z: number };
+  /** A soldier's sword hit on an enemy (sound, swing). */
+  soldierStrike: { id: number; enemyId: number; x: number; z: number };
+  /** A boss held by a soldier broke free (it can't be blocked again for a few seconds). */
+  enemyBrokeFree: { id: number; x: number; z: number };
+  /** The player moved a barracks' rally point. */
+  rallyMoved: { towerId: number; x: number; z: number };
   /** An endless wave was cleared: Crânes d'or earned now (0 once the cap is reached). */
   endlessWaveCleared: { wave: number; skulls: number; totalSkulls: number };
 }

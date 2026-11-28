@@ -27,6 +27,10 @@ export function enemyAbilities(def: EnemyDef): string[] {
     traits.push(`:drum: Accélère ses voisins (+${Math.round((def.speedAura.mult - 1) * 100)} %)`);
   }
   if (def.reinforcements) traits.push(':horn: Appelle des renforts à mi-vie');
+  if (def.maxBlock === 0) traits.push(':swords: Ne peut pas être bloqué par les soldats');
+  else if (def.maxBlock !== undefined) {
+    traits.push(`:swords: Se libère des soldats après ${String(def.maxBlock).replace('.', ',')} s`);
+  }
   return traits;
 }
 

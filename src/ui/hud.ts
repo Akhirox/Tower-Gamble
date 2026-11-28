@@ -424,6 +424,7 @@ export class Hud {
     else if (e.slowLeft > 0) traits.push(`:snow: Ralenti (−${Math.round(e.slow * 100)} %)`);
     if (e.stunLeft > 0) traits.push(':bolt: Étourdi');
     if (e.armorShredLeft > 0) traits.push(`:shield: Armure −${e.armorShred}`);
+    if (e.blockedBy !== 0) traits.unshift(':swords: Bloqué par un soldat');
     this.setText(
       this.enemyCard,
       `${def.name} — ${Math.ceil(e.hp)} / ${e.maxHp} PV\n${traits.join(' · ')}`,

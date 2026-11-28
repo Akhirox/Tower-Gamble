@@ -984,6 +984,108 @@ function poisonMesh(kit: TowerKit): TowerMesh {
   return b.finish({});
 }
 
+// ---------------------------------------------------------------------------
+// Barracks: a small wooden fort (stone footing, palisade with a gate) around a striped
+// canvas tent with a blue flag. Its soldiers live on the path (render/soldierViews.ts).
+// ---------------------------------------------------------------------------
+
+function barracksMesh(kit: TowerKit): TowerMesh {
+  const b = new Build(kit);
+  const { root } = b;
+  const stoneDark = kit.mat(C.stoneDark);
+  const wood = kit.mat(C.wood);
+  const woodDark = kit.mat(C.woodDark);
+  const woodLight = kit.mat(C.woodLight);
+  const canvas = kit.mat(C.canvas);
+  const blue = kit.mat(C.barracksBlue);
+  const gold = kit.mat(C.gold);
+  const iron = kit.mat(C.iron);
+  const steel = kit.mat(C.steel);
+
+  // Stone footing and a packed-earth yard.
+  b.mesh(root, kit.box(0.86, 0.08, 0.86), stoneDark, 0, 0.04, 0);
+  b.mesh(root, kit.box(0.8, 0.03, 0.8), kit.mat(C.yard), 0, 0.095, 0);
+
+  // Palisade: pointed logs on the four sides, a gate gap on the front (+Z).
+  const logs = 6;
+  const half = 0.38;
+  for (let side = 0; side < 4; side++) {
+    for (let i = 0; i < logs; i++) {
+      const t = -half + ((i + 0.5) * (2 * half)) / logs;
+      if (side === 0 && Math.abs(t) < 0.15) continue; // gate
+      const angle = (side * PI) / 2;
+      const x = Math.sin(angle) * half + Math.cos(angle) * t;
+      const z = Math.cos(angle) * half - Math.sin(angle) * t;
+      const h = 0.3 + ((i * 7 + side * 3) % 3) * 0.025;
+      b.mesh(root, kit.cyl(0.035, 0.04, h, 6), i % 2 ? wood : woodDark, x, 0.1 + h / 2, z);
+      b.mesh(root, kit.cone(0.035, 0.07, 6), woodLight, x, 0.1 + h + 0.035, z);
+    }
+  }
+  // Gate posts and lintel.
+  for (const sx of [-1, 1]) {
+    b.mesh(root, kit.box(0.06, 0.44, 0.06), woodDark, sx * 0.15, 0.32, half);
+  }
+  b.mesh(root, kit.box(0.38, 0.06, 0.07), woodDark, 0, 0.52, half);
+
+  // Striped canvas tent (square pyramid) with a blue band, flag pole on top.
+  const tent = b.mesh(root, kit.cone(0.32, 0.5, 4), canvas, 0, 0.37, -0.04);
+  tent.rotation.y = PI / 4;
+  const band = b.mesh(root, kit.cyl(0.235, 0.27, 0.07, 4), blue, 0, 0.2, -0.04);
+  band.rotation.y = PI / 4;
+  b.mesh(root, kit.box(0.12, 0.16, 0.02), kit.mat(C.bore), 0, 0.19, 0.17);
+  b.poleBanner(root, 0, 0.6, -0.04, 0.32, C.barracksBlue, PI / 2);
+
+  // Spear rack beside the tent.
+  b.mesh(root, kit.box(0.04, 0.04, 0.26), woodDark, 0.26, 0.22, -0.02);
+  for (let i = 0; i < 3; i++) {
+    const spear = b.mesh(
+      root,
+      kit.cyl(0.01, 0.01, 0.36, 4),
+      woodLight,
+      0.26,
+      0.28,
+      -0.12 + i * 0.1,
+    );
+    spear.rotation.x = 0.15;
+    b.mesh(root, kit.cone(0.02, 0.06, 4), steel, 0.26, 0.47, -0.09 + i * 0.1);
+  }
+  b.addPips(0.05, 0.44);
+
+  // Path A "Garnison": a second tent, a corner watchtower, a red banner.
+  const a1 = b.part(0, 1);
+  const tent2 = b.mesh(a1, kit.cone(0.17, 0.3, 4), canvas, -0.22, 0.26, 0.16);
+  tent2.rotation.y = PI / 4;
+  b.mesh(a1, kit.cyl(0.125, 0.145, 0.05, 4), blue, -0.22, 0.14, 0.16).rotation.y = PI / 4;
+  const a2 = b.part(0, 2);
+  for (const [x, z] of [
+    [-0.3, -0.3],
+    [-0.14, -0.3],
+    [-0.3, -0.14],
+    [-0.14, -0.14],
+  ] as const) {
+    b.mesh(a2, kit.box(0.035, 0.7, 0.035), woodDark, x, 0.45, z);
+  }
+  b.mesh(a2, kit.box(0.24, 0.04, 0.24), woodLight, -0.22, 0.8, -0.22);
+  b.mesh(a2, kit.cone(0.2, 0.18, 4), woodDark, -0.22, 0.91, -0.22).rotation.y = PI / 4;
+  const a3 = b.part(0, 3);
+  b.poleBanner(a3, 0.34, 0.1, 0.34, 0.75, C.pathA, 0);
+
+  // Path B "Vétérans": a shield on the gate, an armor stand, a blue banner and a golden crest.
+  const b1 = b.part(1, 1);
+  b.mesh(b1, kit.cyl(0.09, 0.09, 0.025, 8), blue, 0, 0.52, half + 0.05).rotation.x = PI / 2;
+  b.mesh(b1, kit.sphere(0.03, 6, 4), gold, 0, 0.52, half + 0.07);
+  const b2 = b.part(1, 2);
+  b.mesh(b2, kit.box(0.03, 0.3, 0.03), woodDark, -0.26, 0.25, -0.24);
+  b.mesh(b2, kit.box(0.14, 0.12, 0.08), steel, -0.26, 0.34, -0.24);
+  b.mesh(b2, kit.sphere(0.055, 7, 5), steel, -0.26, 0.45, -0.24);
+  b.mesh(b2, kit.box(0.12, 0.06, 0.08), iron, 0.22, 0.13, 0.24);
+  const b3 = b.part(1, 3);
+  b.poleBanner(b3, -0.34, 0.1, 0.34, 0.75, C.pathB, PI);
+  b.mesh(b3, kit.octa(0.07), gold, 0, 0.98, -0.04).scale.set(1, 1.3, 0.5);
+
+  return b.finish({});
+}
+
 const BUILDERS: Record<TowerId, (kit: TowerKit) => TowerMesh> = {
   crossbow: crossbowMesh,
   cannon: cannonMesh,
@@ -991,6 +1093,7 @@ const BUILDERS: Record<TowerId, (kit: TowerKit) => TowerMesh> = {
   ice: iceMesh,
   fire: fireMesh,
   poison: poisonMesh,
+  barracks: barracksMesh,
 };
 
 export function createTowerMesh(type: TowerId, kit: TowerKit): TowerMesh {

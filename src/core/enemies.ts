@@ -53,6 +53,14 @@ export interface Enemy {
   speedBuff: number;
   /** The boss already called its reinforcements. */
   reinforced: boolean;
+  /** Id of the soldier blocking this enemy (0 = walking freely). See core/soldiers.ts. */
+  blockedBy: number;
+  /** Seconds the current block has lasted (bosses break free after EnemyDef.maxBlock). */
+  blockTime: number;
+  /** Seconds during which no soldier can block it (after breaking free). */
+  blockImmuneLeft: number;
+  /** Seconds until its next melee hit on the soldier blocking it. */
+  meleeCooldown: number;
 }
 
 /** Changes applied when an enemy is created (Threat level, biome boss). */
@@ -114,6 +122,10 @@ export function createEnemy(
     magicShield: 0,
     speedBuff: 1,
     reinforced: false,
+    blockedBy: 0,
+    blockTime: 0,
+    blockImmuneLeft: 0,
+    meleeCooldown: 0,
   };
 }
 
@@ -145,8 +157,18 @@ export function isSlowed(enemy: Enemy): boolean {
   return enemy.slowLeft > 0 && enemy.slow > 0;
 }
 
+/** Held in melee by a soldier: the enemy stops walking (it may still leap). */
+export function isBlocked(enemy: Enemy): boolean {
+  return enemy.blockedBy !== 0;
+}
+
+/** True if a soldier may block this enemy now (Ram never, bosses not right after breaking free). */
+export function canBeBlocked(enemy: Enemy): boolean {
+  return ENEMIES[enemy.type].maxBlock !== 0 && enemy.blockImmuneLeft <= 0 && enemy.jumpLeft <= 0;
+}
+
 export function currentSpeed(enemy: Enemy): number {
-  if (isHeld(enemy)) return 0;
+  if (isHeld(enemy) || isBlocked(enemy)) return 0;
   const enrage = ENEMIES[enemy.type].enrage;
   const base = enemy.enraged && enrage ? enemy.baseSpeed * enrage.speedMult : enemy.baseSpeed;
   const slow = isSlowed(enemy) ? enemy.slow : 0;
@@ -263,6 +285,7 @@ export function updateEnemyAbilities(enemies: readonly Enemy[], dt: number): voi
     if (e.stunLeft > 0) e.stunLeft = Math.max(0, e.stunLeft - dt);
     if (e.freezeLeft > 0) e.freezeLeft = Math.max(0, e.freezeLeft - dt);
     if (e.stunImmuneLeft > 0) e.stunImmuneLeft = Math.max(0, e.stunImmuneLeft - dt);
+    if (e.blockImmuneLeft > 0) e.blockImmuneLeft = Math.max(0, e.blockImmuneLeft - dt);
     if (e.slowLeft > 0) {
       e.slowLeft = Math.max(0, e.slowLeft - dt);
       if (e.slowLeft <= 0) e.slow = 0;

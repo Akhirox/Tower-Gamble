@@ -210,6 +210,7 @@ tests/
 | **Tour de glace** | 125 | 4 (petite zone 0,6) | 1 | 3 | Ralentit de 30 % pendant 2 s | Au choix |
 | **Tour de feu** | 175 | 4 + brûlure 10/s pendant 3 s | 0.6 | 3 | Brûlure (ignore l'armure, bloque la régénération) | Au choix |
 | **Tour de poison** | 175 | 6/s à tous les ennemis du nuage | — | 2 | Poison (ignore l'armure), soins reçus −50 % | Au choix |
+| **Caserne** | 150 | 7 par coup d'épée (2 soldats) | 1 | 2,5 (ralliement) | Physique, blocage au corps à corps | Au choix (Phase 14) |
 
 > Depuis la Phase 10 : 3 tours au choix au départ, les autres s'achètent pendant la partie (200 or, +100 à chaque déblocage).
 
@@ -226,6 +227,7 @@ tests/
   - B « Haute tension » (Phase 10, remplace la foudre paralysante) : +25 % / +40 % / +60 % de cadence, +6 / +16 dégâts aux niveaux 2 et 3.
 - **Tour de glace** : A « Givre » ralentit de 40 / 50 / 55 % (3 s dès le niveau 2, zone plus large au niveau 3) · B « Gel » 8 / 14 / 22 % de chances de geler net 1 s.
 - **Tour de feu** : A « Brasier » brûlure 14 / 20 / 32 par seconde (4 s dès le niveau 2) · B « Gerbe de feu » +25 % de cadence, puis enflamme les voisins de la cible, puis 2 boules de feu.
+- **Caserne** : A « Garnison » 3 / 3 (+50 PV) / 4 soldats (+120 PV, réapparition −30 %) · B « Vétérans » +5 / +12 / +25 dégâts, +2 / +4 / +7 armure (+40 / +100 PV, réapparition −40 % au niveau 3).
 - **Tour de poison** : A « Nuage toxique » +0,5 / +1 / +1,5 de portée (+3 / +8 dégâts/s) · B « Venin » +4 / +9 / +18 dégâts/s, soins reçus −75 % puis −100 %.
 
 **Ciblage** (au choix, comme dans BTD6) : Premier, Dernier, Plus fort, Plus proche.
@@ -739,11 +741,35 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > - **Debug** (F1) : `V` = sauter à la prochaine vague de boss (la 20, puis 30, 40… en sans fin).
 
 ### Phase 14 — 🛡️ La Caserne
-- [ ] Tour Caserne : fait apparaître des soldats qui avancent sur le chemin vers les portails, bloquent et combattent les ennemis au corps à corps.
-- [ ] Soldats animés, réapparition après leur mort, améliorations (plus de soldats, plus solides).
-- [ ] Équilibrage des fuites avec le simulateur.
+- [x] Tour Caserne : fait apparaître des soldats qui avancent sur le chemin vers les portails, bloquent et combattent les ennemis au corps à corps.
+- [x] Soldats animés, réapparition après leur mort, améliorations (plus de soldats, plus solides).
+- [x] Équilibrage des fuites avec le simulateur.
 
 **Terminé quand :** des soldats bloquent et tuent des ennemis sur le chemin, sans rendre le jeu trivial.
+
+> Notes (valeurs dans `data/towers.ts` → `barracks`, `data/soldiers.ts` → `SOLDIERS`, `data/enemies.ts` → `melee` / `maxBlock`, logique dans `core/soldiers.ts`) :
+> - **Caserne** (150 or, physique, pas de mana) : 2 soldats de 85 PV, armure 2, 7 dégâts par coup d'épée (1 coup/s), réapparition 9 s. Elle se pose seulement si une case de chemin est à portée (2,5 cases, +10 % par niveau de hauteur) : la plus proche devient le **drapeau de ralliement**. Caserne sélectionnée + clic sur une case de chemin à portée = déplacer le drapeau (gratuit, à tout moment). La forge marche comme ailleurs (Dégâts, Cadence = coups/s, Critique, Portée = portée du ralliement).
+> - **Soldats** : chacun a un poste autour du drapeau (4 au plus). Ils interceptent les ennemis dont la route passe par le drapeau, jusqu'à **2 cases en amont** (vers les portails) et 0,6 case en aval, en marchant droit vers eux (vitesse 1,6). Au contact, un soldat **bloque** un ennemi : il s'arrête et frappe en retour (dégâts de mêlée par ennemi, de 2 pour le Trésorier à 55 pour le Seigneur de guerre, ×(1 + 4 % par vague), moins l'armure du soldat, minimum 1). **Un soldat = un ennemi bloqué** ; les autres passent, et un soldat libre aide un camarade (frappe sans bloquer). Crapauds : le saut les fait sortir du blocage. **Boss** : se libèrent au bout de 3 s (Trésorier 1,5 s), puis 4 s sans pouvoir être rebloqués ; le **Bélier n'est jamais bloqué**. Un soldat mort revient à la caserne après son délai ; à la fin de chaque vague tous reviennent soignés, et au début d'une vague ils sont remis à leur poste (c'est ce qui rend la sauvegarde exacte : les soldats ne sont pas sauvegardés, seuls la caserne, ses niveaux et son drapeau le sont). Aucun hasard, sauf le critique de forge (flux `combat`). Les kills des soldats comptent pour la Caserne (stats, télémétrie `killsByTower.barracks`).
+> - **Rendu** : fort en rondins avec tente rayée et bannière bleue (pièces d'amélioration : 2e tente, tour de guet, bannière rouge / bouclier, mannequin d'armure, bannière bleue et blason doré), soldats sur le même squelette que les ennemis (casque à plumet, tabard bleu à croix dorée, épée, bouclier rond ; marche + coup d'épée), drapeau de ralliement avec anneau au sol, barre de PV quand blessé, chute à la mort et apparition en « pop » (`render/soldierViews.ts`, `data/soldierLook.ts`). Sons : choc d'épées, soldat à terre, retour, boss qui se libère. Panneau : soldats debout / PV / compte à rebours de retour ; fiche ennemi : « Bloqué par un soldat » ; Grimoire : fiche Caserne et ligne « bloqué / se libère » des ennemis. Le choix de départ affiche les 7 tours sur une ligne.
+> - **Départ lent sans Arbalète** : **prime de départ** = de quoi construire 2 exemplaires de la tour de dégâts directs la moins chère du trio (sans tour de dégâts : la moins chère du trio), en plus des 300 or. Sorcier → +200 (500 or), Canon → +100, Arbalète → +0 (affichée sur le choix de départ). Simulateur : en cas de manque d'or au départ, l'IA attend sa tour de dégâts au lieu de poser deux tours de soutien ; sans tour à 100 or elle achète l'Arbalète en premier ; elle construit la Caserne juste après sa tour principale (drapeau sur un virage, couvert par ses tours, à 3 cases au moins du château) et l'améliore comme une tour de dégâts (voie Vétérans). Essais rejetés : Canon à 175 or ou 30 dégâts (le trio de référence montait à 71 % ou s'effondrait en Forteresse), voie Éclats pour l'IA, achat précoce à la vague 2.
+>
+> | IA gloutonne, Menace 0, 100 parties (Plaine · Marais · Forteresse) | Avant (Phase 13) | Après (Phase 14) |
+> |---|---|---|
+> | Arbalète, Sorcier, Canon | 61 · 43 · 31 % | 61 · 43 · 31 % |
+> | Arbalète, Canon, Glace | 32 · 22 · 35 % | 32 · 22 · 35 % |
+> | Arbalète, Feu, Poison | 42 · 17 · 1 % | 42 · 17 · 1 % |
+> | Sorcier, Glace, Feu | 1 · 2 · 0 % | 25 · 7 · 0 % |
+> | Canon, Poison, Arbalète | 30 · 26 · 18 % | 30 · 26 · 18 % |
+> | Arbalète, Sorcier, Glace | 25 · 32 · 23 % | 25 · 32 · 23 % |
+> | Sorcier, Canon, Poison | 9 · 5 · 0 % | 6 · 4 · 0 % |
+> | Arbalète, Feu, Glace | 26 · 9 · 1 % | 26 · 9 · 1 % |
+> | Arbalète, Caserne, Sorcier | — | 25 · 7 · 2 % |
+> | Sorcier, Caserne, Feu | — | 55 · 6 · 0 % |
+> | Canon, Caserne, Glace | — (0 · 0 · 0 % avant prime et IA) | 10 · 8 · 2 % |
+> | Caserne, Feu, Poison | — | 66 · 33 · 1 % |
+>
+> Menace 3, 40 parties (Plaine · Marais · Forteresse) : Arbalète-Sorcier-Canon 35 · 15 · 5 %, Arbalète-Feu-Poison 15 · 8 · 0 %, Sorcier-Glace-Feu 3 · 3 · 0 %, Sorcier-Canon-Poison 0 · 0 · 0 %, Sorcier-Caserne-Feu 48 · 3 · 0 %, Caserne-Feu-Poison 60 · 18 · 0 %, Canon-Caserne-Glace 13 · 0 · 0 %. L'ordre Plaine > Marais > Forteresse est gardé partout. Dégâts par or investi : Arbalète 17, Canon 20, Sorcier 17, Feu 17, Poison 21, Glace 5, Caserne 7 (sa valeur est le blocage : elle fait 19 % des dégâts là où elle est construite).
+> - **À surveiller** : la Caserne est **forte en Plaine** (Caserne-Feu-Poison 66 % en M0 et 60 % en M3, la Menace la touche peu car un ennemi bloqué ne profite pas de +5 % de vitesse) et **faible en Forteresse** (Béliers imblocables, orcs à bouclier armure 5) : c'est voulu (un rôle = une réponse, pas la seule), mais à confirmer en playtest ; si elle domine, baisser d'abord les PV des soldats (`soldiers.hp`) ou monter `enemyMeleePerWave`. Les trios menés par le Canon sans Arbalète restent difficiles (6-10 % en Plaine) : le Canon est une tour de groupes, il a besoin d'un tireur à cible unique ou d'une Caserne pour regrouper les ennemis.
 
 ---
 

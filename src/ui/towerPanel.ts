@@ -163,6 +163,8 @@ export class TowerPanel {
       run.phase,
       Math.round(run.manaEfficiency * 100),
       run.manaProduction,
+      tower.rally,
+      run.soldiersOf(tower.id).map((x) => [Math.ceil(x.hp), Math.ceil(x.respawnLeft), x.alive]),
     ]);
     if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
@@ -232,10 +234,28 @@ export class TowerPanel {
     return `<div class="tower-panel__mana ${eff < 1 ? 'is-starved' : ''}" data-tip="${HELP.mana}">:mana: Tour magique : ${perSecond} mana/s · efficacité ${pct(eff)}${when}${state}</div>`;
   }
 
+  /** Barracks: its soldiers (health or respawn countdown) and how to move the rally point. */
+  private renderSoldiers(run: Run, tower: Tower): string {
+    const soldiers = run.soldiersOf(tower.id);
+    const alive = soldiers.filter((x) => x.alive).length;
+    const list = soldiers
+      .map((x) =>
+        x.alive
+          ? `<span class="soldier-chip" style="--hp:${Math.round((x.hp / x.maxHp) * 100)}%">:pawn: ${Math.ceil(x.hp)}</span>`
+          : `<span class="soldier-chip is-dead">:hourglass: ${Math.ceil(x.respawnLeft)} s</span>`,
+      )
+      .join('');
+    return `
+      <div class="tower-panel__section">:swords: Soldats : ${alive} / ${soldiers.length} debout</div>
+      <div class="soldier-list">${list}</div>
+      <div class="tower-panel__hint">Cliquez sur une case de chemin dans la portée pour déplacer le drapeau de ralliement.</div>`;
+  }
+
   private render(run: Run, tower: Tower): string {
     const def = TOWERS[tower.type];
     const s = run.statsOf(tower);
     const aura = s.attack === 'aura';
+    const melee = s.attack === 'melee';
     const dmgType = aura ? 'Poison' : s.damageType === 'magic' ? 'Magique' : 'Physique';
     const extras: string[] = [];
     if (s.splashRadius > 0) extras.push(`Zone ${fmt(s.splashRadius)} case`);
@@ -266,6 +286,14 @@ export class TowerPanel {
     if (aura) {
       extras.push(`:poison: ${fmt(poisonDps(s))} dégâts/s à tous les ennemis du nuage`);
       if (s.healReduction > 0) extras.push(`Soins reçus −${pct(s.healReduction)}`);
+    }
+    if (melee) {
+      extras.push(
+        `:shield: Soldats : ${fmt(s.soldierHp)} PV, armure ${fmt(s.soldierArmor)}, reviennent en ${fmt(s.respawnTime)} s`,
+      );
+      extras.push(
+        'Chaque soldat bloque un ennemi · les boss se libèrent, le Bélier ne s’arrête pas',
+      );
     }
     if (s.critChance > 0) {
       extras.push(
@@ -344,18 +372,19 @@ export class TowerPanel {
             ? `<div><dt>Dégâts/s</dt><dd>${fmt(poisonDps(s))} <small>${dmgType}</small></dd></div>
         <div><dt>Soins reçus</dt><dd>−${pct(s.healReduction)}</dd></div>`
             : `<div><dt>Dégâts</dt><dd>${fmt(s.damage)} <small>${dmgType}</small></dd></div>
-        <div><dt>Cadence</dt><dd>${fmt(s.fireRate)} /s</dd></div>`
+        <div><dt>${melee ? 'Coups' : 'Cadence'}</dt><dd>${fmt(s.fireRate)} /s</dd></div>`
         }
-        <div><dt>Portée</dt><dd>${s.globalRange ? 'Toute la carte' : `${fmt(s.range)} cases`}${tower.h > 0 && !s.globalRange ? ` <small>+${Math.round(tower.h * MAP.rangeBonusPerHeight * 100)} % hauteur</small>` : ''}</dd></div>
+        <div><dt>${melee ? 'Ralliement' : 'Portée'}</dt><dd>${s.globalRange ? 'Toute la carte' : `${fmt(s.range)} cases`}${tower.h > 0 && !s.globalRange ? ` <small>+${Math.round(tower.h * MAP.rangeBonusPerHeight * 100)} % hauteur</small>` : ''}</dd></div>
         <div><dt>Ennemis tués</dt><dd>${tower.kills}</dd></div>
       </dl>
       ${this.renderMana(run, tower)}
+      ${melee ? this.renderSoldiers(run, tower) : ''}
       ${aura ? '' : `<div class="tower-panel__vs" title="Dégâts réels par coup après l’armure (hors critique). La magie ignore l’armure.">Par coup contre ${vsArmor}</div>`}
       ${extras.length ? `<div class="tower-panel__extras">${extras.map((e) => `<span>${e}</span>`).join('')}</div>` : ''}
       ${paths}
       ${this.renderForge(run, tower)}
       ${
-        aura
+        aura || melee
           ? ''
           : `<div class="tower-panel__section">Cible</div>
       <div class="chips">${modes}</div>`

@@ -28,6 +28,16 @@ export interface EnemyDef {
   readonly castleDamage: number;
   /** Gold earned when killed. */
   readonly gold: number;
+  /**
+   * Melee hit against a blocking soldier (Barracks, Phase 14): damage per hit before the
+   * soldier's armor, and seconds between hits (default SOLDIERS.enemyMeleeEvery).
+   */
+  readonly melee: { readonly damage: number; readonly every?: number };
+  /**
+   * Seconds a soldier can hold this enemy before it breaks free (bosses); 0 = can't be blocked
+   * at all (the Ram goes through). Undefined = held as long as the soldier stands.
+   */
+  readonly maxBlock?: number;
   /** Budget cost in the wave generator (0 = never picked by the generator). */
   readonly cost: number;
   /** First wave where the generator may use it. */
@@ -77,6 +87,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 0,
     castleDamage: 1,
     gold: 3,
+    melee: { damage: 3 },
     cost: 1,
     fromWave: 1,
   },
@@ -87,6 +98,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 0,
     castleDamage: 1,
     gold: 5,
+    melee: { damage: 5, every: 0.8 },
     cost: 2,
     fromWave: 3,
   },
@@ -97,6 +109,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 3,
     castleDamage: 2,
     gold: 6,
+    melee: { damage: 9 },
     cost: 3,
     fromWave: 4,
   },
@@ -107,6 +120,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 0,
     castleDamage: 2,
     gold: 8,
+    melee: { damage: 4 },
     cost: 4,
     fromWave: 6,
     heal: { perSecond: 5, radius: 2 },
@@ -118,6 +132,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 5,
     castleDamage: 5,
     gold: 20,
+    melee: { damage: 24, every: 1.5 },
     cost: 10,
     fromWave: 8,
     regenPerSecond: 0.02,
@@ -130,6 +145,8 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 6,
     castleDamage: 10,
     gold: 150,
+    melee: { damage: 45, every: 1.2 },
+    maxBlock: 3,
     cost: 0,
     fromWave: 10,
     enrage: { belowHpFraction: 0.5, speedMult: 1.5 },
@@ -144,6 +161,8 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 0,
     castleDamage: 0,
     gold: 0,
+    melee: { damage: 2 },
+    maxBlock: 1.5,
     cost: 0,
     fromWave: 2,
     treasurer: true,
@@ -156,6 +175,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 0,
     castleDamage: 1,
     gold: 5,
+    melee: { damage: 3 },
     cost: 2,
     fromWave: 3,
     jump: { every: 3, cells: 2, duration: 0.4 },
@@ -168,6 +188,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 0,
     castleDamage: 2,
     gold: 9,
+    melee: { damage: 5 },
     cost: 5,
     fromWave: 6,
     heal: { perSecond: 3, radius: 2 },
@@ -180,6 +201,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 3,
     castleDamage: 4,
     gold: 18,
+    melee: { damage: 18, every: 1.4 },
     cost: 9,
     fromWave: 9,
     regenPerSecond: 0.018,
@@ -192,6 +214,8 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 4,
     castleDamage: 10,
     gold: 150,
+    melee: { damage: 50, every: 1.5 },
+    maxBlock: 3,
     cost: 0,
     fromWave: 20,
     regenPerSecond: 0.025,
@@ -209,6 +233,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 5,
     castleDamage: 2,
     gold: 8,
+    melee: { damage: 11 },
     cost: 4,
     fromWave: 6,
     resist: { fire: 0.5 },
@@ -220,6 +245,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 2,
     castleDamage: 2,
     gold: 9,
+    melee: { damage: 6 },
     cost: 5,
     fromWave: 7,
     speedAura: { radius: 2, mult: 1.35 },
@@ -231,6 +257,8 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 6,
     castleDamage: 5,
     gold: 22,
+    melee: { damage: 30, every: 1.5 },
+    maxBlock: 0,
     cost: 10,
     fromWave: 11,
     stunImmune: true,
@@ -244,6 +272,8 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     armor: 7,
     castleDamage: 10,
     gold: 150,
+    melee: { damage: 55, every: 1.2 },
+    maxBlock: 3,
     cost: 0,
     fromWave: 20,
     enrage: { belowHpFraction: 0.5, speedMult: 1.4 },

@@ -4383,7 +4383,7 @@ kbd {
    -------------------------------------------------------------------------- */
 
 .tower-choice .card-picker__panel {
-  max-width: min(1120px, calc(100vw - 24px));
+  max-width: min(1300px, calc(100vw - 24px));
 }
 
 .tower-choice .card-picker__title {
@@ -4397,11 +4397,12 @@ kbd {
 }
 
 .tower-choice__cards {
-  gap: 14px;
+  gap: 12px;
 }
 
+/* 7 towers (Phase 14): one row on a desktop screen. */
 .tower-choice__card {
-  width: 168px;
+  width: 152px;
   min-height: 0;
   padding: 12px 12px 14px;
 }
@@ -4581,4 +4582,45 @@ kbd {
   .hud__top {
     max-width: calc(100% - 470px);
   }
+}
+
+/* Barracks soldiers (Phase 14) */
+.soldier-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.soldier-chip {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: linear-gradient(
+      90deg,
+      rgba(80, 140, 230, 0.45) var(--hp, 100%),
+      rgba(0, 0, 0, 0.25) 0
+    )
+    no-repeat;
+  box-shadow: inset 0 0 0 1px rgba(111, 168, 255, 0.45);
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.soldier-chip.is-dead {
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(239, 90, 70, 0.4);
+  color: var(--ink-dim);
+}
+
+.tower-panel__hint {
+  margin-top: 5px;
+  color: var(--ink-faint);
+  font-size: 11px;
+  font-style: italic;
+}
+
+.tower-choice__bonus {
+  margin: 10px 0 0;
+  color: var(--gold-hi);
+  font-size: 14px;
 }

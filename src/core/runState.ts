@@ -85,10 +85,23 @@ import type { WorldMap } from './map/worldMap';
 import { createRunRng, normalizeSeed, RNG_STREAMS, type RunRng } from './rng';
 import { cloneData, restoreMap, snapshotMap, type RunSnapshot } from './save';
 import {
+  findRallyPoint,
+  isValidRally,
+  releaseAll,
+  resetSoldiers,
+  reviveSoldiers,
+  syncSoldiers,
+  updateSoldiers,
+  type Soldier,
+  type SoldierWorld,
+} from './soldiers';
+import {
+  computeStats,
   createTower,
   poisonDps,
   selectTargets,
   sellValue,
+  startingGoldBonus,
   towerStats,
   upgradeBlock,
   upgradeCost,
@@ -125,7 +138,9 @@ type HitEffects = Pick<
 export type GamePhase = 'prep' | 'wave' | 'victory' | 'defeat';
 
 export type PlaceError =
-  'gameOver' | 'locked' | 'noCell' | 'path' | 'blocked' | 'occupied' | 'gold';
+  'gameOver' | 'locked' | 'noCell' | 'path' | 'blocked' | 'occupied' | 'gold' | 'noPath';
+/** Moving a barracks' rally point: not a barracks, or not a path cell within its range. */
+export type RallyError = 'gameOver' | 'noTower' | 'notBarracks' | 'badCell';
 export type ClearError = 'gameOver' | 'noDecor' | 'notClearable' | 'gold';
 export type UpgradeError = 'gameOver' | 'noTower' | 'max' | 'locked' | 'gold';
 
@@ -362,6 +377,11 @@ export class Run {
   readonly enemies: Enemy[] = [];
   readonly towers: Tower[] = [];
   readonly projectiles: Projectile[] = [];
+  /**
+   * Soldiers of the barracks (Phase 14). Not saved: between two waves they are all at their
+   * post with full health, so they are rebuilt from the towers on a resume.
+   */
+  readonly soldiers: Soldier[] = [];
 
   /** Seconds since the current wave started. */
   waveTime = 0;
@@ -393,6 +413,7 @@ export class Run {
     } else {
       for (const t of towers) this.unlockedTowers.add(t);
       this.startingTowers = [...towers];
+      this.gold += startingGoldBonus(towers);
     }
     this.applyPerks();
     this.prepareNextWave();
@@ -519,9 +540,11 @@ export class Run {
     Object.assign(run.stats, snap.stats);
     run.nextWave = snap.nextWave;
     for (const tower of snap.towers) {
+      tower.rally ??= null;
       run.towers.push(tower);
       run.towersByCell.set(`${tower.x},${tower.z}`, tower);
     }
+    for (const tower of run.towers) syncSoldiers(run.soldiers, tower, run.statsOf(tower), true);
     run.projectiles.push(...snap.projectiles);
     run.nextId = snap.nextId;
     for (const name of RNG_STREAMS) run.rng[name].setState(snap.rng[name]);
@@ -595,6 +618,8 @@ export class Run {
     this.towerChoice = null;
     for (const t of types) this.unlockedTowers.add(t);
     this.startingTowers = [...types];
+    const bonus = startingGoldBonus(types);
+    if (bonus > 0) this.addGold(bonus);
     this.events.emit('startingTowersChosen', { types: [...types] });
     return null;
   }
@@ -749,6 +774,47 @@ export class Run {
     if (isBlocked(cell)) return 'blocked';
     if (this.towerAt(x, z)) return 'occupied';
     if (this.gold < this.towerPrice(type)) return 'gold';
+    if (TOWERS[type].attack === 'melee' && !this.rallyFor(type, x, z, cell.h)) return 'noPath';
+    return null;
+  }
+
+  /** Default rally point of a barracks built at (x, z): the nearest path cell in range. */
+  private rallyFor(type: TowerId, x: number, z: number, h: number): GridPoint | null {
+    const range = computeStats(type, [0, 0], h, this.towerBonuses[type]).range;
+    return findRallyPoint(this.map.cellList, x, z, range);
+  }
+
+  /** Soldiers of one barracks. */
+  soldiersOf(towerId: number): Soldier[] {
+    return this.soldiers.filter((s) => s.towerId === towerId);
+  }
+
+  /** Adds the soldiers a barracks is missing (new barracks, Garrison upgrade). */
+  private syncBarracks(tower: Tower): void {
+    if (!tower.rally) return;
+    for (const s of syncSoldiers(this.soldiers, tower, this.statsOf(tower))) {
+      this.events.emit('soldierSpawned', { id: s.id, towerId: tower.id, x: s.x, z: s.z });
+    }
+  }
+
+  checkRallyPoint(towerId: number, x: number, z: number): RallyError | null {
+    if (this.isOver) return 'gameOver';
+    const tower = this.towerById(towerId);
+    if (!tower) return 'noTower';
+    if (!tower.rally) return 'notBarracks';
+    const range = this.statsOf(tower).range;
+    if (!isValidRally(this.map.getCell(x, z), tower.x, tower.z, range)) return 'badCell';
+    return null;
+  }
+
+  /** Moves a barracks' rally point to a path cell within its range (free, at any time). */
+  setRallyPoint(towerId: number, x: number, z: number): RallyError | null {
+    const error = this.checkRallyPoint(towerId, x, z);
+    if (error) return error;
+    const tower = this.towerById(towerId) as Tower;
+    releaseAll(this.soldiersOf(tower.id), this.enemies);
+    tower.rally = { x, z };
+    this.events.emit('rallyMoved', { towerId, x, z });
     return null;
   }
 
@@ -759,11 +825,13 @@ export class Run {
     const tower = createTower(this.nextId++, type, x, z, h);
     const price = this.towerPrice(type);
     tower.invested = price;
+    if (TOWERS[type].attack === 'melee') tower.rally = this.rallyFor(type, x, z, h);
     this.towers.push(tower);
     this.towersByCell.set(`${x},${z}`, tower);
     this.addGold(-price);
     this.noteBuildAction();
     this.events.emit('towerPlaced', { id: tower.id, type, x, z });
+    this.syncBarracks(tower);
     return tower;
   }
 
@@ -788,6 +856,7 @@ export class Run {
     this.addGold(-cost);
     this.noteBuildAction();
     this.events.emit('towerUpgraded', { id: tower.id, path, level: tower.levels[path] });
+    this.syncBarracks(tower);
     return null;
   }
 
@@ -796,6 +865,11 @@ export class Run {
     const tower = this.towers[index];
     if (!tower || this.isOver) return 0;
     const refund = sellValue(tower);
+    const soldiers = this.soldiersOf(tower.id);
+    releaseAll(soldiers, this.enemies);
+    for (let i = this.soldiers.length - 1; i >= 0; i--) {
+      if (this.soldiers[i]?.towerId === tower.id) this.soldiers.splice(i, 1);
+    }
     this.towers.splice(index, 1);
     this.towersByCell.delete(`${tower.x},${tower.z}`);
     if (this.pendingRoll?.towerId === tower.id) this.pendingRoll = null;
@@ -825,6 +899,7 @@ export class Run {
     this.manaReserve = MANA.reserve;
     this.waveManaEfficiency = 1;
     this.manaShortageAnnounced = false;
+    resetSoldiers(this.soldiers, this.towers);
     this.schedule = buildSpawnSchedule(
       this.nextWave,
       this.spawnPoints().length,
@@ -1454,6 +1529,7 @@ export class Run {
     this.applyLava();
     this.applyPoisonClouds();
     this.applyDamageOverTime(dt);
+    updateSoldiers(this.soldiers, this.soldierWorld(), dt);
     this.moveEnemies(dt);
     if (this.isOver) return;
     this.updateTowers(dt);
@@ -1765,7 +1841,9 @@ export class Run {
 
   private updateTowers(dt: number): void {
     for (const t of this.towers) {
-      if (TOWERS[t.type].attack === 'aura') continue; // poison clouds: applyPoisonClouds
+      const attack = TOWERS[t.type].attack;
+      // Poison clouds: applyPoisonClouds; barracks: their soldiers fight (updateSoldiers).
+      if (attack === 'aura' || attack === 'melee') continue;
       t.cooldown = Math.max(0, t.cooldown - dt);
       if (t.cooldown > 0) continue;
       const stats = this.statsOf(t);
@@ -1893,6 +1971,26 @@ export class Run {
     }
     this.events.emit('enemyDamaged', { id: e.id, x: e.x, z: e.z, amount: dmg, crit });
     this.dealDamage(e, dmg, towerId);
+  }
+
+  /** What the soldiers see of the run and how their actions come back (core/soldiers.ts). */
+  private soldierWorld(): SoldierWorld {
+    return {
+      towers: this.towers,
+      enemies: this.enemies,
+      wave: this.wave,
+      inWave: this.phase === 'wave',
+      statsOf: (t) => this.statsOf(t),
+      strike: (s, e, tower, stats) => {
+        this.events.emit('soldierStrike', { id: s.id, enemyId: e.id, x: e.x, z: e.z });
+        this.hitEnemy(e, stats.damage, tower.id, stats);
+      },
+      soldierSpawned: (s) =>
+        this.events.emit('soldierSpawned', { id: s.id, towerId: s.towerId, x: s.x, z: s.z }),
+      soldierDied: (s) =>
+        this.events.emit('soldierDied', { id: s.id, towerId: s.towerId, x: s.x, z: s.z }),
+      enemyBrokeFree: (e) => this.events.emit('enemyBrokeFree', { id: e.id, x: e.x, z: e.z }),
+    };
   }
 
   private updateProjectiles(dt: number): void {
@@ -2031,6 +2129,9 @@ export class Run {
   /** After a wave: back to the preparation, with the tile / card choices and the next wave. */
   private beginPrep(): void {
     this.phase = 'prep';
+    for (const s of reviveSoldiers(this.soldiers, this.towers)) {
+      this.events.emit('soldierSpawned', { id: s.id, towerId: s.towerId, x: s.x, z: s.z });
+    }
     // Grow the map before generating the next wave: new portals raise its budget.
     if (this.wave % TILE_DECK.expandEvery === 0) {
       if (this.expansion === 'random') this.expandMap();

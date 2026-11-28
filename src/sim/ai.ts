@@ -11,7 +11,8 @@
  *   spin when it has gold to spare.
  */
 import { availableBets, evaluateBet, type BetOffer, type BetStatus } from '../core/bets';
-import { isPathKind } from '../core/map/grid';
+import { isPathKind, type GridPoint } from '../core/map/grid';
+import { findRallyPoint } from '../core/soldiers';
 import type { Run } from '../core/runState';
 import {
   isMagicTower,
@@ -22,7 +23,7 @@ import {
   mineUpgradeCost,
 } from '../core/mana';
 import { MINE } from '../data/tiles';
-import { towerStats, upgradeBlock, type PathIndex, type Tower } from '../core/towers';
+import { computeStats, towerStats, upgradeBlock, type PathIndex, type Tower } from '../core/towers';
 import { buildSpawnSchedule, isBossWave } from '../core/waves';
 import { BET_RULES, BETS, type BetId } from '../data/bets';
 import type { CardId } from '../data/cards';
@@ -47,8 +48,11 @@ const MAIN_PATH = SIM_AI.mainPath;
  */
 function towerOrder(run: Run): TowerId[] {
   // Strong direct damage first (cheapest first: it is built most), then the support towers.
+  // A barracks comes right after the main damage tower: it holds the enemies in its fire.
   const rank = (t: TowerId) => (TOWERS[t].directDamage ? 0 : 1e6) + TOWERS[t].cost;
   const start = [...run.startingTowers].sort((a, b) => rank(a) - rank(b));
+  const barracks = start.indexOf('barracks');
+  if (barracks > 1) start.splice(1, 0, ...start.splice(barracks, 1));
   return [...start, ...[...run.unlockedTowers].filter((t) => !start.includes(t))];
 }
 
@@ -104,6 +108,50 @@ export function bestCells(run: Run, range = 3.5): { x: number; z: number }[] {
     .map((e) => e.c);
 }
 
+/** True for a path cell where the path turns (its two path neighbours are not in line). */
+function isBend(run: Run, p: GridPoint): boolean {
+  const n = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ].filter(([dx, dz]) => {
+    const c = run.map.getCell(p.x + dx!, p.z + dz!);
+    return c !== undefined && isPathKind(c.kind);
+  });
+  return n.length === 2 && n[0]![0] !== -n[1]![0]! && n[0]![1] !== -n[1]![1]!;
+}
+
+/**
+ * Where the AI puts a barracks: a buildable cell whose rally point (nearest path cell) is on
+ * a bend, covered by many of its towers, away from the other barracks and not right at the
+ * castle (enemies must be stopped before they arrive). Best first.
+ */
+export function barracksCells(run: Run): { x: number; z: number }[] {
+  const rules = SIM_AI.barracks;
+  const others = run.towers.filter((t) => t.rally).map((t) => t.rally as GridPoint);
+  const castle = run.map.castle;
+  const scored: { x: number; z: number; score: number }[] = [];
+  for (const c of run.map.cellList) {
+    if (run.checkPlacement('barracks', c.x, c.z) !== null) continue;
+    const rally = findRallyPoint(
+      run.map.cellList,
+      c.x,
+      c.z,
+      computeStats('barracks', [0, 0], c.h).range,
+    );
+    if (!rally) continue;
+    if (Math.hypot(rally.x - castle.x, rally.z - castle.z) < rules.minCastleDistance) continue;
+    if (others.some((o) => Math.hypot(o.x - rally.x, o.z - rally.z) < rules.minSpacing)) continue;
+    const covered = run.towers.filter(
+      (t) => !t.rally && Math.hypot(t.x - rally.x, t.z - rally.z) <= TOWERS[t.type].range,
+    ).length;
+    const score = (isBend(run, rally) ? rules.bendBonus : 0) + covered;
+    scored.push({ x: c.x, z: c.z, score });
+  }
+  return scored.sort((a, b) => b.score - a.score || a.x - b.x || a.z - b.z);
+}
+
 /** Towers the AI wants before it starts upgrading (it saves gold for them). */
 function wantedTowers(run: Run): number {
   return 2 + Math.floor(run.wave / 2);
@@ -118,12 +166,12 @@ export function isSavingForTower(run: Run, maxTowers = SIM_AI.maxTowers): boolea
 export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void {
   for (let guard = 0; guard < 100; guard++) {
     let nextType = plannedTower(run);
-    // Can't afford the planned tower: the cheapest starting tower now beats waiting.
+    // Can't afford the planned tower: the cheapest starting damage tower now beats waiting
+    // (a support tower alone does not hold the first waves: then it saves instead).
     if (nextType && run.gold < run.towerPrice(nextType) && run.towers.length < 2) {
-      nextType = towerOrder(run).reduce(
-        (best, t) => (run.towerPrice(t) < run.towerPrice(best) ? t : best),
-        nextType,
-      );
+      nextType = towerOrder(run)
+        .filter((t) => TOWERS[t].directDamage || !TOWERS[nextType!].directDamage)
+        .reduce((best, t) => (run.towerPrice(t) < run.towerPrice(best) ? t : best), nextType);
     }
     const buildCost =
       nextType && run.towers.length < maxTowers ? run.towerPrice(nextType) : Infinity;
@@ -135,7 +183,8 @@ export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void 
         if (path !== MAIN_PATH[t.type] && t.levels[path] >= 1) continue;
         const cost = run.upgradePrice(t, path);
         // Support towers (slow, poison...) get their upgrades last.
-        const weight = TOWERS[t.type].directDamage ? 1 : SIM_AI.supportUpgradeCostMult;
+        const holds = TOWERS[t.type].directDamage || TOWERS[t.type].attack === 'melee';
+        const weight = holds ? 1 : SIM_AI.supportUpgradeCostMult;
         if (!bestUpgrade || cost * weight < bestUpgrade.cost * bestUpgrade.weight) {
           bestUpgrade = { id: t.id, path, cost, weight };
         }
@@ -152,9 +201,10 @@ export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void 
         : Infinity;
     if (nextType && buildCost <= upgradeCostValue && run.gold >= buildCost) {
       const range = TOWERS[nextType].range;
-      const spot = bestCells(run, range).find(
-        (c) => run.checkPlacement(nextType, c.x, c.z) === null,
-      );
+      const spot =
+        nextType === 'barracks'
+          ? barracksCells(run)[0]
+          : bestCells(run, range).find((c) => run.checkPlacement(nextType, c.x, c.z) === null);
       if (spot) {
         run.placeTower(nextType, spot.x, spot.z);
         continue;
@@ -256,11 +306,16 @@ function resistedInBiome(run: Run, type: TowerId): boolean {
  */
 export function maybeBuyUnlock(run: Run): void {
   const rules = SIM_AI.unlock;
+  // Without a cheap damage tower, the Crossbow is the first buy (cheap towers fill the map).
+  const cheap = run.startingTowers.some(
+    (t) => TOWERS[t].directDamage && TOWERS[t].cost <= TOWERS.crossbow.cost,
+  );
   if (run.wave < rules.fromWave || run.unlocksBought >= rules.max) return;
   if (isSavingForTower(run)) return;
-  const type = SIM_AI.unlockPreference.find(
-    (t) => !run.unlockedTowers.has(t) && !resistedInBiome(run, t),
-  );
+  const preference = cheap
+    ? SIM_AI.unlockPreference
+    : (['crossbow', ...SIM_AI.unlockPreference] as const);
+  const type = preference.find((t) => !run.unlockedTowers.has(t) && !resistedInBiome(run, t));
   if (!type) return;
   if (run.gold < run.unlockPrice() + rules.goldReserve) return;
   run.buyTowerUnlock(type);

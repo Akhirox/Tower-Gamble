@@ -136,6 +136,11 @@ function towersTab(): string {
     if (t.slow) extras.push(stat('Ralentit', `${pct(t.slow)} · ${num(t.slowDuration ?? 0)} s`));
     if (t.burnDps) extras.push(stat('Brûlure', `${t.burnDps}/s · ${num(t.burnDuration ?? 0)} s`));
     if (t.healReduction) extras.push(stat('Soins reçus', `−${pct(t.healReduction)}`));
+    if (t.soldiers) {
+      extras.push(stat('Soldats', `${t.soldiers.count}`));
+      extras.push(stat('PV / armure', `${t.soldiers.hp} · ${t.soldiers.armor}`));
+      extras.push(stat('Retour', `${num(t.soldiers.respawn)} s`));
+    }
     extras.push(
       stat(
         'Mana',
@@ -170,11 +175,12 @@ function towersTab(): string {
       ],
       body: `
         <p class="codex-desc">${t.description}</p>
+        ${t.attack === 'melee' ? `<p class="codex-note">:swords: ${HELP.barracks}</p>` : ''}
         <div class="codex-stats">
           ${stat('Coût', `:coin: ${t.cost}`)}
           ${t.attack === 'aura' ? stat('Dégâts / s', num(t.damage * t.fireRate)) : stat('Dégâts', t.damage)}
-          ${t.attack === 'aura' ? '' : stat('Tirs / s', num(t.fireRate))}
-          ${stat('Portée', `${num(t.range)} cases`)}
+          ${t.attack === 'aura' ? '' : stat(t.attack === 'melee' ? 'Coups / s' : 'Tirs / s', num(t.fireRate))}
+          ${stat(t.attack === 'melee' ? 'Ralliement' : 'Portée', `${num(t.range)} cases`)}
           ${extras.join('')}
         </div>
         <div class="codex-paths">${paths}</div>

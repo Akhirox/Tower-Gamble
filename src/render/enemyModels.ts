@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { EnemyId } from '../data/enemies';
 import { ENEMY_ANIM, ENEMY_COLORS, ENEMY_GLOW, GAITS, type Gait } from '../data/enemyLook';
 import { COLORS } from '../data/render';
+import { SOLDIER_LOOK } from '../data/soldierLook';
 
 /**
  * Low-poly articulated enemy models made of primitives. Each model faces +Z and stands on
@@ -905,4 +906,90 @@ export function createEnemyModel(type: EnemyId): EnemyModel {
   const skin = new THREE.MeshLambertMaterial({ color: SKIN_COLORS[type] });
   const { group, animate } = BUILDERS[type](skin);
   return { body: group, skin, animate };
+}
+
+// ---------------------------------------------------------------------------
+// Barracks soldier (Phase 14): a human in a blue tabard, steel helmet, sword and shield.
+// Same biped rig as the enemies; the sword arm plays a swing on top of the walk.
+// ---------------------------------------------------------------------------
+
+export interface SoldierModel {
+  readonly body: THREE.Group;
+  /** Tinted when hurt / dying. */
+  readonly skin: THREE.MeshLambertMaterial;
+  /** `swing` = 1 at the start of a sword blow, falling to 0 at its end (0 = no blow). */
+  animate(pose: EnemyPose, swing: number): void;
+}
+
+export function createSoldierModel(): SoldierModel {
+  const c = SOLDIER_LOOK.colors;
+  const skin = new THREE.MeshLambertMaterial({ color: c.skin });
+  const group = new THREE.Group();
+  const hips = pivot(group);
+  const legs = SIDES.map((side) => {
+    const leg = pivot(hips, side * 0.08, 0.24, 0);
+    part(leg, capsule(0.045, 0.1), mat(c.pants), 0, -0.1, 0);
+    part(leg, box(0.09, 0.07, 0.14), mat(c.boot), 0, -0.21, 0.02);
+    return leg;
+  });
+  const torso = pivot(hips, 0, 0.24, 0);
+  part(torso, taper(0.13, 0.15, 0.26, 8), mat(c.mail), 0, 0.13, 0);
+  // Tabard front and back with a golden cross.
+  part(torso, box(0.2, 0.3, 0.03), mat(c.tabard), 0, 0.1, 0.14);
+  part(torso, box(0.2, 0.3, 0.03), mat(c.tabard), 0, 0.1, -0.14);
+  part(torso, box(0.04, 0.16, 0.012), mat(c.trim), 0, 0.15, 0.158);
+  part(torso, box(0.12, 0.035, 0.012), mat(c.trim), 0, 0.18, 0.158);
+  part(torso, taper(0.155, 0.155, 0.04, 8), mat(c.leather), 0, 0.0, 0);
+
+  const head = pivot(torso, 0, 0.27, 0.01);
+  part(head, sphere(0.1), skin, 0, 0.09, 0);
+  eyes(head, 0.1, 0.085, 0.04, 0.018);
+  // Helmet: steel dome, rim, nose guard and a red plume.
+  part(head, sphere(0.112, 8, 5), mat(c.steel), 0, 0.13, -0.005).scale.set(1, 0.85, 1);
+  part(head, taper(0.12, 0.12, 0.03, 8), mat(c.steelDark), 0, 0.12, 0);
+  part(head, box(0.02, 0.07, 0.02), mat(c.steelDark), 0, 0.09, 0.105);
+  part(head, box(0.025, 0.06, 0.12), mat(c.plume), 0, 0.235, -0.01);
+
+  const arms = SIDES.map((side) => {
+    const arm = pivot(torso, side * 0.17, 0.22, 0);
+    arm.rotation.z = side * 0.08;
+    part(arm, sphere(0.06, 7, 5), mat(c.steel), 0, 0.005, 0).scale.set(1.1, 0.8, 1.1);
+    part(arm, capsule(0.038, 0.1), mat(c.mail), 0, -0.09, 0);
+    part(arm, sphere(0.045, 6, 5), mat(c.leather), 0, -0.18, 0);
+    return arm;
+  });
+  // Sword in the right hand (pointing forward when the arm hangs down).
+  const sword = arms[0]!;
+  part(sword, box(0.03, 0.025, 0.08), mat(c.leather), 0, -0.19, 0.03);
+  part(sword, box(0.12, 0.02, 0.025), mat(c.trim), 0, -0.19, 0.075);
+  part(sword, box(0.035, 0.012, 0.3), mat(c.steel), 0, -0.19, 0.235);
+  // Round shield on the left forearm, facing forward.
+  const shield = arms[1]!;
+  const disc = part(shield, cyl(0.15, 0.03, 10), mat(c.shield), 0.02, -0.14, 0.09);
+  disc.rotation.x = Math.PI / 2;
+  const rim = part(shield, taper(0.155, 0.155, 0.02, 10), mat(c.shieldRim), 0.02, -0.14, 0.085);
+  rim.rotation.x = Math.PI / 2;
+  part(shield, sphere(0.04, 6, 4), mat(c.trim), 0.02, -0.14, 0.11).scale.z = 0.6;
+
+  const rig = biped(hips, torso, head, legs, arms, GAITS.medium);
+  rig.armRest[0] = SOLDIER_LOOK.guardSword;
+  rig.armRest[1] = SOLDIER_LOOK.guardShield;
+  rig.armSwing[1] = 0.2;
+  return {
+    body: group,
+    skin,
+    animate: (p, swing) => {
+      animateBiped(rig, p);
+      if (swing <= 0) return;
+      // Raise fast (first 30 %), then strike down.
+      const t = 1 - swing;
+      const raised = SOLDIER_LOOK.swingRaised;
+      const struck = SOLDIER_LOOK.swingStruck;
+      rig.arms[0]!.rotation.x =
+        t < 0.3
+          ? SOLDIER_LOOK.guardSword + (raised - SOLDIER_LOOK.guardSword) * (t / 0.3)
+          : raised + (struck - raised) * ((t - 0.3) / 0.7);
+      rig.torso.rotation.y = Math.sin(t * Math.PI) * 0.25;
+    },
+  };
 }

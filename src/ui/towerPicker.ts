@@ -1,5 +1,5 @@
 import type { Run } from '../core/runState';
-import { lacksDirectDamage } from '../core/towers';
+import { lacksDirectDamage, startingGoldBonus } from '../core/towers';
 import { ALL_TOWERS, TOWERS, TOWER_UNLOCK, type TowerId } from '../data/towers';
 import { towerPortrait } from '../render/portraits';
 import { PickerExit } from './cardPicker';
@@ -68,6 +68,7 @@ export class TowerPicker {
   private render(): void {
     const full = this.selected.length === this.count;
     const warn = full && lacksDirectDamage(this.selected);
+    const bonus = full ? startingGoldBonus(this.selected) : 0;
     const cards = ALL_TOWERS.map((id, i) => {
       const t = TOWERS[id];
       const on = this.selected.includes(id);
@@ -86,6 +87,7 @@ export class TowerPicker {
         <h2 class="card-picker__title">Choisissez ${this.count} tours de départ</h2>
         <p class="tower-choice__hint">Les autres tours pourront être débloquées pendant la partie (:unlock: ${this.visibleRun?.unlockPrice() ?? TOWER_UNLOCK.basePrice} or, puis +${TOWER_UNLOCK.priceStep} à chaque déblocage).</p>
         <div class="card-picker__cards tower-choice__cards">${cards}</div>
+        <p class="tower-choice__bonus" ${bonus > 0 ? '' : 'hidden'}>:coin: Prime de départ : +${bonus} or (de quoi construire 2 exemplaires de votre tour de dégâts la moins chère).</p>
         <p class="tower-choice__warn" ${warn ? '' : 'hidden'}>Attention : aucune de ces tours n’inflige de gros dégâts directs : la partie risque d’être difficile.</p>
         <button type="button" class="btn btn--primary tower-choice__go" data-action="confirm" ${full ? '' : 'disabled'}>
           ${full ? 'Commencer :play:' : `Encore ${this.count - this.selected.length} à choisir`}

@@ -7,10 +7,12 @@ import {
 } from '../data/towers';
 import { FORGE, type ForgeStat } from '../data/forge';
 import { MAP } from '../data/map';
+import { ECONOMY } from '../data/economy';
 import type { DamageType } from '../data/enemies';
 import type { TowerBonus } from './cards';
 import { emptyForgeSlots, forgeBonuses, type ForgeSlots } from './forge';
 import { remainingDistance, type Enemy } from './enemies';
+import type { GridPoint } from './map/grid';
 
 export type PathIndex = 0 | 1;
 
@@ -36,6 +38,8 @@ export interface Tower {
   forge: ForgeSlots;
   /** Forge rolls in a row without Rare or better (pity). */
   forgePity: number;
+  /** Barracks: the path cell where its soldiers stand (null for the other towers). */
+  rally: GridPoint | null;
 }
 
 /** Final stats of a tower once its upgrades are applied. */
@@ -70,6 +74,11 @@ export interface TowerStats {
   readonly healReduction: number;
   /** Chance (0..1) that a hit deals FORGE.critMultiplier times the damage. */
   readonly critChance: number;
+  /** Barracks: number of soldiers, their HP, armor and respawn delay (0 for other towers). */
+  readonly soldierCount: number;
+  readonly soldierHp: number;
+  readonly soldierArmor: number;
+  readonly respawnTime: number;
 }
 
 export function createTower(id: number, type: TowerId, x: number, z: number, h = 0): Tower {
@@ -88,6 +97,7 @@ export function createTower(id: number, type: TowerId, x: number, z: number, h =
     forge: emptyForgeSlots(),
     forgePity: 0,
     targetMode: 'first',
+    rally: null,
   };
 }
 
@@ -118,6 +128,10 @@ export function computeStats(
   let slowDuration = def.slowDuration ?? 0;
   let freezeChance = 0;
   let healReduction = def.healReduction ?? 0;
+  let soldierCount = def.soldiers?.count ?? 0;
+  let soldierHp = def.soldiers?.hp ?? 0;
+  let soldierArmor = def.soldiers?.armor ?? 0;
+  let respawnMult = 1;
   def.paths.forEach((path, i) => {
     const level = levels[i] ?? 0;
     if (level <= 0) return;
@@ -141,6 +155,10 @@ export function computeStats(
     slowDuration += m.slowDuration ?? 0;
     freezeChance = Math.max(freezeChance, m.freezeChance ?? 0);
     healReduction = Math.max(healReduction, m.healReduction ?? 0);
+    soldierCount += m.soldiers ?? 0;
+    soldierHp += m.soldierHp ?? 0;
+    soldierArmor += m.soldierArmor ?? 0;
+    respawnMult *= m.respawnMult ?? 1;
   });
   return {
     damage: damage * (bonus?.damageMult ?? 1) * (1 + (forge?.damage ?? 0)),
@@ -174,6 +192,10 @@ export function computeStats(
     slowDuration,
     freezeChance,
     healReduction,
+    soldierCount,
+    soldierHp,
+    soldierArmor,
+    respawnTime: (def.soldiers?.respawn ?? 0) * respawnMult,
   };
 }
 
@@ -272,6 +294,22 @@ export function selectTargets(
     (a, b) => rank(a) - rank(b) || targetScore(tower, a) - targetScore(tower, b) || a.id - b.id,
   );
   return candidates.slice(0, count);
+}
+
+/**
+ * Extra starting gold for these starting towers (ECONOMY.startBonus): what is missing to
+ * build `copies` of the cheapest one with strong direct damage (else of the cheapest one).
+ */
+export function startingGoldBonus(types: Iterable<TowerId>): number {
+  let direct = Infinity;
+  let any = Infinity;
+  for (const t of types) {
+    any = Math.min(any, TOWERS[t].cost);
+    if (TOWERS[t].directDamage) direct = Math.min(direct, TOWERS[t].cost);
+  }
+  const price = Number.isFinite(direct) ? direct : any;
+  if (!Number.isFinite(price)) return 0;
+  return Math.max(0, ECONOMY.startBonus.copies * price - ECONOMY.startingGold);
 }
 
 /** True when none of these towers deals strong direct damage (starting choice warning). */

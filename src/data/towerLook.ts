@@ -63,6 +63,11 @@ export const TOWER_LOOK = {
     venomEmissive: 0x2a8a10,
     bone: 0xe8e0c8,
     glass: 0xb8f0c0,
+    // Barracks: canvas tent, heraldic blue, steel weapons, packed earth yard
+    canvas: 0xe8dcc0,
+    barracksBlue: 0x2f5fb8,
+    steel: 0xc4cad2,
+    yard: 0x9a7a52,
     // Upgrade paths: banners and pips (path A red, path B blue, like the tower panel)
     pathA: 0xe05a4a,
     pathAEmissive: 0x3a0a05,

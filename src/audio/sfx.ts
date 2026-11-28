@@ -108,6 +108,36 @@ export class Sfx {
     this.tone(660, 0.2, 'triangle', 0.05, 620);
   }
 
+  /** Barracks: a sword striking (metallic clang, slightly random pitch). */
+  clang(): void {
+    if (!this.allow('clang')) return;
+    const f = 1900 + Math.random() * 500;
+    this.tone(f, 0.12, 'square', 0.035, f * 0.92);
+    this.tone(f * 1.48, 0.09, 'triangle', 0.03, f * 1.4);
+    this.noise(0.03, 6000, 0.05);
+  }
+
+  /** Barracks: a soldier falls (dull thud and a short low groan). */
+  soldierDown(): void {
+    if (!this.allow('soldierDown')) return;
+    this.noise(0.12, 600, 0.12);
+    this.tone(210, 0.22, 'sawtooth', 0.04, 120);
+  }
+
+  /** Barracks: a soldier comes back (two short bright notes). */
+  soldierUp(): void {
+    if (!this.allow('soldierUp')) return;
+    this.tone(660, 0.08, 'triangle', 0.04, 660);
+    this.tone(990, 0.1, 'triangle', 0.04, 990, 0.07);
+  }
+
+  /** A boss tears free from a soldier: a heavy shove. */
+  breakFree(): void {
+    if (!this.allow('breakFree')) return;
+    this.noise(0.2, 400, 0.2);
+    this.tone(110, 0.25, 'sine', 0.2, 60);
+  }
+
   /** A cannonball landing. */
   boom(): void {
     if (!this.allow('boom')) return;

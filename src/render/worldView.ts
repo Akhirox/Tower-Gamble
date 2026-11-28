@@ -20,6 +20,7 @@ import { PortalView } from './portalView';
 import { ProjectileViews } from './projectileViews';
 import { TerrainView } from './terrainView';
 import { RangeIndicator, TowerGhost, TowerViews } from './towerViews';
+import { SoldierViews } from './soldierViews';
 
 /** Everything drawn for one run. Reads the Run state; never changes it. */
 export class WorldView {
@@ -29,6 +30,7 @@ export class WorldView {
   private readonly portals: PortalView[] = [];
   private readonly towers: TowerViews;
   private readonly enemies: EnemyViews;
+  private readonly soldiers: SoldierViews;
 
   /** Group holding the enemy meshes (for hover picking). */
   get enemyGroup(): THREE.Object3D {
@@ -86,6 +88,7 @@ export class WorldView {
     if (exit) this.castle.rotation.y = Math.atan2(exit[0] ?? 0, exit[1] ?? 0);
     this.towers = new TowerViews(this.space, heightAt, (t) => run.statsOf(t).range);
     this.enemies = new EnemyViews(this.space);
+    this.soldiers = new SoldierViews(this.space, heightAt);
     this.projectiles = new ProjectileViews(this.space, heightAt);
     this.highlight = new CellHighlight(this.space);
     this.fx = new FxView(run.events, this.space, heightAt);
@@ -127,6 +130,7 @@ export class WorldView {
       this.castle,
       this.towers.group,
       this.enemies.group,
+      this.soldiers.group,
       this.projectiles.group,
       this.highlight.object,
       this.range.object,
@@ -206,6 +210,7 @@ export class WorldView {
     this.curses.update(dt);
     this.expansion.update(dt);
     this.enemies.sync(this.run.enemies, alpha, this.time, camera);
+    this.soldiers.sync(this.run.soldiers, this.run.towers, alpha, dt, camera);
     this.projectiles.sync(this.run.projectiles, alpha);
     this.fx.update(dt);
     this.bursts.update(dt);
@@ -266,6 +271,7 @@ export class WorldView {
     for (const p of this.portals) p.dispose();
     this.towers.dispose();
     this.enemies.dispose();
+    this.soldiers.dispose();
     this.projectiles.dispose();
     this.highlight.dispose();
     this.range.dispose();
