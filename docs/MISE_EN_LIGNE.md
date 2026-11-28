@@ -36,7 +36,7 @@ Ensuite, à chaque nouvelle version : dans GitHub Desktop, clique sur **Push ori
 
 Dans le tableur, chaque ligne est une partie. Colonnes utiles :
 
-- `result` : `victory`, `defeat` ou `abandon`.
+- `result` : `victory`, `defeat`, `abandon`, ou `endless` (fin d'une partie continuée en mode sans fin après sa victoire : cette partie a aussi envoyé sa ligne `victory`).
 - `wave` : vague atteinte. `biome` et `threat` : où et à quelle difficulté.
 - `minutes` : durée réelle de la partie. `fast_share` : part du temps passée en vitesse ×2 ou ×4.
 - `bets`, `bets_won`, `bets_net` : paris placés, gagnés, et bilan en or.

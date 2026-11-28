@@ -20,7 +20,7 @@ Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
 ## Débogage
 
 - En dev (`npm run dev`), la partie en cours est exposée dans la console du navigateur via `window.tdc` (`tdc.run`, `tdc.loop`…). Pratique pour avancer la simulation à la main : `tdc.run.tick(1/60)`. Choix des tours de départ sans le menu : `tdc.run.chooseStartingTowers(['crossbow', 'ice', 'fire'])`.
-- Touche F1 : panneau debug. Avec le panneau ouvert : `G` = +500 or, `K` = tuer tous les ennemis, `U` = débloquer les tours, `T` = ajouter une tuile, `P` = flèches « case suivante », `J` = +3 jetons et pierres, `O` = forcer le palier de forge, `B` = forcer les paris, `Y` = Trésorier, `L` = forcer le loot, `R` = +1 relique, `M` = forcer la Roue du Chaman, `N` = mana normal / à sec / illimité. `window.tdcCamera` donne accès à la caméra. `window.tdcMeta` = progression du Camp (ex. `tdcMeta.skulls = 500`).
+- Touche F1 : panneau debug. Avec le panneau ouvert : `G` = +500 or, `K` = tuer tous les ennemis, `U` = débloquer les tours, `T` = ajouter une tuile, `P` = flèches « case suivante », `J` = +3 jetons et pierres, `O` = forcer le palier de forge, `B` = forcer les paris, `Y` = Trésorier, `L` = forcer le loot, `R` = +1 relique, `M` = forcer la Roue du Chaman, `N` = mana normal / à sec / illimité, `V` = sauter à la prochaine vague de boss (20, puis 30, 40… en mode sans fin). `window.tdcCamera` donne accès à la caméra. `window.tdcMeta` = progression du Camp (ex. `tdcMeta.skulls = 500`). La partie en cours est sauvegardée entre les vagues dans `localStorage['tour-de-chance.run.v1']` (effacer la clé pour retirer « Reprendre la partie »).
 
 ## Règles d'architecture (non négociables)
 

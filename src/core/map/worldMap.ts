@@ -223,6 +223,35 @@ export class WorldMap {
     return { minX, maxX, minZ, maxZ };
   }
 
+  /** Exits already connected to a child tile (save: see core/save.ts). */
+  get connectedExits(): readonly string[] {
+    return [...this.connected];
+  }
+
+  /**
+   * Rebuilds a saved map as it was: tiles (in placement order), cells (with their decor,
+   * features and cleared trees) and connected exits. Draws nothing from the RNG.
+   */
+  static restore(
+    rng: RandomStream,
+    decorTable: DecorTable | undefined,
+    tiles: readonly PlacedTile[],
+    cells: readonly GridCell[],
+    connected: readonly string[],
+  ): WorldMap {
+    const map = new WorldMap(rng, decorTable);
+    for (const tile of [...tiles].sort((a, b) => a.index - b.index)) {
+      map.tiles.set(slotKey(tile.tx, tile.tz), tile);
+    }
+    for (const cell of cells) {
+      map.cells.set(cellKey(cell.x, cell.z), cell);
+      if (cell.kind === 'castle') map._castle = { x: cell.x, z: cell.z };
+    }
+    for (const key of connected) map.connected.add(key);
+    map.rebuildPathTree();
+    return map;
+  }
+
   private addTile(tx: number, tz: number, layout: TileLayout, meta: TileMeta): PlacedTile {
     const key = slotKey(tx, tz);
     if (this.tiles.has(key)) throw new Error(`Tile slot ${key} is already used`);

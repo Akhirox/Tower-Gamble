@@ -231,7 +231,13 @@ function biomesTab(): string {
         ${THREAT_LEVELS.map((t, i) => `<tr><td>${i}</td><td>${t.label}</td><td>×${num(t.skullMult)}</td></tr>`).join('')}
       </table>
     </article>`;
-  return biomes + threats;
+  const endless = `
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:infinity: Mode sans fin et sauvegarde</h3>
+      <p class="codex-desc">${HELP.endless}</p>
+      <p class="codex-desc">${HELP.save}</p>
+    </article>`;
+  return biomes + threats + endless;
 }
 
 function cellsTab(): string {

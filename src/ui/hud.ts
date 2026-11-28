@@ -3,6 +3,8 @@ import { BIOMES } from '../data/biomes';
 import { THREAT_LEVELS } from '../data/threat';
 import { HELP } from '../data/help';
 import { JUICE } from '../data/render';
+import { META } from '../data/meta';
+import { ENDLESS } from '../data/waves';
 import type { SkullLine } from '../core/meta';
 import type { GameOverResult } from '../core/events';
 import type { BetRecord } from '../core/runState';
@@ -35,6 +37,8 @@ export interface HudCallbacks {
   onReplaySeed(): void;
   onMenu(): void;
   onGrimoire(): void;
+  /** Victory screen: go on with the endless waves (Phase 13). */
+  onContinueEndless(): void;
 }
 
 export interface HudState {
@@ -62,6 +66,10 @@ export interface EndStats {
   chestsOpened: number;
   relics: readonly RelicId[];
   slots: { spins: number; goldSpent: number; goldWon: number; triples: number };
+  /** The run was in endless mode (it ended on a defeat past the last wave). */
+  endless: boolean;
+  /** Victory screen: the « Continuer (mode sans fin) » button is offered. */
+  canContinue: boolean;
 }
 
 /** Net gold won or lost on bets, e.g. "+120 :coin:". */
@@ -320,6 +328,21 @@ export class Hud {
     },
   ): void {
     const win = result === 'victory';
+    const subtitle = win
+      ? 'Le château tient bon. Les orcs rentrent bredouilles.'
+      : s.endless
+        ? `Le château est tombé à la vague ${s.wave} du mode sans fin.`
+        : 'Les gobelins ont envahi le château.';
+    const waveReached = s.endless
+      ? `${s.wave} · :infinity: sans fin`
+      : `${s.wave} / ${s.totalWaves}`;
+    const cap = META.endlessSkullCap;
+    const continueBlock = s.canContinue
+      ? `<div class="end__endless">
+          <button type="button" class="btn btn--primary" data-action="endless">:infinity: Continuer (mode sans fin)</button>
+          <p>Vagues ${s.totalWaves + 1}, ${s.totalWaves + 2}… de plus en plus dures, un boss toutes les ${ENDLESS.bossEvery} vagues. +${META.endlessSkullsPerWave} :skull: par vague (max ${cap} par partie).</p>
+        </div>`
+      : '';
     const kills = ALL_TOWERS.filter((t) => s.killsByTower[t] > 0 || s.towersBuilt.includes(t))
       .map((t) => `<li><span>Kills · ${TOWERS[t].name}</span><b>${s.killsByTower[t]}</b></li>`)
       .join('');
@@ -328,13 +351,10 @@ export class Hud {
       <div class="end__panel">
         <span class="end__crest" aria-hidden="true">${win ? ':victory:' : ':skull:'}</span>
         <h2 class="end__title">${win ? 'Victoire !' : 'Défaite…'}</h2>
-        <p class="end__subtitle">${
-          win
-            ? 'Le château tient bon. Les orcs rentrent bredouilles.'
-            : 'Les gobelins ont envahi le château.'
-        }</p>
+        <p class="end__subtitle">${subtitle}</p>
+        ${continueBlock}
         <ul class="end__stats">
-          <li><span>Vague atteinte</span><b>${s.wave} / ${s.totalWaves}</b></li>
+          <li><span>Vague atteinte</span><b>${waveReached}</b></li>
           <li><span>PV du château</span><b>${s.castleHp}</b></li>
           ${kills}
           <li><span>Or gagné</span><b>${s.goldEarned} :coin:</b></li>
@@ -364,6 +384,9 @@ export class Hud {
     this.end
       .querySelector('[data-action="menu"]')
       ?.addEventListener('click', () => this.cb.onMenu());
+    this.end
+      .querySelector('[data-action="endless"]')
+      ?.addEventListener('click', () => this.cb.onContinueEndless());
     // Stat rows slide in one after the other, and their numbers count up.
     this.end.querySelectorAll<HTMLElement>('.end__stats > li').forEach((li, i) => {
       li.style.setProperty('--i', String(i));
@@ -373,6 +396,11 @@ export class Hud {
     if (stats) countUp(stats, 800, 450);
     const total = this.end.querySelector('.end__skulls-total');
     if (total) countUp(total, 700, 950);
+  }
+
+  /** Closes the end screen (the run goes on in endless mode). */
+  hideEnd(): void {
+    this.end.hidden = true;
   }
 
   /** Small card describing the enemy under the mouse (or hides it). */
@@ -422,7 +450,10 @@ export class Hud {
       this.gold,
       run.lockedGold > 0 ? `${shown} · :lock: ${run.lockedGold}` : `${shown}`,
     );
-    this.setText(this.wave, `${run.displayWave} / ${run.totalWaves}`);
+    this.setText(
+      this.wave,
+      run.endless ? `${run.displayWave} · Sans fin` : `${run.displayWave} / ${run.totalWaves}`,
+    );
     const biomeKey = `${run.biome}|${run.threat.level}`;
     if (biomeKey !== this.biomeKey) {
       this.biomeKey = biomeKey;
@@ -540,7 +571,8 @@ export class Hud {
 [T] ajouter une tuile   [P] flèches du chemin
 [J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris
 [Y] Trésorier   [L] forcer le loot   [R] +1 relique   [M] forcer la Roue
-[N] mana normal / à sec / illimité (${run.debugMana})`,
+[N] mana normal / à sec / illimité (${run.debugMana})
+[V] sauter à la vague de boss suivante (20, puis 30, 40… en sans fin)`,
     );
   }
 

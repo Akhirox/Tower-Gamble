@@ -257,11 +257,12 @@ describe('biome progression', () => {
     expect(s.skulls).toBe(77);
     expect(s.perks.ramparts).toBe(2);
     expect(s.biomes).toEqual({});
-    const saved = newMetaState();
-    saved.biomes.plains = { bestThreatWon: 2, bestWave: 20 };
+    // A version 2 save from before Phase 13 has no endless record: it reads 0.
+    const saved = { ...newMetaState(), biomes: { plains: { bestThreatWon: 2, bestWave: 20 } } };
     expect(parseMetaState(JSON.stringify(saved)).biomes.plains).toEqual({
       bestThreatWon: 2,
       bestWave: 20,
+      bestEndlessWave: 0,
     });
   });
 });

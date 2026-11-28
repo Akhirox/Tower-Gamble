@@ -687,6 +687,27 @@ kbd {
   }
 }
 
+/* Phase 13: « Reprendre la partie » above « Nouvelle partie » when a run is saved. */
+.menu__panel > .menu__resume {
+  font-size: 19px;
+  padding: 13px 28px 14px;
+  max-width: 460px;
+}
+
+.menu__resume-hint {
+  margin: 6px 0 12px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.menu__panel > .btn--ghost[data-action='new-game'] {
+  display: block;
+  margin: 0 auto;
+  min-width: 220px;
+  font-size: 18px;
+  padding: 10px 24px;
+}
+
 .menu__camp {
   display: block;
   margin: 14px auto 0;
@@ -1388,6 +1409,23 @@ kbd {
 .end__actions .btn {
   font-size: 18px;
   padding: 11px 22px 12px;
+}
+
+/* Phase 13: endless mode offer on the victory screen. */
+.end__endless {
+  margin: 0 0 22px;
+}
+
+.end__endless .btn {
+  font-size: 20px;
+  padding: 12px 28px 13px;
+}
+
+.end__endless p {
+  margin: 8px auto 0;
+  max-width: 440px;
+  font-size: 13px;
+  color: var(--ink-dim);
 }
 
 .end__soon {

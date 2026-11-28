@@ -76,6 +76,10 @@ export interface GameEvents {
   betResolved: { bet: ActiveBet; payout: number };
   decorCleared: { x: number; z: number; decor: DecorId; cost: number };
   gameOver: { result: GameOverResult; wave: number };
+  /** The player chose to go on after the victory: endless waves start (Phase 13). */
+  endlessStarted: { wave: number };
+  /** An endless wave was cleared: Crânes d'or earned now (0 once the cap is reached). */
+  endlessWaveCleared: { wave: number; skulls: number; totalSkulls: number };
 }
 
 type Handler<P> = (payload: P) => void;

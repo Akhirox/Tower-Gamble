@@ -124,6 +124,12 @@ export const META = {
   skullsVictory: 40,
   skullsPerTreasurer: 3,
   skullsPerBetWon: 2,
+  /**
+   * Endless mode: skulls per bonus wave cleared after the victory, with a cap per run so a
+   * long endless run can't farm skulls (granted wave by wave, the victory reward stays once).
+   */
+  endlessSkullsPerWave: 2,
+  endlessSkullCap: 30,
   /** War chest price. */
   chestCost: 30,
   /** A chest is at least Epic after this many chests without Epic or Legendary. */
@@ -136,3 +142,6 @@ export const META = {
 
 /** Local save key (versioned). */
 export const META_SAVE_KEY = 'tour-de-chance.meta.v1';
+
+/** Local key of the run in progress (auto-save between waves, separate from the Camp). */
+export const RUN_SAVE_KEY = 'tour-de-chance.run.v1';

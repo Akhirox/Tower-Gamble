@@ -3,6 +3,9 @@ export class MainMenu {
   readonly element: HTMLDivElement;
   private readonly seedInput: HTMLInputElement;
   private readonly campBtn: HTMLButtonElement;
+  private readonly resumeBtn: HTMLButtonElement;
+  private readonly resumeHint: HTMLElement;
+  private readonly newGameBtn: HTMLButtonElement;
 
   /** `onNewGame(seed)`: seed is the text typed by the player, or null for a random one. */
   constructor(parent: HTMLElement, onNewGame: (seed: string | null) => void, onCamp: () => void) {
@@ -25,6 +28,8 @@ export class MainMenu {
         <div class="menu__emblem" aria-hidden="true">:castle:</div>
         <h1 class="menu__title" aria-label="Tower Gambler">${title}</h1>
         <p class="menu__subtitle">Défendez le château. Pariez. Forgez. Risquez.</p>
+        <button type="button" class="btn btn--primary menu__resume" data-action="resume" hidden></button>
+        <p class="menu__resume-hint" hidden>Lancer une nouvelle partie remplace la sauvegarde.</p>
         <button type="button" class="btn btn--primary" data-action="new-game">Nouvelle partie</button>
         <div class="menu__row">
           <button type="button" class="btn btn--ghost menu__camp" data-action="camp">:chest: Trésor</button>
@@ -39,6 +44,9 @@ export class MainMenu {
     this.seedInput = this.element.querySelector('input') as HTMLInputElement;
     this.campBtn = this.element.querySelector('[data-action="camp"]') as HTMLButtonElement;
     this.campBtn.addEventListener('click', onCamp);
+    this.resumeBtn = this.element.querySelector('[data-action="resume"]') as HTMLButtonElement;
+    this.resumeHint = this.element.querySelector('.menu__resume-hint') as HTMLElement;
+    this.newGameBtn = this.element.querySelector('[data-action="new-game"]') as HTMLButtonElement;
     const start = () => {
       const seed = this.seedInput.value.trim();
       onNewGame(seed === '' ? null : seed);
@@ -53,6 +61,23 @@ export class MainMenu {
   /** Shows the Crânes d'or balance on the Camp button. */
   setSkulls(skulls: number): void {
     this.campBtn.textContent = `:chest: Trésor · ${skulls} :skull:`;
+  }
+
+  /**
+   * Shows « Reprendre la partie (…) » when a run is saved (label), or hides it (null). The
+   * new game button then becomes secondary.
+   */
+  setResume(label: string | null): void {
+    this.resumeBtn.hidden = label === null;
+    this.resumeHint.hidden = label === null;
+    if (label !== null) this.resumeBtn.textContent = `:play: ${label}`;
+    this.newGameBtn.classList.toggle('btn--primary', label === null);
+    this.newGameBtn.classList.toggle('btn--ghost', label !== null);
+  }
+
+  /** What the resume button does. */
+  onResume(handler: () => void): void {
+    this.resumeBtn.addEventListener('click', handler);
   }
 
   /** What the Grimoire button does. */

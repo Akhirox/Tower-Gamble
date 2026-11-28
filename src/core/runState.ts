@@ -15,7 +15,7 @@ import { FORGE, type ForgeStat, type ForgeTier } from '../data/forge';
 import { RELIC_RULES, RELICS, type RelicId } from '../data/relics';
 import { TREASURER, type LootKind } from '../data/loot';
 import { SLOTS, type SlotSymbol } from '../data/slots';
-import { PERK_VALUES } from '../data/meta';
+import { META, PERK_VALUES } from '../data/meta';
 import { BIOMES, type BiomeId } from '../data/biomes';
 import { threatModifiers, type ThreatModifiers } from './threat';
 import { NO_PERKS, type RunPerks, type RunSummary } from './meta';
@@ -35,7 +35,7 @@ import {
   stepMana,
   type Mine,
 } from './mana';
-import { WAVE_GEN, type WaveDef } from '../data/waves';
+import { ENDLESS, WAVE_GEN, type WaveDef } from '../data/waves';
 import {
   stepProjectile,
   type HitPayload,
@@ -82,7 +82,8 @@ import {
 import { isBlocked, isPathKind, type GridPoint } from './map/grid';
 import type { PlacedTile } from './map/worldMap';
 import type { WorldMap } from './map/worldMap';
-import { createRunRng, normalizeSeed, type RunRng } from './rng';
+import { createRunRng, normalizeSeed, RNG_STREAMS, type RunRng } from './rng';
+import { cloneData, restoreMap, snapshotMap, type RunSnapshot } from './save';
 import {
   createTower,
   poisonDps,
@@ -95,7 +96,14 @@ import {
   type Tower,
   type TowerStats,
 } from './towers';
-import { amplifySchedule, buildSpawnSchedule, generateWave, type SpawnEntry } from './waves';
+import {
+  amplifySchedule,
+  buildSpawnSchedule,
+  endlessBudgetMult,
+  endlessHpMult,
+  generateWave,
+  type SpawnEntry,
+} from './waves';
 
 /** What a hit does besides its raw damage (a projectile payload or a tower's stats). */
 type HitEffects = Pick<
@@ -343,6 +351,13 @@ export class Run {
   };
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
   nextWave: WaveDef | null = null;
+  /**
+   * Endless mode: the player went on after the victory (wave totalWaves). Waves keep coming
+   * until a defeat; the victory reward was granted already.
+   */
+  endless = false;
+  /** Crânes d'or earned by the endless waves of this run (capped by META.endlessSkullCap). */
+  endlessSkulls = 0;
 
   readonly enemies: Enemy[] = [];
   readonly towers: Tower[] = [];
@@ -384,13 +399,145 @@ export class Run {
     this.events.emit('runStarted', { seed: this.seed });
   }
 
+  // --- save / resume (Phase 13, see core/save.ts) -----------------------------------
+
+  /** A run can be saved between two waves only (and not with the fixed test waves). */
+  get canSave(): boolean {
+    return this.phase === 'prep' && !this.fixedWaves;
+  }
+
+  /** Captures the run between two waves (see {@link canSave}). Throws otherwise. */
+  toSnapshot(): RunSnapshot {
+    if (!this.canSave) throw new Error('A run can only be saved between two waves');
+    const rng = {} as Record<(typeof RNG_STREAMS)[number], number>;
+    for (const name of RNG_STREAMS) rng[name] = this.rng[name].getState();
+    return cloneData<RunSnapshot>({
+      seed: this.seed,
+      biome: this.biome,
+      threat: this.threat.level,
+      perks: this.perks,
+      expansion: this.expansion,
+      cards: this.cardsEnabled,
+      totalWaves: this.totalWaves,
+      rng,
+      map: snapshotMap(this.map),
+      wave: this.wave,
+      gold: this.gold,
+      castleHp: this.castleHp,
+      maxCastleHp: this.maxCastleHp,
+      endless: this.endless,
+      endlessSkulls: this.endlessSkulls,
+      unlockedTowers: [...this.unlockedTowers],
+      startingTowers: this.startingTowers,
+      towerChoice: this.towerChoice,
+      unlocksBought: this.unlocksBought,
+      synergies: this.synergies,
+      tileChoice: this.tileChoice,
+      cardChoice: this.cardChoice,
+      relicChoice: this.relicChoice,
+      towerBonuses: this.towerBonuses,
+      mines: this.mines,
+      extractors: this.extractors,
+      manaReserve: this.manaReserve,
+      forgeTokens: this.forgeTokens,
+      fortuneStones: this.fortuneStones,
+      pendingRoll: this.pendingRoll,
+      relics: this.relics,
+      betOffers: this.betOffers,
+      activeBets: this.activeBets,
+      betHistory: this.betHistory,
+      waveTracker: this.waveTracker,
+      chests: this.chests,
+      openedRuins: [...this.openedRuins],
+      slotSpinsThisPrep: this.slotSpinsThisPrep,
+      slotSpin: this.slotSpin,
+      eyeUsedThisPrep: this.eyeUsedThisPrep,
+      nextWaveModifiers: this.nextWaveModifiers,
+      stats: this.stats,
+      nextWave: this.nextWave,
+      towers: this.towers,
+      projectiles: this.projectiles,
+      nextId: this.nextId,
+    });
+  }
+
+  /**
+   * Rebuilds a saved run (see {@link toSnapshot}): it goes on exactly as the original would.
+   * A forge roll that was still being revealed is applied at once.
+   */
+  static fromSnapshot(
+    snapshot: RunSnapshot,
+    options: Pick<RunOptions, 'events' | 'waves'> = {},
+  ): Run {
+    const snap = cloneData(snapshot);
+    const decor = BIOMES[snap.biome].decor;
+    const run = new Run(snap.seed, {
+      ...options,
+      biome: snap.biome,
+      threat: snap.threat,
+      perks: snap.perks,
+      expansion: snap.expansion,
+      cards: snap.cards,
+      towers: [],
+      map: (rng) => restoreMap(snap.map, rng.map, decor),
+    });
+    run.phase = 'prep';
+    run.wave = snap.wave;
+    run.gold = snap.gold;
+    run.castleHp = snap.castleHp;
+    run.maxCastleHp = snap.maxCastleHp;
+    run.endless = snap.endless;
+    run.endlessSkulls = snap.endlessSkulls;
+    run.unlockedTowers.clear();
+    for (const t of snap.unlockedTowers) run.unlockedTowers.add(t);
+    run.startingTowers = snap.startingTowers;
+    run.towerChoice = snap.towerChoice;
+    run.unlocksBought = snap.unlocksBought;
+    run.synergies.push(...snap.synergies);
+    run.tileChoice = snap.tileChoice;
+    run.cardChoice = snap.cardChoice;
+    run.relicChoice = snap.relicChoice;
+    Object.assign(run.towerBonuses, snap.towerBonuses);
+    run.mines.push(...snap.mines);
+    run.extractors.push(...snap.extractors);
+    run.manaReserve = snap.manaReserve;
+    run.forgeTokens = snap.forgeTokens;
+    run.fortuneStones = snap.fortuneStones;
+    run.relics.length = 0;
+    run.relics.push(...snap.relics);
+    run.betOffers = snap.betOffers;
+    run.activeBets = snap.activeBets;
+    run.betHistory.push(...snap.betHistory);
+    run.waveTracker = snap.waveTracker;
+    run.chests.push(...snap.chests);
+    for (const key of snap.openedRuins) run.openedRuins.add(key);
+    run.slotSpinsThisPrep = snap.slotSpinsThisPrep;
+    run.slotSpin = snap.slotSpin;
+    run.eyeUsedThisPrep = snap.eyeUsedThisPrep;
+    Object.assign(run.nextWaveModifiers, snap.nextWaveModifiers);
+    run.waveModifiers = { fireRateBuff: false, curse: false };
+    Object.assign(run.stats, snap.stats);
+    run.nextWave = snap.nextWave;
+    for (const tower of snap.towers) {
+      run.towers.push(tower);
+      run.towersByCell.set(`${tower.x},${tower.z}`, tower);
+    }
+    run.projectiles.push(...snap.projectiles);
+    run.nextId = snap.nextId;
+    for (const name of RNG_STREAMS) run.rng[name].setState(snap.rng[name]);
+    run.pendingRoll = snap.pendingRoll;
+    if (run.pendingRoll) run.resolveForgeRoll();
+    return run;
+  }
+
   get isOver(): boolean {
     return this.phase === 'victory' || this.phase === 'defeat';
   }
 
   /** Wave number shown to the player: the one being played, or the next one in prep. */
   get displayWave(): number {
-    return this.phase === 'prep' ? Math.min(this.wave + 1, this.totalWaves) : this.wave;
+    if (this.phase !== 'prep') return this.wave;
+    return this.endless ? this.wave + 1 : Math.min(this.wave + 1, this.totalWaves);
   }
 
   /** Portals: where enemies enter the map. */
@@ -727,6 +874,21 @@ export class Run {
     this.addGold(-cost);
     this.events.emit('decorCleared', { x, z, decor, cost });
     return null;
+  }
+
+  /**
+   * Debug (F1 + V): the next wave becomes the next boss wave (the last normal wave, then
+   * every ENDLESS.bossEvery waves in endless mode). Only between two waves.
+   */
+  debugSkipToBossWave(): boolean {
+    if (this.phase !== 'prep' || this.fixedWaves) return false;
+    const target = this.endless
+      ? (Math.floor((this.wave + 1) / ENDLESS.bossEvery) + 1) * ENDLESS.bossEvery
+      : this.totalWaves;
+    if (this.wave + 1 >= target) return false;
+    this.wave = target - 1;
+    this.prepareNextWave();
+    return true;
   }
 
   /** Debug: unlocks every tower. */
@@ -1302,7 +1464,7 @@ export class Run {
   }
 
   private prepareNextWave(): void {
-    if (this.wave >= this.totalWaves) {
+    if (!this.endless && this.wave >= this.totalWaves) {
       this.nextWave = null;
       return;
     }
@@ -1314,7 +1476,9 @@ export class Run {
         enemies: biome.enemies,
         bosses: biome.bosses,
         budgetMult:
-          biome.waveBudgetMult * (n === this.totalWaves ? this.threat.lastWaveBudgetMult : 1),
+          biome.waveBudgetMult *
+          (n === this.totalWaves ? this.threat.lastWaveBudgetMult : 1) *
+          endlessBudgetMult(n, this.totalWaves),
       });
     this.prepareBets();
   }
@@ -1836,11 +2000,36 @@ export class Run {
     const mineGold = this.payMines();
     this.earnGold(bonus + mineGold);
     this.events.emit('waveCompleted', { wave: this.wave, bonus, mineGold });
-    if (this.wave >= this.totalWaves) {
+    if (this.endless) {
+      const skulls = Math.min(META.endlessSkullsPerWave, META.endlessSkullCap - this.endlessSkulls);
+      this.endlessSkulls += skulls;
+      this.events.emit('endlessWaveCleared', {
+        wave: this.wave,
+        skulls,
+        totalSkulls: this.endlessSkulls,
+      });
+    } else if (this.wave >= this.totalWaves) {
       this.phase = 'victory';
       this.events.emit('gameOver', { result: 'victory', wave: this.wave });
       return;
     }
+    this.beginPrep();
+  }
+
+  /**
+   * Endless mode: after the victory, goes on with wave totalWaves + 1 and the next ones
+   * (same run: towers, map, relics...). Only possible on the victory screen, once.
+   */
+  continueEndless(): boolean {
+    if (this.phase !== 'victory' || this.endless) return false;
+    this.endless = true;
+    this.beginPrep();
+    this.events.emit('endlessStarted', { wave: this.wave + 1 });
+    return true;
+  }
+
+  /** After a wave: back to the preparation, with the tile / card choices and the next wave. */
+  private beginPrep(): void {
     this.phase = 'prep';
     // Grow the map before generating the next wave: new portals raise its budget.
     if (this.wave % TILE_DECK.expandEvery === 0) {
@@ -1877,6 +2066,7 @@ export class Run {
     return {
       hpMult:
         this.threat.enemyHpMult *
+        endlessHpMult(this.wave, this.totalWaves) *
         (boss ? BIOMES[this.biome].bossHpMult * this.threat.bossHpMult : 1),
       speedMult: this.threat.enemySpeedMult,
     };

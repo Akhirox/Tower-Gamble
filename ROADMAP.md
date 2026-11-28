@@ -723,11 +723,20 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > IA joueuse (même échantillon), sans → avec : Arbalète-Sorcier-Canon 48 · 35 · 23 → 48 · 34 · 20 %, Arbalète-Feu-Poison 65 · 46 · 14 → 59 · 41 · 7 %, Sorcier-Glace-Feu 14 · 7 · 2 → 12 · 10 · 2 %, Arbalète-Feu-Glace 52 · 31 · 9 → 49 · 27 · 8 %. Efficacité moyenne des tours magiques de l'IA : 97 à 100 % (elle respecte le mana). Le mana coûte 0 à 6 points selon le trio : une contrainte, pas un mur ; les trios tout magiques restaient déjà très faibles pour l'IA (départ lent avec le Sorcier à 250 or) et ne perdent rien. Paris : +17 % sur les mises ; Roue : −12 %.
 
 ### Phase 13 — ♾️ Mode sans fin et sauvegarde
-- [ ] Après une victoire, bouton **« Continuer »** : vagues 21 et plus, de plus en plus dures ; record de vague par biome.
-- [ ] Les vagues bonus rapportent des Crânes avec un **plafond** (pas de ferme à Crânes).
-- [ ] **Sauvegarde automatique** entre deux vagues et bouton **« Reprendre la partie »** au menu.
+- [x] Après une victoire, bouton **« Continuer »** : vagues 21 et plus, de plus en plus dures ; record de vague par biome.
+- [x] Les vagues bonus rapportent des Crânes avec un **plafond** (pas de ferme à Crânes).
+- [x] **Sauvegarde automatique** entre deux vagues et bouton **« Reprendre la partie »** au menu.
 
 **Terminé quand :** on peut dépasser la vague 20 après une victoire, et une partie fermée en cours peut être reprise.
+
+> Notes (valeurs dans `data/waves.ts` → `ENDLESS` et `data/meta.ts` → `META`, logique dans `Run.continueEndless`, `core/save.ts`, `ui/runStorage.ts`) :
+> - **Mode sans fin** : l'écran de victoire propose « Continuer (mode sans fin) » en haut. La même partie repart en préparation (avec la tuile et la carte de la vague 20) ; les vagues 21, 22… sortent du même générateur (budget et PV qui montent déjà) avec en plus **+3 % d'ennemis et +3 % de PV par vague sans fin**, et le **boss final du biome toutes les 10 vagues** (30, 40…). Tuiles, cartes, paris, forge, Roue, Trésorier continuent. La partie ne s'arrête qu'à la défaite. Barre du haut : « 23 · Sans fin ».
+> - **Crânes** : la récompense de victoire est donnée une seule fois, à l'écran de victoire (comme avant). Ensuite chaque vague sans fin rapporte **+2 Crânes, versés tout de suite** (bannière), avec un **plafond de 30 par partie** (15 vagues). Versés vague par vague, ils ne se perdent pas si on quitte, et le compteur est dans la sauvegarde : pas de double comptage en rechargeant. L'écran de fin d'une partie sans fin ne montre que ces Crânes-là.
+> - **Record** : `bestEndlessWave` par biome dans la sauvegarde du Camp (vague où le château est tombé), affiché sur l'écran des biomes. Champ ajouté sans changer de version : une ancienne sauvegarde lit 0 (testé).
+> - **Sauvegarde** : entre deux vagues (dès la vague 1 jouée), à chaque changement (or, tours, tuile, carte, forge, mine…), dans une clé séparée et versionnée du navigateur (`tour-de-chance.run.v1`). Elle contient toute la partie : carte (tuiles, cases, arbres abattus, caractéristiques), tours (niveaux, forge, pitié, mode de visée, kills), mines, extracteurs, reliques, cartes, jetons et pierres, coffres, ruines ouvertes, paris placés et historique, Roue de la préparation, choix en attente (tuile, carte, relique, tours de départ), stats, mode sans fin, **et l'état des 6 flux RNG** : une partie reprise continue exactement comme si elle n'avait pas été arrêtée (testé : mêmes choix → même partie, dans les 3 biomes). Une forge en cours de révélation est appliquée à la reprise. Quitter en pleine vague reprend au début de cette vague (sauvegarde de la préparation). Une nouvelle partie remplace la sauvegarde ; victoire et défaite l'effacent (une victoire continuée est resauvegardée).
+> - **Menu** : « Reprendre la partie (Vague 7, Marais des trolls, Menace 1) » au-dessus de « Nouvelle partie ».
+> - **Statistiques** : une ligne par partie. Une partie sauvegardée n'envoie rien quand on la quitte ; sa ligne part à sa vraie fin (avec le temps de jeu cumulé, gardé dans la sauvegarde), ou en `abandon` si une nouvelle partie remplace la sauvegarde. Une partie continuée envoie sa ligne `victory`, puis une ligne `endless` à sa fin.
+> - **Debug** (F1) : `V` = sauter à la prochaine vague de boss (la 20, puis 30, 40… en sans fin).
 
 ### Phase 14 — 🛡️ La Caserne
 - [ ] Tour Caserne : fait apparaître des soldats qui avancent sur le chemin vers les portails, bloquent et combattent les ennemis au corps à corps.

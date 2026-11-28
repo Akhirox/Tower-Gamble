@@ -2,6 +2,7 @@ import { FORGE, FORGE_TIERS } from './forge';
 import { EXTRACTOR, MANA } from './mana';
 import { META } from './meta';
 import { MINE } from './tiles';
+import { ENDLESS, WAVE_GEN } from './waves';
 
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 const num = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
@@ -21,4 +22,6 @@ export const HELP = {
   warChest: `Coffre de guerre : une roulette tire d'abord une rareté (chances affichées), puis un bonus permanent de cette rareté qui gagne un niveau. Un bonus déjà au maximum rend ${Math.floor(META.chestCost * META.duplicateRefund)} :skull:. Après ${META.pityAfter} coffres sans Épique ni Légendaire, le suivant est au moins Épique.`,
   mana: `Mana : pendant les vagues, les tours magiques (Sorcier ${num(MANA.upkeep.wizard)}/s, Glace ${num(MANA.upkeep.ice)}/s, Feu ${num(MANA.upkeep.fire)}/s, Poison ${num(MANA.upkeep.poison)}/s) consomment du mana ; l'Arbalète et le Canon n'en consomment pas. Le château produit ${num(MANA.castleProduction)} mana/s et garde une réserve de ${MANA.reserve} mana, remplie avant chaque vague. Chaque Extracteur (sur une source de mana) ajoute ${num(EXTRACTOR.manaPerSecond)} mana/s. S'il manque du mana, TOUTES les tours magiques tournent à la même efficacité (production ÷ consommation) : 70 % de mana = 70 % de cadence. Jamais moins de ${pct(MANA.minEfficiency)}. Améliorer une tour magique ne coûte pas de mana en plus.`,
   unstableVein: `Filon instable (facultatif) : la mine rapporte ×${num(MINE.unstable.goldMult)} d'or, mais après chaque vague elle a ${pct(MINE.unstable.collapseChance)} de chances de s'effondrer : elle retombe au niveau ${MINE.unstable.collapseLevel} et le filon redevient stable. Le filon stable (sans risque) reste toujours possible et on peut changer d'avis à tout moment.`,
+  endless: `Mode sans fin : après une victoire (vague ${WAVE_GEN.totalWaves}), « Continuer » poursuit la même partie avec les vagues ${WAVE_GEN.totalWaves + 1}, ${WAVE_GEN.totalWaves + 2}… de plus en plus dures (+${pct(ENDLESS.budgetRampPerWave)} d'ennemis et +${pct(ENDLESS.hpRampPerWave)} de PV par vague en plus de la hausse normale), avec le boss final du biome toutes les ${ENDLESS.bossEvery} vagues. Tuiles, cartes, paris, forge et Roue continuent. La partie s'arrête à la défaite. Les Crânes de la victoire sont gagnés une fois ; chaque vague sans fin rapporte ${META.endlessSkullsPerWave} :skull: de plus (au plus ${META.endlessSkullCap} par partie). Le record de vague sans fin de chaque biome est gardé.`,
+  save: 'Sauvegarde automatique : entre deux vagues, la partie est enregistrée dans le navigateur. Au menu, « Reprendre la partie » la relance là où elle en était (même carte, mêmes tours, mêmes tirages à venir). Quitter en pleine vague reprend au début de cette vague. Lancer une nouvelle partie remplace la sauvegarde.',
 } as const;

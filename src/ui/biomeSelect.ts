@@ -98,7 +98,7 @@ export class BiomeSelect {
           ? `:lock: Gagnez ${BIOMES[previous].name} pour débloquer`
           : '';
       const best = rec
-        ? `Record : vague ${rec.bestWave}${rec.bestThreatWon >= 0 ? ` · Menace ${rec.bestThreatWon} gagnée` : ''}`
+        ? `Record : vague ${rec.bestWave}${rec.bestThreatWon >= 0 ? ` · Menace ${rec.bestThreatWon} gagnée` : ''}${rec.bestEndlessWave > 0 ? ` · :infinity: Sans fin : vague ${rec.bestEndlessWave}` : ''}`
         : 'Jamais joué';
       return `
         <button type="button" class="biome-card ${open ? '' : 'is-locked'} ${this.choice.biome === id ? 'is-selected' : ''}"

@@ -4,7 +4,18 @@ import { createGameEventBus } from './core/events';
 import { GameLoop } from './core/gameLoop';
 import type { GridCell } from './core/map/grid';
 import type { TileSlot } from './core/map/worldMap';
-import { addRunSkulls, recordBiomeResult, runPerks, skullsForRun } from './core/meta';
+import {
+  addEndlessSkulls,
+  addRunSkulls,
+  recordBiomeResult,
+  recordEndlessWave,
+  runPerks,
+  skullsForRun,
+} from './core/meta';
+import type { GameEvents } from './core/events';
+import { RUN_SAVE_VERSION, resumeLabel, type RunSnapshot, type SavedRun } from './core/save';
+import { clearSavedRun, loadSavedRun, storeSavedRun } from './ui/runStorage';
+import { META } from './data/meta';
 import { randomSeed } from './core/rng';
 import { Run, type PlaceError, type UnlockError } from './core/runState';
 import { MAP } from './data/map';
@@ -30,7 +41,7 @@ import {
   MINE_ERRORS,
 } from './ui/decorPanel';
 import { ExpansionPanel } from './ui/expansionPanel';
-import { Hud } from './ui/hud';
+import { Hud, type EndStats } from './ui/hud';
 import { MainMenu } from './ui/menu';
 import { Camp } from './ui/camp';
 import { BiomeSelect, type BiomeChoice } from './ui/biomeSelect';
@@ -64,13 +75,26 @@ const meta = loadMeta();
 const telemetry = new Telemetry();
 /** Time played in the current run (real seconds, unpaused) and at x2 / x4 speed. */
 let playTime = { real: 0, fast: 0 };
+/** Run in progress saved in the browser (Phase 13), shown as « Reprendre la partie ». */
+let savedRun: SavedRun | null = loadSavedRun();
 
-/** Sends the statistics row of the current run. */
-function reportRun(run: Run, result: string, skulls: number, onUnload = false): void {
+/**
+ * Sends the statistics row of a run. One row per run: 'victory' / 'defeat' at its end,
+ * 'abandon' when left for good, and 'endless' when a run continued after its victory ends
+ * (that run also sent its 'victory' row). A saved run sends nothing when left: its row goes
+ * at its real end, or when the save is replaced by a new run.
+ */
+function reportRun(
+  run: Run,
+  result: string,
+  skulls: number,
+  onUnload = false,
+  time: { real: number; fast: number } = playTime,
+): void {
   const row = buildRunReport(run, {
     result,
-    realSeconds: playTime.real,
-    fastSeconds: playTime.fast,
+    realSeconds: time.real,
+    fastSeconds: time.fast,
     skullsEarned: skulls,
     campPerks: Object.entries(meta.perks)
       .map(([id, level]) => `${id}:${level}`)
@@ -83,12 +107,80 @@ function reportRun(run: Run, result: string, skulls: number, onUnload = false): 
   else telemetry.send(row);
 }
 
-/** A run left before its end counts as abandoned (only once a wave was played). */
-function reportAbandon(onUnload = false): void {
-  const run = session?.run;
-  if (run && !run.isOver && run.wave > 0) reportRun(run, 'abandon', 0, onUnload);
+/**
+ * The player leaves the current run (menu, new run, closed page). A saved run stays
+ * resumable (its save gets the time played); otherwise it counts as abandoned (only once a
+ * wave was played).
+ */
+function leaveRun(onUnload = false): void {
+  const s = session;
+  if (!s || s.run.isOver) return;
+  if (s.run.canSave && s.run.wave > 0 && !s.run.pendingRoll) writeSave(s);
+  if (s.lastSnapshot) {
+    savedRun = { version: RUN_SAVE_VERSION, playTime: { ...playTime }, run: s.lastSnapshot };
+    storeSavedRun(savedRun);
+    return;
+  }
+  if (s.run.wave > 0) reportRun(s.run, s.run.endless ? 'endless' : 'abandon', 0, onUnload);
 }
-window.addEventListener('pagehide', () => reportAbandon(true));
+window.addEventListener('pagehide', () => leaveRun(true));
+
+/** Auto-save of the run between two waves (called when something changed). */
+function writeSave(s: Session): void {
+  s.lastSnapshot = s.run.toSnapshot();
+  s.saveDirty = false;
+  savedRun = { version: RUN_SAVE_VERSION, playTime: { ...playTime }, run: s.lastSnapshot };
+  storeSavedRun(savedRun);
+}
+
+/**
+ * Forgets the saved run (a new run starts). Its statistics row is sent now, from the save:
+ * it was left for good.
+ */
+function discardSavedRun(): void {
+  const saved = savedRun;
+  savedRun = null;
+  clearSavedRun();
+  refreshResume();
+  if (!saved) return;
+  try {
+    const run = Run.fromSnapshot(saved.run);
+    reportRun(run, run.endless ? 'endless' : 'abandon', 0, false, saved.playTime);
+  } catch {
+    // Unreadable save: nothing to report.
+  }
+}
+
+/** Shows or hides « Reprendre la partie » in the main menu. */
+function refreshResume(): void {
+  menu.setResume(savedRun ? resumeLabel(savedRun) : null);
+}
+
+/** What marks the run as changed, so it is saved again (between waves only). */
+const SAVE_EVENTS: readonly (keyof GameEvents)[] = [
+  'waveCompleted',
+  'endlessStarted',
+  'goldChanged',
+  'tilePlaced',
+  'tilesOffered',
+  'cardTaken',
+  'relicGained',
+  'startingTowersChosen',
+  'towerPlaced',
+  'towerUpgraded',
+  'towerSold',
+  'towerUnlocked',
+  'forgeResolved',
+  'mineBuilt',
+  'mineUpgraded',
+  'mineUnstableChanged',
+  'extractorBuilt',
+  'decorCleared',
+  'chestOpened',
+  'slotSpun',
+  'slotCollected',
+  'betPlaced',
+];
 const ctx = createRenderContext(appEl);
 installTooltips(uiEl);
 // Turns every :coin:-style token shown in the page into a pixel icon.
@@ -139,6 +231,10 @@ interface Session {
   placing: TilePlacing | null;
   hovered: GridCell | undefined;
   cleanup: (() => void)[];
+  /** Something changed since the last auto-save. */
+  saveDirty: boolean;
+  /** Last auto-save of this run (null: not saved yet, or the run ended). */
+  lastSnapshot: RunSnapshot | null;
 }
 let session: Session | null = null;
 /** Real seconds of slow motion left (big moments). */
@@ -158,6 +254,9 @@ const hud = new Hud(uiEl, {
     }
   },
   onGrimoire: () => openGrimoire(),
+  onContinueEndless: () => {
+    if (session?.run.continueEndless()) hud.hideEnd();
+  },
   onMenu: () => {
     endSession();
     hud.hide();
@@ -185,7 +284,10 @@ const towerPanel = new TowerPanel(uiEl, {
     session?.run.sellTower(id);
     if (session) session.selectedId = null;
   },
-  onTargetMode: (id, mode) => session?.run.setTargetMode(id, mode),
+  onTargetMode: (id, mode) => {
+    session?.run.setTargetMode(id, mode);
+    if (session) session.saveDirty = true;
+  },
   onClose: () => {
     if (session) session.selectedId = null;
   },
@@ -250,7 +352,10 @@ const betPanel = new BetPanel(uiEl, {
     const error = session?.run.placeBet(offer, fraction);
     if (error) hud.toast(BET_ERRORS[error]);
   },
-  onCancel: (i) => session?.run.cancelBet(i),
+  onCancel: (i) => {
+    session?.run.cancelBet(i);
+    if (session) session.saveDirty = true;
+  },
 });
 const betGauge = new BetGauge(uiEl);
 const chestRoulette = new ChestRoulette(uiEl, sfx);
@@ -329,6 +434,11 @@ const camp = new Camp(uiEl, meta, sfx, {
   },
 });
 menu.setSkulls(meta.skulls);
+menu.onResume(() => {
+  menu.hide();
+  resumeSession();
+});
+refreshResume();
 menu.onGrimoire(() => grimoire.show());
 menu.addFooter(createVolumeControl(sfx));
 if (telemetry.configured) menu.addFooter(createStatsConsent(telemetry));
@@ -337,6 +447,8 @@ if (import.meta.env.DEV) Object.assign(window, { tdcMeta: meta });
 
 function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.current): void {
   endSession();
+  // A new run replaces the saved one.
+  discardSavedRun();
   const events = createGameEventBus();
   // Camp bonuses are read at the start of each run.
   const run = new Run(seed, {
@@ -346,6 +458,77 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
     biome: choice.biome,
     threat: choice.threat,
   });
+  openSession(run, events, null);
+}
+
+/** Main menu « Reprendre la partie »: rebuilds the saved run, exactly where it was. */
+function resumeSession(): void {
+  const saved = savedRun;
+  if (!saved) return;
+  endSession();
+  const events = createGameEventBus();
+  let run: Run;
+  try {
+    run = Run.fromSnapshot(saved.run, { events });
+  } catch {
+    // Broken save (should not happen): forget it and go back to the menu.
+    savedRun = null;
+    clearSavedRun();
+    refreshResume();
+    menu.show();
+    return;
+  }
+  openSession(run, events, saved.run);
+  playTime = { ...saved.playTime };
+  hud.banner(`:play: Partie reprise · Vague ${run.wave + 1}${run.endless ? ' · Sans fin' : ''}`);
+}
+
+/** End-screen statistics of a run. */
+function endStats(run: Run, canContinue: boolean): EndStats {
+  return {
+    seed: run.seed,
+    wave: run.wave,
+    totalWaves: run.totalWaves,
+    castleHp: run.castleHp,
+    killsByTower: run.stats.killsByTower,
+    towersBuilt: [...new Set(run.towers.map((t) => t.type))],
+    goldEarned: run.stats.goldEarned,
+    tilesPlaced: run.stats.tilesPlaced,
+    cards: run.stats.cards.length,
+    forges: run.stats.forges,
+    bets: run.betHistory,
+    treasurers: run.stats.treasurers,
+    chestsOpened: run.stats.chestsOpened,
+    relics: run.relics,
+    slots: run.stats.slots,
+    endless: run.endless,
+    canContinue,
+  };
+}
+
+/** End of an endless run (a defeat after the victory): record and endless skulls only. */
+function endEndlessRun(run: Run): void {
+  const record = recordEndlessWave(meta, run.biome, run.wave);
+  saveMeta(meta);
+  reportRun(run, 'endless', run.endlessSkulls);
+  const waves = run.wave - 1 - run.totalWaves;
+  const capped = run.endlessSkulls >= META.endlessSkullCap;
+  const label = `${waves} vague(s) sans fin terminée(s)${capped ? ` (plafond de ${META.endlessSkullCap} atteint)` : ''}`;
+  hud.showEnd('defeat', endStats(run, false), {
+    total: run.endlessSkulls,
+    lines: run.endlessSkulls > 0 ? [{ label, amount: run.endlessSkulls }] : [],
+    balance: meta.skulls,
+    unlocks: record
+      ? [`:infinity: Nouveau record sans fin dans ${BIOMES[run.biome].name} : vague ${run.wave} !`]
+      : [],
+  });
+}
+
+function openSession(
+  run: Run,
+  events: ReturnType<typeof createGameEventBus>,
+  snapshot: RunSnapshot | null,
+): void {
   const look = BIOME_LOOK[run.biome];
   ctx.scene.background = new THREE.Color(look.background);
   lights.fog.color.setHex(look.background);
@@ -374,12 +557,30 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
 
   const cleanup = [
     events.on('waveStarted', ({ wave, total }) => {
-      hud.banner(wave === total ? 'Dernière vague !' : `Vague ${wave}`);
+      hud.banner(
+        run.endless
+          ? `:infinity: Vague ${wave} · Sans fin`
+          : wave === total
+            ? 'Dernière vague !'
+            : `Vague ${wave}`,
+      );
     }),
     events.on('waveCompleted', ({ wave, bonus, mineGold }) => {
-      if (wave >= run.totalWaves) return;
+      if (wave >= run.totalWaves && !run.endless) return;
       const mines = mineGold > 0 ? ` · :pickaxe: +${mineGold}` : '';
-      hud.banner(`Vague ${wave} repoussée · +${bonus} :coin:${mines}`);
+      lastWaveBanner = `Vague ${wave} repoussée · +${bonus} :coin:${mines}`;
+      hud.banner(lastWaveBanner);
+    }),
+    // Endless mode: skulls wave by wave (capped), granted at once so leaving loses nothing.
+    events.on('endlessWaveCleared', ({ skulls }) => {
+      if (skulls <= 0) return;
+      addEndlessSkulls(meta, skulls);
+      saveMeta(meta);
+      hud.banner(`${lastWaveBanner} · +${skulls} :skull:`);
+    }),
+    events.on('endlessStarted', ({ wave }) => {
+      hud.banner(`:infinity: Mode sans fin · prochaine vague : ${wave}`);
+      sfx.success();
     }),
     events.on('tilePlaced', ({ type, meta }) => {
       updateBounds();
@@ -478,6 +679,17 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
         session.selectedCell = null;
         session.placing = null;
       }
+      // The run is over: its save is gone (a victory saves again if the player continues).
+      savedRun = null;
+      clearSavedRun();
+      if (session) {
+        session.lastSnapshot = null;
+        session.saveDirty = false;
+      }
+      if (run.endless) {
+        endEndlessRun(run);
+        return;
+      }
       const summary = run.summary();
       const reward = skullsForRun(summary);
       addRunSkulls(meta, reward.total);
@@ -494,29 +706,18 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
         const b = BIOMES[unlocked.biome];
         unlocks.push(`:unlock: Nouveau biome débloqué : ${b.icon} ${b.name} !`);
       }
-      hud.showEnd(
-        result,
-        {
-          seed: run.seed,
-          wave: run.wave,
-          totalWaves: run.totalWaves,
-          castleHp: run.castleHp,
-          killsByTower: run.stats.killsByTower,
-          towersBuilt: [...new Set(run.towers.map((t) => t.type))],
-          goldEarned: run.stats.goldEarned,
-          tilesPlaced: run.stats.tilesPlaced,
-          cards: run.stats.cards.length,
-          forges: run.stats.forges,
-          bets: run.betHistory,
-          treasurers: run.stats.treasurers,
-          chestsOpened: run.stats.chestsOpened,
-          relics: run.relics,
-          slots: run.stats.slots,
-        },
-        { ...reward, balance: meta.skulls, unlocks },
-      );
+      hud.showEnd(result, endStats(run, result === 'victory'), {
+        ...reward,
+        balance: meta.skulls,
+        unlocks,
+      });
     }),
   ];
+  let lastWaveBanner = '';
+  const markDirty = () => {
+    if (session) session.saveDirty = true;
+  };
+  for (const type of SAVE_EVENTS) cleanup.push(events.on(type, markDirty));
 
   floatingNumbers.attach(events, (gx, gz) => view.toScreen(gx, gz, ctx.camera, ctx.canvas));
 
@@ -531,6 +732,8 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
     placing: null,
     hovered: undefined,
     cleanup,
+    saveDirty: false,
+    lastSnapshot: snapshot,
   };
   hud.show();
   hud.setHelpVisible(false);
@@ -542,12 +745,13 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
 
 function endSession(): void {
   if (!session) return;
-  reportAbandon();
+  leaveRun();
   playTime = { real: 0, fast: 0 };
   for (const off of session.cleanup) off();
   session.view.dispose();
   session.picker.dispose();
   session = null;
+  refreshResume();
   towerPanel.update(null, undefined);
   cellPanel.update(null, undefined);
   expansionPanel.update(null, null, 0);
@@ -795,6 +999,11 @@ window.addEventListener('keydown', (e) => {
     case 'KeyU':
       if (hud.isDebugVisible) run.debugUnlockAll();
       break;
+    case 'KeyV':
+      if (hud.isDebugVisible && run.debugSkipToBossWave()) {
+        hud.toast(`Prochaine vague : ${run.wave + 1}`);
+      }
+      break;
     case 'KeyN':
       if (hud.isDebugVisible) {
         const labels = { normal: 'normal', dry: 'à sec', unlimited: 'illimité' } as const;
@@ -826,6 +1035,8 @@ function frame(now: number): void {
       playTime.real += dt;
       if (loop.speed > 1) playTime.fast += dt;
     }
+    // Auto-save between two waves, once something changed (not during a forge reveal).
+    if (s.saveDirty && run.canSave && run.wave > 0 && !run.pendingRoll) writeSave(s);
     cameraController.update(dt);
     lights.update(cameraController.target, cameraController.currentDistance);
     if (!run.tileChoice) s.placing = null;

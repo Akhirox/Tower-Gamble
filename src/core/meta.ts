@@ -19,6 +19,11 @@ export interface BiomeRecord {
   bestThreatWon: number;
   /** Furthest wave reached (any Threat). */
   bestWave: number;
+  /**
+   * Furthest wave reached in endless mode, after a victory (0 = never). Added in Phase 13
+   * without a version bump: older saves simply read 0.
+   */
+  bestEndlessWave: number;
 }
 
 /** What is kept between runs. */
@@ -77,6 +82,7 @@ export function parseMetaState(raw: string | null): MetaState {
       state.biomes[id] = {
         bestThreatWon: Math.min(MAX_THREAT, Math.max(-1, won)),
         bestWave: num(rec.bestWave),
+        bestEndlessWave: num(rec.bestEndlessWave),
       };
     }
     return state;
@@ -167,7 +173,7 @@ export function recordBiomeResult(state: MetaState, s: RunSummary, wave: number)
   const beforeThreat = maxThreatUnlocked(state, s.biome);
   const nextBiome = BIOME_ORDER[BIOME_ORDER.indexOf(s.biome) + 1];
   const nextWasOpen = nextBiome ? isBiomeUnlocked(state, nextBiome) : true;
-  const rec = state.biomes[s.biome] ?? { bestThreatWon: -1, bestWave: 0 };
+  const rec = state.biomes[s.biome] ?? newBiomeRecord();
   rec.bestWave = Math.max(rec.bestWave, wave);
   if (s.victory) rec.bestThreatWon = Math.max(rec.bestThreatWon, s.threat);
   state.biomes[s.biome] = rec;
@@ -176,6 +182,28 @@ export function recordBiomeResult(state: MetaState, s: RunSummary, wave: number)
     threat: afterThreat > beforeThreat ? afterThreat : null,
     biome: nextBiome && !nextWasOpen && isBiomeUnlocked(state, nextBiome) ? nextBiome : null,
   };
+}
+
+function newBiomeRecord(): BiomeRecord {
+  return { bestThreatWon: -1, bestWave: 0, bestEndlessWave: 0 };
+}
+
+/**
+ * Endless mode: records the wave reached (the last wave cleared + 1 on a defeat). Returns
+ * true when it is a new record for this biome.
+ */
+export function recordEndlessWave(state: MetaState, biome: BiomeId, wave: number): boolean {
+  const rec = state.biomes[biome] ?? newBiomeRecord();
+  state.biomes[biome] = rec;
+  if (wave <= rec.bestEndlessWave) return false;
+  rec.bestEndlessWave = wave;
+  return true;
+}
+
+/** Skulls of an endless wave: added at once, the run itself was counted at the victory. */
+export function addEndlessSkulls(state: MetaState, amount: number): void {
+  state.skulls += amount;
+  state.totalSkulls += amount;
 }
 
 /** Adds the skulls of a finished run. */

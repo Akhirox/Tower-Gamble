@@ -1,6 +1,6 @@
 import { BIOMES } from '../data/biomes';
 import { ENEMIES, type EnemyId } from '../data/enemies';
-import { GROUP_GAP, WAVE_GEN, type WaveDef, type WaveGroup } from '../data/waves';
+import { ENDLESS, GROUP_GAP, WAVE_GEN, type WaveDef, type WaveGroup } from '../data/waves';
 import type { RandomStream } from './rng';
 
 export interface SpawnEntry {
@@ -28,8 +28,32 @@ export function intervalRange(wave: number): { min: number; max: number } {
   return { min: a.min + (b.min - a.min) * t, max: a.max + (b.max - a.max) * t };
 }
 
-export function isBossWave(wave: number): boolean {
-  return WAVE_GEN.bossWaves.includes(wave);
+/** Boss waves: the fixed ones (10, 20), then every ENDLESS.bossEvery waves in endless mode. */
+export function isBossWave(wave: number, totalWaves: number = WAVE_GEN.totalWaves): boolean {
+  if (WAVE_GEN.bossWaves.includes(wave)) return true;
+  return wave > totalWaves && wave % ENDLESS.bossEvery === 0;
+}
+
+/** How many waves past the last normal one (0 outside the endless mode). */
+export function endlessDepth(wave: number, totalWaves: number = WAVE_GEN.totalWaves): number {
+  return Math.max(0, wave - totalWaves);
+}
+
+/** Extra budget multiplier of an endless wave (1 for normal waves). */
+export function endlessBudgetMult(wave: number, totalWaves: number = WAVE_GEN.totalWaves): number {
+  return 1 + ENDLESS.budgetRampPerWave * endlessDepth(wave, totalWaves);
+}
+
+/** Extra enemy HP multiplier of an endless wave (1 for normal waves). */
+export function endlessHpMult(wave: number, totalWaves: number = WAVE_GEN.totalWaves): number {
+  return 1 + ENDLESS.hpRampPerWave * endlessDepth(wave, totalWaves);
+}
+
+/** The biome's last boss (highest wave of its boss table), for the endless boss waves. */
+function finalBoss(bosses: Readonly<Record<number, EnemyId>> | undefined): EnemyId | undefined {
+  if (!bosses) return undefined;
+  const waves = Object.keys(bosses).map(Number);
+  return waves.length > 0 ? bosses[Math.max(...waves)] : undefined;
 }
 
 /** What changes the generated waves: the biome's enemies and bosses, an elite budget. */
@@ -68,7 +92,7 @@ export function generateWave(
     budget -= count * cost;
   }
   if (isBossWave(wave)) {
-    const boss = options.bosses?.[wave] ?? WAVE_GEN.boss;
+    const boss = options.bosses?.[wave] ?? finalBoss(options.bosses) ?? WAVE_GEN.boss;
     groups.push({ enemy: boss, count: 1, interval: 0, gapBefore: WAVE_GEN.bossDelay });
   }
   return { groups };
