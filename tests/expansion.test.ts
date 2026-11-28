@@ -218,13 +218,14 @@ describe('cards', () => {
 });
 
 describe('roguelite loop', () => {
-  it('a full 20-wave run places about 10 chosen tiles (9)', () => {
+  it('a full 20-wave run places one chosen tile every few waves', () => {
     const run = new Run(11);
     playGreedy(run);
     expect(run.isOver).toBe(true);
-    // One tile after waves 2, 4, …, 18 (none after the final victory): 9 tiles.
-    if (run.phase === 'victory') expect(run.stats.tilesPlaced).toBe(9);
-    expect(run.stats.tilesPlaced).toBeGreaterThanOrEqual(Math.floor(run.wave / 2) - 1);
+    // One tile after every expandEvery waves, none after the final victory.
+    const every = TILE_DECK.expandEvery;
+    if (run.phase === 'victory') expect(run.stats.tilesPlaced).toBe(Math.floor(19 / every));
+    expect(run.stats.tilesPlaced).toBeGreaterThanOrEqual(Math.floor(run.wave / every) - 1);
   });
 
   it('same seed + different choices => different maps; same choices => same map', () => {

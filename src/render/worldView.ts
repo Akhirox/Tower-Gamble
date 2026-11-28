@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GridCell } from '../core/map/grid';
 import { DIR_VECTORS } from '../core/map/tile';
 import type { Run } from '../core/runState';
-import type { TowerId } from '../data/towers';
+import { isStructure, type BuildChoice } from '../data/tiles';
 import { BIOME_LOOK, COLORS } from '../data/render';
 import { animateCastle, createCastleMesh } from './castleView';
 import { GridSpace } from './coords';
@@ -223,11 +223,22 @@ export class WorldView {
   showHover(
     cell: GridCell | undefined,
     dt: number,
-    building: TowerId | null,
+    building: BuildChoice | null,
     selected: Tower | undefined,
   ): void {
     this.ghost.hide();
     this.range.hide();
+    if (building && isStructure(building)) {
+      // Mine / Extractor: green or red cell, gold for a vein / mana source (full yield).
+      if (!cell) return;
+      const valid =
+        (building === 'mine'
+          ? this.run.checkMine(cell.x, cell.z)
+          : this.run.checkExtractor(cell.x, cell.z)) === null;
+      const best = cell.feature === (building === 'mine' ? 'goldVein' : 'manaSource');
+      this.highlight.show(cell, dt, !valid ? COLORS.invalid : best ? COLORS.crown : COLORS.valid);
+      return;
+    }
     if (building && cell) {
       const wx = this.space.toWorldX(cell.x);
       const wz = this.space.toWorldZ(cell.z);

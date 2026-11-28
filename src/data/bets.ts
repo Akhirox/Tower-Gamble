@@ -5,7 +5,7 @@
  */
 
 export type BetId =
-  'noLeak' | 'blitz' | 'lazyBuilder' | 'artillery' | 'massacre' | 'coupDeGrace' | 'bounty';
+  'noLeak' | 'blitz' | 'horde' | 'tough' | 'swift' | 'artillery' | 'coupDeGrace' | 'bounty';
 
 /** What must be true for a bet to be offered. */
 export type BetRequirement = 'cannon' | 'wizard' | 'heavyEnemy' | 'treasurer';
@@ -17,6 +17,18 @@ export interface BetDef {
   readonly condition: string;
   readonly odds: number;
   readonly requires?: readonly BetRequirement[];
+  /**
+   * Challenge bets make the wave itself harder while the bet is on (bosses and the Goblin
+   * Treasurer are never duplicated): more enemies, more HP, faster.
+   */
+  readonly waveModifier?: BetWaveModifier;
+}
+
+export interface BetWaveModifier {
+  /** Non-boss enemies x this (1.5 = +50 % enemies). */
+  readonly enemyMult?: number;
+  readonly hpMult?: number;
+  readonly speedMult?: number;
 }
 
 export const BETS: Record<BetId, BetDef> = {
@@ -24,7 +36,7 @@ export const BETS: Record<BetId, BetDef> = {
     name: 'Sans fuite',
     icon: ':shield:',
     condition: 'Aucun ennemi n’atteint le château.',
-    odds: 1.35,
+    odds: 1.6,
   },
   blitz: {
     name: 'Blitz',
@@ -32,11 +44,26 @@ export const BETS: Record<BetId, BetDef> = {
     condition: 'La vague est terminée en moins de {X} s.',
     odds: 1.6,
   },
-  lazyBuilder: {
-    name: 'Bâtisseur paresseux',
-    icon: ':sleep:',
-    condition: 'Aucune construction, amélioration ni forge pendant la vague.',
-    odds: 1.12,
+  horde: {
+    name: 'Horde',
+    icon: ':horn:',
+    condition: 'Défi : la vague a +50 % d’ennemis. Gagné si aucun n’atteint le château.',
+    odds: 1.9,
+    waveModifier: { enemyMult: 1.5 },
+  },
+  tough: {
+    name: 'Peau dure',
+    icon: ':shield:',
+    condition: 'Défi : les ennemis ont +40 % de PV. Gagné si aucun n’atteint le château.',
+    odds: 1.7,
+    waveModifier: { hpMult: 1.4 },
+  },
+  swift: {
+    name: 'Sprint',
+    icon: ':drum:',
+    condition: 'Défi : les ennemis vont 25 % plus vite. Gagné si aucun n’atteint le château.',
+    odds: 1.45,
+    waveModifier: { speedMult: 1.25 },
   },
   artillery: {
     name: 'Artilleur',
@@ -44,12 +71,6 @@ export const BETS: Record<BetId, BetDef> = {
     condition: 'Plus de 50 % des ennemis tués le sont par des Canons.',
     odds: 2.2,
     requires: ['cannon'],
-  },
-  massacre: {
-    name: 'Massacre',
-    icon: ':skull:',
-    condition: 'Tuer 6 ennemis en moins de 3 secondes.',
-    odds: 2.7,
   },
   coupDeGrace: {
     name: 'Coup de grâce',
@@ -77,9 +98,6 @@ export const BET_RULES = {
   maxPerWave: 1,
   /** Stake choices, as a fraction of the current gold. */
   stakes: [0.25, 0.5, 1] as readonly number[],
-  /** Massacre: kills needed inside the time window (seconds). */
-  massacreKills: 6,
-  massacreWindow: 3,
   /** Artillery: share of the kills that must come from Cannons (strictly more than). */
   artilleryShare: 0.5,
   /**

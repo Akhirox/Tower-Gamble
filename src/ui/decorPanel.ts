@@ -14,9 +14,17 @@ export const CLEAR_ERRORS: Record<ClearError, string> = {
   gold: "Pas assez d'or",
 };
 
+/** Why a Mine / an Extractor can't go on a cell (same rules as a tower). */
+const SITE_ERRORS = {
+  noCell: 'Impossible de construire ici',
+  path: 'Impossible de construire sur le chemin',
+  blocked: 'Cette case est occupée par un obstacle',
+  occupied: 'Cette case est déjà occupée',
+} as const;
+
 export const MINE_ERRORS: Record<MineError, string> = {
   gameOver: 'La partie est terminée',
-  noVein: 'Il faut un filon d’or',
+  ...SITE_ERRORS,
   built: 'Une mine est déjà construite ici',
   gold: "Pas assez d'or",
   noMine: 'Il n’y a pas de mine ici',
@@ -26,7 +34,7 @@ export const MINE_ERRORS: Record<MineError, string> = {
 
 export const EXTRACTOR_ERRORS: Record<ExtractorError, string> = {
   gameOver: 'La partie est terminée',
-  noSource: 'Il faut une source de mana',
+  ...SITE_ERRORS,
   built: 'Un extracteur est déjà construit ici',
   gold: "Pas assez d'or",
 };
@@ -34,9 +42,15 @@ export const EXTRACTOR_ERRORS: Record<ExtractorError, string> = {
 const pct = (v: number) => `${Math.round(v * 100)} %`;
 const num = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
 
-/** True if clicking this cell should open the panel (decor or special feature). */
-export function hasCellInfo(cell: GridCell | undefined): boolean {
-  return !!cell && (cell.decor !== undefined || cell.feature !== undefined);
+/** True if clicking this cell should open the panel (decor, special feature, mine...). */
+export function hasCellInfo(cell: GridCell | undefined, run: Run): boolean {
+  return (
+    !!cell &&
+    (cell.decor !== undefined ||
+      cell.feature !== undefined ||
+      run.hasMine(cell.x, cell.z) ||
+      run.hasExtractor(cell.x, cell.z))
+  );
 }
 
 /** Level pips of a mine (filled up to its level). */
@@ -50,14 +64,20 @@ function minePips(level: number): string {
 /** Body of the panel of a built mine: level, income, upgrade and the unstable vein option. */
 function mineBody(run: Run, mine: Mine): string {
   const u = MINE.unstable;
-  const income = mineIncome(mine.level, mine.unstable);
+  const gold = (level: number, unstable = false) => run.mineGold(mine, level, unstable);
+  const income = gold(mine.level, mine.unstable);
   const rows = [
     `<p class="tower-panel__desc">:pickaxe: Mine niveau ${mine.level} <span class="pips">${minePips(mine.level)}</span> : +${income} :coin: à la fin de chaque vague${mine.unstable ? ' (filon instable)' : ''}.</p>`,
   ];
+  if (!run.isOnVein(mine.x, mine.z)) {
+    rows.push(
+      `<p class="tower-panel__hint">Hors d’un filon d’or : rapporte ${pct(MINE.offVeinMult)} de l’or normal.</p>`,
+    );
+  }
   if (mine.level < MINE_MAX_LEVEL) {
     const cost = mineUpgradeCost(mine.level);
     rows.push(`<button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
-      data-action="mine-upgrade">Niveau ${mine.level + 1} : +${mineIncome(mine.level + 1)} :coin: par vague · :coin: ${cost}</button>`);
+      data-action="mine-upgrade">Niveau ${mine.level + 1} : +${gold(mine.level + 1)} :coin: par vague · :coin: ${cost}</button>`);
   } else {
     rows.push(`<div class="path__done">Mine au niveau maximum</div>`);
   }
@@ -69,7 +89,7 @@ function mineBody(run: Run, mine: Mine): string {
   } else {
     rows.push(`<div class="mine-unstable ${mine.unstable ? 'is-on' : ''}" data-tip="${HELP.unstableVein}">
       <div class="mine-unstable__title">:dice: Filon instable <span class="help-tip" data-tip="${HELP.unstableVein}">?</span></div>
-      <div class="mine-unstable__odds">×${num(u.goldMult)} d’or (+${mineIncome(mine.level, true)} au lieu de +${mineIncome(mine.level)}) · <b>${risk}</b></div>
+      <div class="mine-unstable__odds">×${num(u.goldMult)} d’or (+${gold(mine.level, true)} au lieu de +${gold(mine.level)}) · <b>${risk}</b></div>
       <div class="chips">
         <button type="button" class="chip ${mine.unstable ? '' : 'is-active'}" data-action="mine-safe">Filon stable (sûr)</button>
         <button type="button" class="chip chip--risk ${mine.unstable ? 'is-active' : ''}" data-action="mine-unstable">Filon instable</button>
@@ -140,7 +160,7 @@ export class DecorPanel {
   }
 
   update(run: Run | null, cell: GridCell | undefined): void {
-    if (!run || !hasCellInfo(cell) || !cell) {
+    if (!run || !cell || !hasCellInfo(cell, run)) {
       this.element.hidden = true;
       this.renderedKey = '';
       return;
@@ -151,7 +171,7 @@ export class DecorPanel {
     const ruinsOpen = cell.feature === 'ruins' && run.canOpenRuins(cell.x, cell.z);
     const mineKey = mine ? `${mine.level}${mine.unstable}` : '-';
     const manaKey =
-      cell.feature === 'manaSource'
+      cell.feature === 'manaSource' || extractor
         ? `${run.manaProduction}|${run.manaDemand}|${run.manaEfficiency.toFixed(2)}`
         : '';
     const key = `${cell.x},${cell.z}|${run.gold}|${cell.decor}|${cell.feature}|${mineKey}|${extractor}|${ruinsOpen}|${manaKey}`;
@@ -162,7 +182,20 @@ export class DecorPanel {
 
     let title = '';
     let body = '';
-    if (cell.feature) {
+    const state = `<p class="tower-panel__desc" data-tip="${HELP.mana}">:mana: Mana : +${num(run.manaProduction)}/s produits, −${num(run.manaDemand)}/s consommés par les tours magiques · efficacité ${pct(run.manaEfficiency)}</p>`;
+    const extractorBody = () =>
+      `<p class="tower-panel__desc">:mana: Extracteur en activité : +${num(run.extractorMana(cell.x, cell.z))} mana par seconde de vague.</p>${
+        run.isOnManaSource(cell.x, cell.z)
+          ? ''
+          : `<p class="tower-panel__hint">Hors d’une source de mana : produit ${pct(EXTRACTOR.offSourceMult)} du mana normal.</p>`
+      }${state}`;
+    if (mine && cell.feature !== 'goldVein') {
+      title = ':pickaxe: Mine d’or';
+      body = mineBody(run, mine);
+    } else if (extractor && cell.feature !== 'manaSource') {
+      title = ':mana: Extracteur';
+      body = extractorBody();
+    } else if (cell.feature) {
       const f = FEATURES[cell.feature];
       title = `${f.icon} ${f.name}`;
       if (cell.feature === 'goldVein' && mine) {
@@ -172,9 +205,8 @@ export class DecorPanel {
           <button type="button" class="btn btn--upgrade ${run.gold < MINE.cost ? 'is-disabled' : ''}"
             data-action="mine">:pickaxe: Construire une Mine · :coin: ${MINE.cost}</button>`;
       } else if (cell.feature === 'manaSource') {
-        const state = `<p class="tower-panel__desc" data-tip="${HELP.mana}">:mana: Mana : +${num(run.manaProduction)}/s produits, −${num(run.manaDemand)}/s consommés par les tours magiques · efficacité ${pct(run.manaEfficiency)}</p>`;
         body = extractor
-          ? `<p class="tower-panel__desc">:mana: Extracteur en activité : +${num(EXTRACTOR.manaPerSecond)} mana par seconde de vague.</p>${state}`
+          ? extractorBody()
           : `<p class="tower-panel__desc">${f.description} (+${num(EXTRACTOR.manaPerSecond)} mana/s)</p>${state}
           <button type="button" class="btn btn--upgrade ${run.gold < EXTRACTOR.cost ? 'is-disabled' : ''}"
             data-action="extractor">:mana: Construire un Extracteur · :coin: ${EXTRACTOR.cost}</button>`;

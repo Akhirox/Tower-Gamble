@@ -24,8 +24,8 @@ import * as THREE from 'three';
 import { AUDIO } from './data/audio';
 import { ENEMIES } from './data/enemies';
 import { FORGE_TIERS } from './data/forge';
-import { RELICS } from './data/relics';
 import { ALL_TOWERS, TOWERS, type TowerId } from './data/towers';
+import { isStructure, STRUCTURES, type BuildChoice } from './data/tiles';
 import { IsoCameraController } from './render/camera';
 import { SceneLights } from './render/lights';
 import { CellPicker } from './render/picking';
@@ -48,6 +48,7 @@ import { BiomeSelect, type BiomeChoice } from './ui/biomeSelect';
 import { BIOMES } from './data/biomes';
 import { loadMeta, saveMeta } from './ui/metaStorage';
 import { RelicPicker } from './ui/relicPicker';
+import { RelicReveal } from './ui/relicReveal';
 import { TowerPicker } from './ui/towerPicker';
 import { FloatingNumbers } from './ui/floatingNumbers';
 import { CoinRain } from './ui/coinRain';
@@ -224,8 +225,8 @@ interface Session {
   view: WorldView;
   picker: CellPicker;
   loop: GameLoop;
-  /** Tower type being placed, or null. */
-  building: TowerId | null;
+  /** Tower type (or Mine / Extractor) being placed, or null. */
+  building: BuildChoice | null;
   /** Id of the tower whose panel is open, or null. */
   selectedId: number | null;
   /** Cell (tree, gold vein…) whose panel is open, or null. */
@@ -358,6 +359,7 @@ const betPanel = new BetPanel(uiEl, {
     session?.run.cancelBet(i);
     if (session) session.saveDirty = true;
   },
+  onSkip: () => sfx.unlock(),
 });
 const betGauge = new BetGauge(uiEl);
 const chestRoulette = new ChestRoulette(uiEl, sfx);
@@ -377,6 +379,7 @@ const slotMachine = new SlotMachine(uiEl, sfx, {
   onCollect: () => session?.run.collectSpin(),
 });
 const betStamp = new BetStamp(uiEl);
+const relicReveal = new RelicReveal(uiEl);
 
 const grimoire = new Grimoire(uiEl);
 
@@ -613,11 +616,7 @@ function openSession(
     }),
     events.on('treasurerEscaped', () => hud.toast('Le Trésorier s’est enfui avec son trésor…')),
     events.on('chestDropped', () => hud.banner(':chest: Coffre lâché ! Cliquez dessus')),
-    events.on('cardTaken', ({ id }) => {
-      if (id !== 'relic') return;
-      const relic = run.relics.at(-1);
-      if (relic) hud.banner(`${RELICS[relic].icon} Relique : ${RELICS[relic].name}`);
-    }),
+    events.on('relicGained', ({ id }) => relicReveal.show(id)),
     events.on('betResolved', ({ bet, payout }) => {
       betStamp.show(bet, payout);
       if (bet.status === 'won') sfx.success();
@@ -639,7 +638,6 @@ function openSession(
       const type = run.towerById(towerId)?.type;
       if (type === 'cannon') sfx.shotCannon();
       else if (type === 'crossbow') sfx.shotCrossbow();
-      else if (type === 'ice') sfx.shotIce();
       else if (type === 'fire') sfx.shotFire();
     }),
     events.on('enemyHeld', ({ freeze }) => (freeze ? sfx.freeze() : sfx.stun())),
@@ -648,6 +646,7 @@ function openSession(
       sfx.success();
     }),
     events.on('lightning', () => sfx.zap()),
+    events.on('frostNova', () => sfx.shotIce()),
     events.on('soldierStrike', () => sfx.clang()),
     events.on('soldierDied', () => sfx.soldierDown()),
     events.on('soldierSpawned', () => {
@@ -776,6 +775,7 @@ function endSession(): void {
   betPanel.update(null);
   betGauge.update(null);
   betStamp.hide();
+  relicReveal.hide();
 }
 
 function startWave(): void {
@@ -797,6 +797,11 @@ function startWave(): void {
     hud.toast('Choisissez d’abord une carte');
     return;
   }
+  if (betPanel.needsDecision(run)) {
+    hud.toast('Choisissez un pari ou « Ne pas parier »');
+    betPanel.nudge();
+    return;
+  }
   if (session.loop.paused) session.loop.setPaused(false);
   run.startWave();
 }
@@ -807,8 +812,9 @@ function unlockTower(type: TowerId): void {
   if (error) hud.toast(UNLOCK_ERRORS[error]);
 }
 
-function selectBuild(type: TowerId): void {
-  if (!session || session.run.isOver || !session.run.unlockedTowers.has(type)) return;
+function selectBuild(type: BuildChoice): void {
+  if (!session || session.run.isOver) return;
+  if (!isStructure(type) && !session.run.unlockedTowers.has(type)) return;
   session.building = session.building === type ? null : type;
   if (session.building) {
     session.selectedId = null;
@@ -860,10 +866,24 @@ function onMapClick(): void {
   const cell = s.picker.pick() ?? s.hovered;
   if (s.building) {
     if (!cell) return;
-    const result = s.run.placeTower(s.building, cell.x, cell.z);
-    if (typeof result === 'string') {
-      hud.toast(PLACE_ERRORS[result]);
-      return;
+    if (s.building === 'mine') {
+      const error = s.run.buildMine(cell.x, cell.z);
+      if (error) {
+        hud.toast(MINE_ERRORS[error]);
+        return;
+      }
+    } else if (s.building === 'extractor') {
+      const error = s.run.buildExtractor(cell.x, cell.z);
+      if (error) {
+        hud.toast(EXTRACTOR_ERRORS[error]);
+        return;
+      }
+    } else {
+      const result = s.run.placeTower(s.building, cell.x, cell.z);
+      if (typeof result === 'string') {
+        hud.toast(PLACE_ERRORS[result]);
+        return;
+      }
     }
     // Shift keeps build mode on to place several towers in a row.
     if (!keysDown.has('ShiftLeft') && !keysDown.has('ShiftRight')) s.building = null;
@@ -893,7 +913,7 @@ function onMapClick(): void {
   }
   s.selectedId = tower ? tower.id : null;
   // Clicking a tree, a gold vein, an altar… opens the cell panel.
-  s.selectedCell = !tower && hasCellInfo(cell) && cell ? { x: cell.x, z: cell.z } : null;
+  s.selectedCell = !tower && hasCellInfo(cell, s.run) && cell ? { x: cell.x, z: cell.z } : null;
 }
 
 function cancel(): void {
@@ -1031,8 +1051,11 @@ window.addEventListener('keydown', (e) => {
       break;
     default: {
       const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
-      const tower = m ? ALL_TOWERS[Number(m[1]) - 1] : undefined;
-      if (tower) selectBuild(tower);
+      // 1-7: towers, then 8-9: Mine and Extractor.
+      const choice: BuildChoice | undefined = m
+        ? [...ALL_TOWERS, ...STRUCTURES][Number(m[1]) - 1]
+        : undefined;
+      if (choice) selectBuild(choice);
     }
   }
 });
@@ -1093,8 +1116,9 @@ function frame(now: number): void {
     betPanel.update(run);
     betGauge.update(run);
     betStamp.update(dt);
+    relicReveal.update(dt);
     const cell = s.selectedCell ? run.map.getCell(s.selectedCell.x, s.selectedCell.z) : undefined;
-    if (!hasCellInfo(cell)) s.selectedCell = null;
+    if (!hasCellInfo(cell, run)) s.selectedCell = null;
     cellPanel.update(run, cell);
     expansionPanel.update(run, s.placing?.offer ?? null, layoutCount);
     cardPicker.update(run);

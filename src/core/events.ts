@@ -40,6 +40,8 @@ export interface GameEvents {
   /** Instant chain lightning: tower position then every enemy hit, in grid coordinates. */
   lightning: { towerId: number; points: { x: number; z: number }[] };
   explosion: { x: number; z: number; radius: number };
+  /** An ice tower releases a frost wave (radius in cells). */
+  frostNova: { towerId: number; x: number; z: number; radius: number };
   /** A tile was added to the map (tile coordinates). */
   tilePlaced: { tx: number; tz: number; index: number; type: TileType; meta: TileMeta };
   /** The player must pick 1 of these tiles (or rerolled them). */

@@ -18,6 +18,8 @@ export interface BiomeDef {
   readonly bossHpMult: number;
   /** Wave budget multiplier (more enemies per wave). */
   readonly waveBudgetMult: number;
+  /** HP of every enemy of the biome (bosses included) x this. */
+  readonly enemyHpMult: number;
   /** Decor chance per terrain cell, checked in this order (first hit wins). */
   readonly decor: readonly { readonly id: DecorId; readonly chance: number }[];
   /** Crânes d'or multiplier at the end of a run. */
@@ -36,6 +38,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     bosses: { 10: 'warlord', 20: 'warlord' },
     bossHpMult: 1,
     waveBudgetMult: 1,
+    enemyHpMult: 0.97,
     decor: [
       { id: 'tree', chance: 0.09 },
       { id: 'boulder', chance: 0.035 },
@@ -54,6 +57,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     bosses: { 10: 'warlord', 20: 'trollKing' },
     bossHpMult: 1.05,
     waveBudgetMult: 1,
+    enemyHpMult: 0.95,
     decor: [
       { id: 'bog', chance: 0.1 },
       { id: 'tree', chance: 0.05 },
@@ -79,6 +83,7 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     bosses: { 10: 'warlord', 20: 'overlord' },
     bossHpMult: 1.2,
     waveBudgetMult: 1.2,
+    enemyHpMult: 0.87,
     decor: [
       { id: 'boulder', chance: 0.05 },
       { id: 'lava', chance: 0.04 },

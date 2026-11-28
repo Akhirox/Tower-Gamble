@@ -84,8 +84,6 @@ export const SIM_AI = {
   confidence: { unknown: 0.3, unlikely: 0.2, likely: 0.75, sure: 0.95 },
   /** Blitz looks safe when the last wave ended before this share of its limit. */
   blitzSafeRatio: 0.85,
-  /** Lazy builder is "sure" while the castle has more than this share of its HP. */
-  lazyMinCastleShare: 0.5,
   /** Artillery looks safe when Cannons made more than this share of the last kills. */
   artilleryShare: 0.6,
   /** Bounty looks safe when the Treasurer kill rate so far reaches this. */

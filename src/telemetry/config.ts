@@ -12,7 +12,7 @@ const SHEET_WEB_APP =
 export const STATS_ENDPOINT: string = import.meta.env.DEV ? '' : SHEET_WEB_APP;
 
 /** Version tag written in every row, to compare builds (bump it when you ship changes). */
-export const GAME_VERSION = '1.0.0-playtest';
+export const GAME_VERSION = '1.1.0-playtest';
 
 /** Browser storage keys (anonymous player id, opt-out, rows waiting to be sent). */
 export const TELEMETRY_KEYS = {

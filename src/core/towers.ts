@@ -40,6 +40,8 @@ export interface Tower {
   forgePity: number;
   /** Barracks: the path cell where its soldiers stand (null for the other towers). */
   rally: GridPoint | null;
+  /** Barracks: slots of its soldiers that died. They never come back. */
+  fallen: number[];
 }
 
 /** Final stats of a tower once its upgrades are applied. */
@@ -74,11 +76,10 @@ export interface TowerStats {
   readonly healReduction: number;
   /** Chance (0..1) that a hit deals FORGE.critMultiplier times the damage. */
   readonly critChance: number;
-  /** Barracks: number of soldiers, their HP, armor and respawn delay (0 for other towers). */
+  /** Barracks: number of soldier slots, their HP and armor (0 for other towers). */
   readonly soldierCount: number;
   readonly soldierHp: number;
   readonly soldierArmor: number;
-  readonly respawnTime: number;
 }
 
 export function createTower(id: number, type: TowerId, x: number, z: number, h = 0): Tower {
@@ -98,6 +99,7 @@ export function createTower(id: number, type: TowerId, x: number, z: number, h =
     forgePity: 0,
     targetMode: 'first',
     rally: null,
+    fallen: [],
   };
 }
 
@@ -131,7 +133,6 @@ export function computeStats(
   let soldierCount = def.soldiers?.count ?? 0;
   let soldierHp = def.soldiers?.hp ?? 0;
   let soldierArmor = def.soldiers?.armor ?? 0;
-  let respawnMult = 1;
   def.paths.forEach((path, i) => {
     const level = levels[i] ?? 0;
     if (level <= 0) return;
@@ -158,7 +159,6 @@ export function computeStats(
     soldierCount += m.soldiers ?? 0;
     soldierHp += m.soldierHp ?? 0;
     soldierArmor += m.soldierArmor ?? 0;
-    respawnMult *= m.respawnMult ?? 1;
   });
   return {
     damage: damage * (bonus?.damageMult ?? 1) * (1 + (forge?.damage ?? 0)),
@@ -195,7 +195,6 @@ export function computeStats(
     soldierCount,
     soldierHp,
     soldierArmor,
-    respawnTime: (def.soldiers?.respawn ?? 0) * respawnMult,
   };
 }
 
@@ -266,21 +265,19 @@ function targetScore(tower: Tower, e: Enemy): number {
 }
 
 /**
- * An enemy that a fire tower (already burning) or an ice tower (already slowed) would
- * rather not waste a shot on: their effect is still on it for a while.
+ * An enemy that a fire tower (already burning) would rather not waste a shot on: its burn
+ * is still on it for a while.
  */
 function alreadyAffected(e: Enemy, stats: TowerStats): boolean {
   if (stats.attack === 'firebolt') {
     return e.burnDps >= stats.burnDps && e.burnLeft > UPGRADE_RULES.burnRetarget;
   }
-  if (stats.attack === 'shard')
-    return e.slow >= stats.slow && e.slowLeft > UPGRADE_RULES.slowRetarget;
   return false;
 }
 
 /**
  * Up to `count` living enemies in range, best first according to the target mode.
- * Fire and Ice towers prefer enemies that don't carry their effect yet.
+ * Fire towers prefer enemies that don't burn yet.
  */
 export function selectTargets(
   tower: Tower,

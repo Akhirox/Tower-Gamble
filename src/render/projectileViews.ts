@@ -6,19 +6,11 @@ import type { GridSpace } from './coords';
 const GEOMETRY: Record<ProjectileKind, THREE.BufferGeometry> = {
   bolt: new THREE.BoxGeometry(0.05, 0.05, 0.32),
   cannonball: new THREE.SphereGeometry(0.11, 10, 8),
-  // Ice shard: a long crystal pointing along +Z.
-  shard: new THREE.OctahedronGeometry(0.09).scale(0.6, 0.6, 2.2),
   firebolt: new THREE.IcosahedronGeometry(0.1, 0),
 };
 const MATERIAL: Record<ProjectileKind, THREE.Material> = {
   bolt: new THREE.MeshLambertMaterial({ color: COLORS.bolt }),
   cannonball: new THREE.MeshLambertMaterial({ color: COLORS.cannonball }),
-  shard: new THREE.MeshLambertMaterial({
-    color: COLORS.iceShard,
-    emissive: COLORS.freeze,
-    emissiveIntensity: 0.5,
-    flatShading: true,
-  }),
   firebolt: new THREE.MeshLambertMaterial({
     color: COLORS.fireBolt,
     emissive: COLORS.burn,
@@ -27,7 +19,7 @@ const MATERIAL: Record<ProjectileKind, THREE.Material> = {
   }),
 };
 /** Projectiles that turn to face their target (the others are round). */
-const POINTED: ReadonlySet<ProjectileKind> = new Set(['bolt', 'shard']);
+const POINTED: ReadonlySet<ProjectileKind> = new Set(['bolt']);
 const lookTarget = new THREE.Vector3();
 
 /**
@@ -40,7 +32,6 @@ export class ProjectileViews {
   private readonly pools: Record<ProjectileKind, THREE.Mesh[]> = {
     bolt: [],
     cannonball: [],
-    shard: [],
     firebolt: [],
   };
 

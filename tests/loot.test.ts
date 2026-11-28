@@ -7,6 +7,7 @@ import { drawOffers } from '../src/core/map/tileDeck';
 import { createStartMap } from '../src/core/map/expansion';
 import { RandomStream } from '../src/core/rng';
 import { Run } from '../src/core/runState';
+import { TILE_DECK } from '../src/data/tiles';
 import { ECONOMY } from '../src/data/economy';
 import { LOOT_ORDER, LOOT_RULES, LOOT_TABLE, TREASURER } from '../src/data/loot';
 import { RELIC_RULES, RELICS, type RelicId } from '../src/data/relics';
@@ -231,7 +232,7 @@ describe('relics', () => {
   it('Boussole: first reroll free and rarer tiles', () => {
     const r = new Run(1, { waves: quietWaves(6), cards: false });
     r.castleHp = 1000;
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < TILE_DECK.expandEvery; i++) {
       if (r.tileChoice) r.placeOffer(0, 0, 0);
       r.startWave();
       runWave(r);

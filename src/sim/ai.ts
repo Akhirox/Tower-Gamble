@@ -162,8 +162,19 @@ export function isSavingForTower(run: Run, maxTowers = SIM_AI.maxTowers): boolea
   return run.towers.length < Math.min(maxTowers, wantedTowers(run));
 }
 
+/** Sells the barracks whose soldiers have all fallen (they never come back). */
+function sellEmptyBarracks(run: Run): void {
+  if (run.phase !== 'prep') return;
+  for (const t of [...run.towers]) {
+    if (t.type !== 'barracks') continue;
+    const soldiers = run.soldiersOf(t.id);
+    if (soldiers.length > 0 && soldiers.every((s) => !s.alive)) run.sellTower(t.id);
+  }
+}
+
 /** Spends gold: alternates new towers and the cheapest useful upgrade. */
 export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void {
+  sellEmptyBarracks(run);
   for (let guard = 0; guard < 100; guard++) {
     let nextType = plannedTower(run);
     // Can't afford the planned tower: the cheapest starting damage tower now beats waiting
@@ -453,7 +464,6 @@ export interface WaveMemory {
   leaks: number;
   /** Wave time / its Blitz limit (below 1 = the Blitz would have been won). */
   blitzRatio: number;
-  bestBurst: number;
   cannonShare: number;
   heavyKilledByWizard: boolean;
   /** The wave had a heavy enemy (Troll, boss...). */
@@ -467,7 +477,6 @@ export function newWaveMemory(): WaveMemory {
     waves: 0,
     leaks: 0,
     blitzRatio: Infinity,
-    bestBurst: 0,
     cannonShare: 0,
     heavyKilledByWizard: false,
     hadHeavy: false,
@@ -490,13 +499,13 @@ export function betConfidence(run: Run, id: BetId, mem: WaveMemory): number {
       return mem.leaks === 0 && !boss ? c.likely : c.unlikely;
     case 'blitz':
       return mem.blitzRatio <= SIM_AI.blitzSafeRatio && !boss ? c.likely : c.unlikely;
-    case 'lazyBuilder':
-      // The AI never acts during a wave: only a defeat loses this bet.
-      return run.castleHp > run.maxCastleHp * SIM_AI.lazyMinCastleShare ? c.sure : c.likely;
+    case 'horde':
+    case 'tough':
+    case 'swift':
+      // Challenges: only worth it when the last wave was clean (and no boss is coming).
+      return mem.leaks === 0 && !boss ? c.likely : c.unlikely;
     case 'artillery':
       return mem.cannonShare > SIM_AI.artilleryShare ? c.likely : c.unlikely;
-    case 'massacre':
-      return mem.bestBurst >= BET_RULES.massacreKills ? c.likely : c.unlikely;
     case 'coupDeGrace':
       return mem.hadHeavy && mem.heavyKilledByWizard ? c.likely : c.unlikely;
     case 'bounty': {
@@ -544,7 +553,6 @@ export function rememberWave(
   mem.waves++;
   mem.leaks = t.leaks;
   mem.blitzRatio = blitzLimit > 0 ? run.waveTime / blitzLimit : Infinity;
-  mem.bestBurst = t.bestBurst;
   mem.cannonShare = t.kills > 0 ? t.cannonKills / t.kills : 0;
   if (hadHeavy) mem.heavyKilledByWizard = t.heavyKilledByWizard;
   mem.hadHeavy = mem.hadHeavy || hadHeavy;
@@ -563,8 +571,9 @@ export interface VirtualBet {
   /** The AI's estimated chance to win, before the wave. */
   confidence: number;
   status: BetStatus;
-  /** What the bet measures, for tuning: Blitz = wave time / limit, Massacre = best burst,
-   * Artillery = Cannon share of the kills, Bounty = 1 if the Treasurer came. */
+  /** What the bet measures, for tuning: Blitz = wave time / limit, Artillery = Cannon share
+   * of the kills, Bounty = 1 if the Treasurer came, the others = leaks. Challenge bets (they
+   * change the wave) are only recorded when really placed. */
   metric: number;
 }
 
@@ -616,8 +625,6 @@ function betMetric(run: Run, id: BetId, blitz: { last: number; walk: number }): 
     case 'blitz':
       // Smallest walk fraction that would have won the Blitz.
       return blitz.walk > 0 ? (run.waveTime - blitz.last) / blitz.walk : 0;
-    case 'massacre':
-      return t.bestBurst;
     case 'artillery':
       return t.kills > 0 ? t.cannonKills / t.kills : 0;
     case 'bounty':
@@ -662,11 +669,13 @@ export function playRun(
       forgeWithGold(run);
     }
     const hadHeavy = run.nextWave?.groups.some((g) => ENEMIES[g.enemy].heavy === true) ?? false;
+    const placed = new Set(run.activeBets.map((b) => b.id));
     if (!run.startWave()) break;
     report.seconds += runWave(run);
 
     const defeat = run.phase === 'defeat';
     for (const c of candidates) {
+      if (BETS[c.id].waveModifier && !placed.has(c.id)) continue;
       const offer: BetOffer = { id: c.id, odds: BETS[c.id].odds, blitzSeconds: blitzLimit };
       let status = evaluateBet(offer, run.waveTracker, run.waveTime, true);
       if (defeat && status !== 'refunded') status = 'lost';

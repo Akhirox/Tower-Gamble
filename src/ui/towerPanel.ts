@@ -164,7 +164,7 @@ export class TowerPanel {
       Math.round(run.manaEfficiency * 100),
       run.manaProduction,
       tower.rally,
-      run.soldiersOf(tower.id).map((x) => [Math.ceil(x.hp), Math.ceil(x.respawnLeft), x.alive]),
+      run.soldiersOf(tower.id).map((x) => [Math.ceil(x.hp), x.alive]),
     ]);
     if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
@@ -234,7 +234,7 @@ export class TowerPanel {
     return `<div class="tower-panel__mana ${eff < 1 ? 'is-starved' : ''}" data-tip="${HELP.mana}">:mana: Tour magique : ${perSecond} mana/s · efficacité ${pct(eff)}${when}${state}</div>`;
   }
 
-  /** Barracks: its soldiers (health or respawn countdown) and how to move the rally point. */
+  /** Barracks: its soldiers (health, or fallen for good) and how to move the rally point. */
   private renderSoldiers(run: Run, tower: Tower): string {
     const soldiers = run.soldiersOf(tower.id);
     const alive = soldiers.filter((x) => x.alive).length;
@@ -242,13 +242,17 @@ export class TowerPanel {
       .map((x) =>
         x.alive
           ? `<span class="soldier-chip" style="--hp:${Math.round((x.hp / x.maxHp) * 100)}%">:pawn: ${Math.ceil(x.hp)}</span>`
-          : `<span class="soldier-chip is-dead">:hourglass: ${Math.ceil(x.respawnLeft)} s</span>`,
+          : `<span class="soldier-chip is-dead">:skull: Tombé</span>`,
       )
       .join('');
     return `
       <div class="tower-panel__section">:swords: Soldats : ${alive} / ${soldiers.length} debout</div>
       <div class="soldier-list">${list}</div>
-      <div class="tower-panel__hint">Cliquez sur une case de chemin dans la portée pour déplacer le drapeau de ralliement.</div>`;
+      ${
+        alive === 0
+          ? '<div class="tower-panel__hint is-warning">Caserne vide : tous ses soldats sont tombés, elle ne sert plus à rien. Vous pouvez la vendre.</div>'
+          : '<div class="tower-panel__hint">Les soldats tombés ne reviennent pas ; les blessés guérissent entre les vagues. Cliquez sur une case de chemin dans la portée pour déplacer le drapeau de ralliement.</div>'
+      }`;
   }
 
   private render(run: Run, tower: Tower): string {
@@ -289,7 +293,7 @@ export class TowerPanel {
     }
     if (melee) {
       extras.push(
-        `:shield: Soldats : ${fmt(s.soldierHp)} PV, armure ${fmt(s.soldierArmor)}, reviennent en ${fmt(s.respawnTime)} s`,
+        `:shield: Soldats : ${fmt(s.soldierHp)} PV, armure ${fmt(s.soldierArmor)}, ne reviennent pas une fois tombés`,
       );
       extras.push(
         'Chaque soldat bloque un ennemi · les boss se libèrent, le Bélier ne s’arrête pas',

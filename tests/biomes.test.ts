@@ -66,7 +66,9 @@ describe('Threat levels', () => {
     run.startWave();
     for (let i = 0; i < 600 && run.enemies.length === 0; i++) run.tick(DT);
     const e = run.enemies[0]!;
-    expect(e.maxHp).toBe(Math.round(Math.round(ENEMIES[e.type].hp) * mods.enemyHpMult));
+    expect(e.maxHp).toBe(
+      Math.round(Math.round(ENEMIES[e.type].hp) * BIOMES[run.biome].enemyHpMult * mods.enemyHpMult),
+    );
     expect(e.baseSpeed).toBeCloseTo(ENEMIES[e.type].speed * mods.enemySpeedMult);
   });
 });

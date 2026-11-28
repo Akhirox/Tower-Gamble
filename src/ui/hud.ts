@@ -16,6 +16,8 @@ import type { Run } from '../core/runState';
 import { waveComposition } from '../core/waves';
 import { ENEMIES } from '../data/enemies';
 import { ALL_TOWERS, TOWERS, type TowerId } from '../data/towers';
+import { EXTRACTOR } from '../data/mana';
+import { MINE, STRUCTURES, type BuildChoice, type Structure } from '../data/tiles';
 import { isMagicTower, manaUpkeep } from '../core/mana';
 import { countUp, pop, replayClass, shake } from './fx';
 
@@ -30,7 +32,7 @@ export interface HudCallbacks {
   onStartWave(): void;
   onTogglePause(): void;
   onCycleSpeed(): void;
-  onSelectTower(type: TowerId): void;
+  onSelectTower(type: BuildChoice): void;
   /** Click on a locked tower of the build bar: buy it. */
   onUnlockTower(type: TowerId): void;
   onRestart(): void;
@@ -45,7 +47,7 @@ export interface HudState {
   run: Run;
   paused: boolean;
   speed: number;
-  building: TowerId | null;
+  building: BuildChoice | null;
   cell: GridCell | undefined;
   zoom: number;
 }
@@ -128,6 +130,7 @@ export class Hud {
   private readonly pauseBtn = el('button', 'btn btn--small');
   private readonly speedBtn = el('button', 'btn btn--small');
   private readonly towerBtns = new Map<TowerId, HTMLButtonElement>();
+  private readonly ecoBtns = new Map<Structure, { btn: HTMLElement; cost: number }>();
   private readonly pauseOverlay = el('div', 'hud__paused', 'PAUSE');
   private readonly toastBox = el('div', 'hud__toast');
   private readonly bannerBox = el('div', 'hud__banner');
@@ -237,6 +240,35 @@ export class Hud {
         btn.classList.contains('is-locked') ? cb.onUnlockTower(id) : cb.onSelectTower(id),
       );
       this.towerBtns.set(id, btn);
+      build.append(btn);
+    });
+    // Economy buildings: the gold mine and the mana extractor, placed like towers.
+    const eco: Record<Structure, { name: string; icon: string; cost: number; tip: string }> = {
+      mine: {
+        name: 'Mine d’or',
+        icon: ':pickaxe:',
+        cost: MINE.cost,
+        tip: `Mine d’or : +${MINE.goldPerWave} or à la fin de chaque vague (améliorable). Sur une case libre ; sur un filon d’or elle rapporte tout, ailleurs ${Math.round(MINE.offVeinMult * 100)} %.`,
+      },
+      extractor: {
+        name: 'Extracteur',
+        icon: ':mana:',
+        cost: EXTRACTOR.cost,
+        tip: `Extracteur de mana : +${String(EXTRACTOR.manaPerSecond).replace('.', ',')} mana/s pendant les vagues pour les tours magiques. Sur une case libre ; sur une source de mana il produit tout, ailleurs ${Math.round(EXTRACTOR.offSourceMult * 100)} %.`,
+      },
+    };
+    STRUCTURES.forEach((id, i) => {
+      const def = eco[id];
+      const btn = el(
+        'button',
+        'tower-card tower-card--eco',
+        `<span class="tower-card__key">${ALL_TOWERS.length + i + 1}</span>
+         <span class="tower-card__name">${def.icon} ${def.name}</span>
+         <span class="tower-card__cost">:coin: ${def.cost}</span>`,
+      );
+      btn.dataset.tip = def.tip;
+      btn.addEventListener('click', () => cb.onSelectTower(id));
+      this.ecoBtns.set(id, { btn, cost: def.cost });
       build.append(btn);
     });
 
@@ -526,6 +558,11 @@ export class Hud {
     this.modsBox.hidden = mods.length === 0;
     this.setText(this.modsBox, mods.join(' · '));
 
+    for (const [id, { btn, cost }] of this.ecoBtns) {
+      btn.hidden = run.towerChoice !== null;
+      btn.classList.toggle('is-selected', s.building === id);
+      btn.classList.toggle('is-disabled', run.gold < cost);
+    }
     const unlockPrice = run.unlockPrice();
     for (const [id, btn] of this.towerBtns) {
       const locked = !run.unlockedTowers.has(id);

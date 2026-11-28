@@ -214,6 +214,8 @@ export const ENTITY_VIEW = {
   /** Max height of the cannonball arc above the straight line. */
   cannonArc: 1.2,
   explosionDuration: 0.35,
+  /** Ice tower frost wave: expanding ring on the ground (seconds). */
+  frostNovaDuration: 0.55,
   /** Ice shard burst / frost flash on a freeze (seconds). */
   frostBurstDuration: 0.45,
   lightningDuration: 0.18,
@@ -261,6 +263,8 @@ export const LIGHTS = {
 
 /** Combat juice: death bursts, damage numbers, camera shake, slow motion. */
 export const JUICE = {
+  /** Seconds the « Nouvelle relique » card stays in the middle of the screen. */
+  relicRevealSeconds: 4,
   /** Small cubes an enemy bursts into (more for big enemies). */
   burstCubes: 8,
   burstCubesBoss: 30,

@@ -44,40 +44,32 @@ describe('each bet can be won and lost', () => {
     expect(evaluateBet(offer('blitz', 30), t, 31, false)).toBe('lost');
   });
 
-  it('Bâtisseur paresseux', () => {
-    const t = newWaveTracker();
-    expect(evaluateBet(offer('lazyBuilder'), t, 5, true)).toBe('won');
-    t.buildActions = 1;
-    expect(evaluateBet(offer('lazyBuilder'), t, 5, false)).toBe('lost');
+  it('challenge bets (Horde, Peau dure, Sprint) are won without any leak', () => {
+    for (const id of ['horde', 'tough', 'swift'] as const) {
+      const t = newWaveTracker();
+      expect(evaluateBet(offer(id), t, 5, false)).toBe('pending');
+      expect(evaluateBet(offer(id), t, 5, true)).toBe('won');
+      t.leaks = 1;
+      expect(evaluateBet(offer(id), t, 5, false)).toBe('lost');
+    }
   });
 
   it('Artilleur (strictly more than 50 % of kills by Cannons)', () => {
     const t = newWaveTracker();
-    trackKill(t, 'goblin', 'cannon', 1);
-    trackKill(t, 'goblin', 'crossbow', 2);
+    trackKill(t, 'goblin', 'cannon');
+    trackKill(t, 'goblin', 'crossbow');
     expect(evaluateBet(offer('artillery'), t, 5, true)).toBe('lost');
-    trackKill(t, 'goblin', 'cannon', 3);
+    trackKill(t, 'goblin', 'cannon');
     expect(evaluateBet(offer('artillery'), t, 5, false)).toBe('pending');
     expect(evaluateBet(offer('artillery'), t, 5, true)).toBe('won');
   });
 
-  it('Massacre (N kills within the time window)', () => {
-    const n = BET_RULES.massacreKills;
-    const gap = BET_RULES.massacreWindow / (n - 1);
-    const slow = newWaveTracker();
-    for (let i = 0; i < n; i++) trackKill(slow, 'goblin', 'crossbow', i * gap * 1.2);
-    expect(evaluateBet(offer('massacre'), slow, 10, true)).toBe('lost');
-    const fast = newWaveTracker();
-    for (let i = 0; i < n; i++) trackKill(fast, 'goblin', 'cannon', 5 + i * gap * 0.5);
-    expect(evaluateBet(offer('massacre'), fast, 10, false)).toBe('won');
-  });
-
   it('Coup de grâce (Troll or boss finished by a Wizard)', () => {
     const t = newWaveTracker();
-    trackKill(t, 'troll', 'crossbow', 1);
-    trackKill(t, 'goblin', 'wizard', 2);
+    trackKill(t, 'troll', 'crossbow');
+    trackKill(t, 'goblin', 'wizard');
     expect(evaluateBet(offer('coupDeGrace'), t, 5, true)).toBe('lost');
-    trackKill(t, 'warlord', 'wizard', 3);
+    trackKill(t, 'warlord', 'wizard');
     expect(evaluateBet(offer('coupDeGrace'), t, 5, false)).toBe('won');
   });
 
@@ -93,7 +85,7 @@ describe('each bet can be won and lost', () => {
 
 describe('bet pool', () => {
   it('only offers bets whose requirements are met', () => {
-    expect(availableBets(ctx())).toEqual(['noLeak', 'blitz', 'lazyBuilder', 'massacre']);
+    expect(availableBets(ctx())).toEqual(['noLeak', 'blitz', 'horde', 'tough', 'swift']);
     const all = availableBets(
       ctx({ unlocked: new Set(['crossbow', 'cannon', 'wizard']), heavyEnemy: true }),
     );
@@ -193,17 +185,25 @@ describe('bets in a run', () => {
     expect(run.betHistory[0]!.status).toBe('lost');
   });
 
-  it('Bâtisseur paresseux is lost by building during the wave, not before', () => {
-    const run = runAtWave3();
-    run.betOffers = [{ id: 'lazyBuilder', odds: 1.8 }];
-    run.placeBet(0, 0.25);
-    const spots = bestCells(run).filter((c) => run.checkPlacement('crossbow', c.x, c.z) === null);
-    run.placeTower('crossbow', spots[0]!.x, spots[0]!.z); // before the wave: fine
-    run.startWave();
-    run.tick(1 / 60);
-    run.placeTower('crossbow', spots[1]!.x, spots[1]!.z); // during the wave: lost
-    runWave(run);
-    expect(run.betHistory[0]!.status).toBe('lost');
+  it('Horde brings more enemies, Peau dure tougher ones (only while the bet is on)', () => {
+    /** Plays the wave and records every spawned enemy's max HP. */
+    const spawned = (id: BetId | null) => {
+      const run = runAtWave3();
+      if (id) {
+        run.betOffers = [{ id, odds: 1.8 }];
+        run.placeBet(0, 0.25);
+      }
+      const hp: number[] = [];
+      run.events.on('enemySpawned', ({ id: eid }) => {
+        hp.push(run.enemies.find((e) => e.id === eid)!.maxHp);
+      });
+      run.startWave();
+      runWave(run);
+      return hp;
+    };
+    const plain = spawned(null);
+    expect(spawned('horde').length).toBeGreaterThan(plain.length);
+    expect(spawned('tough')[0]).toBeCloseTo(plain[0]! * 1.4, 0);
   });
 
   it('a bet can be cancelled before the wave (stake refunded)', () => {

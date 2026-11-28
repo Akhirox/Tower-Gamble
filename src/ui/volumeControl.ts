@@ -12,6 +12,7 @@ export function createVolumeControl(sfx: Sfx): HTMLElement {
   let beforeMute = sfx.volume > 0 ? sfx.volume : 0.35;
   const sync = () => {
     slider.value = String(Math.round(sfx.volume * 100));
+    slider.style.setProperty('--v', `${slider.value}%`);
     btn.textContent =
       sfx.volume === 0 ? ':soundOff:' : sfx.volume < 0.4 ? ':soundLow:' : ':soundOn:';
   };

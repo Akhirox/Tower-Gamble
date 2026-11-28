@@ -23,7 +23,7 @@ import { evaluateSpin, rollSymbol, spinCost, type SlotOutcome } from './slots';
 import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './loot';
 import { rollCost, rollTier, tierOdds } from './forge';
 import { DECOR, type DecorId, LAVA_BURN_SECONDS } from '../data/map';
-import { CURSE, MINE, TILE_DECK } from '../data/tiles';
+import { CURSE, MINE, TILE_DECK, type FeatureId } from '../data/tiles';
 import { EXTRACTOR, MANA } from '../data/mana';
 import {
   isMagicTower,
@@ -63,6 +63,8 @@ import {
   blitzSeconds,
   drawBets,
   evaluateBet,
+  betWaveModifier,
+  isKnownBet,
   newWaveTracker,
   trackKill,
   type ActiveBet,
@@ -89,7 +91,7 @@ import {
   isValidRally,
   releaseAll,
   resetSoldiers,
-  reviveSoldiers,
+  healSoldiers,
   syncSoldiers,
   updateSoldiers,
   type Soldier,
@@ -171,8 +173,10 @@ export interface RunOptions {
 }
 
 export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
-export type MineError = 'gameOver' | 'noVein' | 'built' | 'gold' | 'noMine' | 'max' | 'level';
-export type ExtractorError = 'gameOver' | 'noSource' | 'built' | 'gold';
+/** Why a Mine or an Extractor can't be built on a cell (same rules as a tower). */
+export type BuildSiteError = 'noCell' | 'path' | 'blocked' | 'occupied';
+export type MineError = 'gameOver' | BuildSiteError | 'built' | 'gold' | 'noMine' | 'max' | 'level';
+export type ExtractorError = 'gameOver' | BuildSiteError | 'built' | 'gold';
 /** Debug override of the mana (F1 + N): normal, no mana at all, or unlimited. */
 export type ManaDebug = 'normal' | 'dry' | 'unlimited';
 export type ForgePayment = 'gold' | 'token';
@@ -342,6 +346,8 @@ export class Run {
   /** Slot effects waiting for the next wave, and the ones of the current wave. */
   readonly nextWaveModifiers: WaveModifiers = { fireRateBuff: false, curse: false };
   waveModifiers: WaveModifiers = { fireRateBuff: false, curse: false };
+  /** Challenge bets of the current wave (Horde, Peau dure, Sprint): set when it starts. */
+  private betModifier = betWaveModifier([]);
   /** Heritage perk: relics to choose from at the start (blocks the first wave). */
   relicChoice: RelicId[] | null = null;
   readonly perks: RunPerks;
@@ -378,8 +384,8 @@ export class Run {
   readonly towers: Tower[] = [];
   readonly projectiles: Projectile[] = [];
   /**
-   * Soldiers of the barracks (Phase 14). Not saved: between two waves they are all at their
-   * post with full health, so they are rebuilt from the towers on a resume.
+   * Soldiers of the barracks (Phase 14). Not saved: between two waves the survivors are at
+   * their post with full health, so they are rebuilt from the towers (and Tower.fallen).
    */
   readonly soldiers: Soldier[] = [];
 
@@ -526,9 +532,11 @@ export class Run {
     run.fortuneStones = snap.fortuneStones;
     run.relics.length = 0;
     run.relics.push(...snap.relics);
-    run.betOffers = snap.betOffers;
-    run.activeBets = snap.activeBets;
-    run.betHistory.push(...snap.betHistory);
+    // Bets removed since the save was made: dropped (a placed one gives its stake back).
+    run.betOffers = snap.betOffers?.filter((b) => isKnownBet(b.id)) ?? null;
+    run.activeBets = snap.activeBets.filter((b) => isKnownBet(b.id));
+    run.gold += snap.activeBets.filter((b) => !isKnownBet(b.id)).reduce((s, b) => s + b.stake, 0);
+    run.betHistory.push(...snap.betHistory.filter((b) => isKnownBet(b.id)));
     run.waveTracker = snap.waveTracker;
     run.chests.push(...snap.chests);
     for (const key of snap.openedRuins) run.openedRuins.add(key);
@@ -541,6 +549,7 @@ export class Run {
     run.nextWave = snap.nextWave;
     for (const tower of snap.towers) {
       tower.rally ??= null;
+      tower.fallen ??= [];
       run.towers.push(tower);
       run.towersByCell.set(`${tower.x},${tower.z}`, tower);
     }
@@ -708,7 +717,10 @@ export class Run {
   /** Mana per second produced during a wave: the castle plus every extractor. */
   get manaProduction(): number {
     if (this.debugMana === 'dry') return 0;
-    return MANA.castleProduction + this.extractors.length * EXTRACTOR.manaPerSecond;
+    return (
+      MANA.castleProduction +
+      this.extractors.reduce((sum, e) => sum + this.extractorMana(e.x, e.z), 0)
+    );
   }
 
   /** Mana per second the magic towers consume during a wave. */
@@ -772,7 +784,7 @@ export class Run {
     if (!cell) return 'noCell';
     if (isPathKind(cell.kind)) return 'path';
     if (isBlocked(cell)) return 'blocked';
-    if (this.towerAt(x, z)) return 'occupied';
+    if (this.towerAt(x, z) || this.hasMine(x, z) || this.hasExtractor(x, z)) return 'occupied';
     if (this.gold < this.towerPrice(type)) return 'gold';
     if (TOWERS[type].attack === 'melee' && !this.rallyFor(type, x, z, cell.h)) return 'noPath';
     return null;
@@ -829,7 +841,6 @@ export class Run {
     this.towers.push(tower);
     this.towersByCell.set(`${x},${z}`, tower);
     this.addGold(-price);
-    this.noteBuildAction();
     this.events.emit('towerPlaced', { id: tower.id, type, x, z });
     this.syncBarracks(tower);
     return tower;
@@ -854,7 +865,6 @@ export class Run {
     tower.levels[path]++;
     tower.invested += cost;
     this.addGold(-cost);
-    this.noteBuildAction();
     this.events.emit('towerUpgraded', { id: tower.id, path, level: tower.levels[path] });
     this.syncBarracks(tower);
     return null;
@@ -908,6 +918,10 @@ export class Run {
     );
     if (this.waveModifiers.curse) {
       this.schedule = amplifySchedule(this.schedule, SLOTS.curseEnemyMult);
+    }
+    this.betModifier = betWaveModifier(this.activeBets);
+    if (this.betModifier.enemyMult > 1) {
+      this.schedule = amplifySchedule(this.schedule, this.betModifier.enemyMult);
     }
     this.scheduleIndex = 0;
     this.addTreasurerToSchedule();
@@ -1196,7 +1210,6 @@ export class Run {
     this.pendingRoll = roll;
     this.stats.forges.rolls++;
     if (tier === FORGE.starTier) this.stats.forges.legendaries++;
-    this.noteBuildAction();
     this.events.emit('forgeRolled', roll);
     return roll;
   }
@@ -1413,21 +1426,54 @@ export class Run {
 
   // --- mines -------------------------------------------------------------------
 
+  /**
+   * Whether a Mine / Extractor fits on a cell: its own special cell (gold vein, mana source),
+   * or any cell a tower could take (free, not a path, not blocked).
+   */
+  private checkBuildSite(x: number, z: number, own: FeatureId): BuildSiteError | null {
+    const cell = this.map.getCell(x, z);
+    if (!cell) return 'noCell';
+    if (isPathKind(cell.kind)) return 'path';
+    if (cell.feature !== own && isBlocked(cell)) return 'blocked';
+    if (this.towerAt(x, z) || this.hasMine(x, z) || this.hasExtractor(x, z)) return 'occupied';
+    return null;
+  }
+
   checkMine(x: number, z: number): MineError | null {
     if (this.isOver) return 'gameOver';
-    if (this.map.getCell(x, z)?.feature !== 'goldVein') return 'noVein';
     if (this.hasMine(x, z)) return 'built';
+    const site = this.checkBuildSite(x, z, 'goldVein');
+    if (site) return site;
     if (this.gold < MINE.cost) return 'gold';
     return null;
   }
 
-  /** Builds a level 1 Mine on a gold vein: it pays gold at the end of every wave. */
+  /** The cell is a gold vein (full income) / a mana source (full production). */
+  isOnVein(x: number, z: number): boolean {
+    return this.map.getCell(x, z)?.feature === 'goldVein';
+  }
+
+  isOnManaSource(x: number, z: number): boolean {
+    return this.map.getCell(x, z)?.feature === 'manaSource';
+  }
+
+  /** Gold a mine pays per wave at a level (less away from a gold vein). */
+  mineGold(mine: Pick<Mine, 'x' | 'z'>, level: number, unstable = false): number {
+    const gold = mineIncome(level, unstable);
+    return this.isOnVein(mine.x, mine.z) ? gold : Math.round(gold * MINE.offVeinMult);
+  }
+
+  /** Mana per second of an extractor on this cell (less away from a mana source). */
+  extractorMana(x: number, z: number): number {
+    return EXTRACTOR.manaPerSecond * (this.isOnManaSource(x, z) ? 1 : EXTRACTOR.offSourceMult);
+  }
+
+  /** Builds a level 1 Mine (any free cell, best on a gold vein): gold after every wave. */
   buildMine(x: number, z: number): MineError | null {
     const error = this.checkMine(x, z);
     if (error) return error;
     this.addGold(-MINE.cost);
     this.mines.push({ x, z, level: 1, unstable: false });
-    this.noteBuildAction();
     this.events.emit('mineBuilt', { x, z });
     return null;
   }
@@ -1448,7 +1494,6 @@ export class Run {
     const mine = this.mineAt(x, z) as Mine;
     this.addGold(-mineUpgradeCost(mine.level));
     mine.level++;
-    this.noteBuildAction();
     this.events.emit('mineUpgraded', { x, z, level: mine.level });
     return null;
   }
@@ -1476,7 +1521,7 @@ export class Run {
   private payMines(): number {
     let gold = 0;
     for (const mine of this.mines) {
-      gold += mineIncome(mine.level, mine.unstable);
+      gold += this.mineGold(mine, mine.level, mine.unstable);
       if (!mine.unstable || !this.rng.gamble.chance(MINE.unstable.collapseChance)) continue;
       const fromLevel = mine.level;
       mine.level = Math.min(mine.level, MINE.unstable.collapseLevel);
@@ -1491,19 +1536,19 @@ export class Run {
 
   checkExtractor(x: number, z: number): ExtractorError | null {
     if (this.isOver) return 'gameOver';
-    if (this.map.getCell(x, z)?.feature !== 'manaSource') return 'noSource';
     if (this.hasExtractor(x, z)) return 'built';
+    const site = this.checkBuildSite(x, z, 'manaSource');
+    if (site) return site;
     if (this.gold < EXTRACTOR.cost) return 'gold';
     return null;
   }
 
-  /** Builds an Extractor on a mana source: EXTRACTOR.manaPerSecond during every wave. */
+  /** Builds an Extractor (any free cell, best on a mana source): mana during every wave. */
   buildExtractor(x: number, z: number): ExtractorError | null {
     const error = this.checkExtractor(x, z);
     if (error) return error;
     this.addGold(-EXTRACTOR.cost);
     this.extractors.push({ x, z });
-    this.noteBuildAction();
     this.events.emit('extractorBuilt', { x, z });
     return null;
   }
@@ -1699,11 +1744,6 @@ export class Run {
     this.activeBets = [];
   }
 
-  /** Counts a build/upgrade/forge/mine done during a wave (Bâtisseur paresseux). */
-  private noteBuildAction(): void {
-    if (this.phase === 'wave') this.waveTracker.buildActions++;
-  }
-
   private spawnDue(): void {
     const portals = this.spawnPoints();
     while (this.scheduleIndex < this.schedule.length) {
@@ -1853,6 +1893,10 @@ export class Run {
       t.cooldown = 1 / stats.fireRate;
       t.aimX = first.x;
       t.aimZ = first.z;
+      if (stats.attack === 'nova') {
+        this.castFrostNova(t, stats);
+        continue;
+      }
       if (stats.attack === 'lightning') {
         this.castLightning(t, stats, first);
         continue;
@@ -1879,9 +1923,7 @@ export class Run {
       critChance: stats.critChance,
     };
     const kind: ProjectileKind =
-      stats.attack === 'cannonball' || stats.attack === 'shard' || stats.attack === 'firebolt'
-        ? stats.attack
-        : 'bolt';
+      stats.attack === 'cannonball' || stats.attack === 'firebolt' ? stats.attack : 'bolt';
     const p: Projectile = {
       id: this.nextId++,
       kind,
@@ -1901,6 +1943,16 @@ export class Run {
     };
     this.projectiles.push(p);
     this.events.emit('projectileFired', { id: p.id, towerId: t.id });
+  }
+
+  /** Ice tower: a frost wave that hits (and slows) every enemy in range at once. */
+  private castFrostNova(t: Tower, stats: TowerStats): void {
+    const r2 = stats.range * stats.range;
+    for (const e of this.enemies) {
+      if (!e.alive || (e.x - t.x) ** 2 + (e.z - t.z) ** 2 > r2) continue;
+      this.hitEnemy(e, stats.damage, t.id, stats);
+    }
+    this.events.emit('frostNova', { towerId: t.id, x: t.x, z: t.z, radius: stats.range });
   }
 
   /** Instant chain lightning: each bounce jumps to the nearest enemy not hit yet. */
@@ -2053,7 +2105,7 @@ export class Run {
       this.stats.killsByTower[tower.type]++;
     }
     if (this.phase === 'wave') {
-      trackKill(this.waveTracker, enemy.type, tower?.type, this.waveTime);
+      trackKill(this.waveTracker, enemy.type, tower?.type);
     }
     if (ENEMIES[enemy.type].boss) this.stats.bossesKilled++;
     this.splitEnemy(enemy);
@@ -2129,9 +2181,7 @@ export class Run {
   /** After a wave: back to the preparation, with the tile / card choices and the next wave. */
   private beginPrep(): void {
     this.phase = 'prep';
-    for (const s of reviveSoldiers(this.soldiers, this.towers)) {
-      this.events.emit('soldierSpawned', { id: s.id, towerId: s.towerId, x: s.x, z: s.z });
-    }
+    healSoldiers(this.soldiers);
     // Grow the map before generating the next wave: new portals raise its budget.
     if (this.wave % TILE_DECK.expandEvery === 0) {
       if (this.expansion === 'random') this.expandMap();
@@ -2166,10 +2216,12 @@ export class Run {
     const boss = ENEMIES[type].boss === true;
     return {
       hpMult:
+        BIOMES[this.biome].enemyHpMult *
         this.threat.enemyHpMult *
         endlessHpMult(this.wave, this.totalWaves) *
-        (boss ? BIOMES[this.biome].bossHpMult * this.threat.bossHpMult : 1),
-      speedMult: this.threat.enemySpeedMult,
+        (boss ? BIOMES[this.biome].bossHpMult * this.threat.bossHpMult : 1) *
+        this.betModifier.hpMult,
+      speedMult: this.threat.enemySpeedMult * this.betModifier.speedMult,
     };
   }
 

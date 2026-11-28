@@ -1,4 +1,5 @@
 import type { TileType } from './map';
+import type { TowerId } from './towers';
 
 /** Tile deck: rarities, special features, Mystery and Cursed tiles (ROADMAP 3.1). */
 
@@ -37,7 +38,8 @@ export const FEATURES: Record<FeatureId, FeatureDef> = {
   goldVein: {
     name: 'Filon d’or',
     icon: ':pickaxe:',
-    description: 'Construisez-y une Mine : elle rapporte de l’or à chaque vague.',
+    description:
+      'Une Mine construite ici rapporte tout son or à chaque vague (ailleurs, seulement 60 %).',
     blocksTowers: true,
   },
   forgeAltar: {
@@ -62,7 +64,7 @@ export const FEATURES: Record<FeatureId, FeatureDef> = {
     name: 'Source de mana',
     icon: ':mana:',
     description:
-      'Construisez-y un Extracteur : il produit du mana à chaque seconde de vague pour les tours magiques.',
+      'Un Extracteur construit ici produit tout son mana à chaque seconde de vague (ailleurs, seulement la moitié).',
     blocksTowers: true,
   },
 };
@@ -70,8 +72,11 @@ export const FEATURES: Record<FeatureId, FeatureDef> = {
 export const TILE_DECK = {
   /** Tiles offered at each expansion. */
   offers: 3,
-  /** The map grows by one chosen tile after every N waves. */
-  expandEvery: 2,
+  /**
+   * The map grows by one chosen tile after every N waves. Slow on purpose: players group
+   * their towers, so a long path they never defend adds nothing (playtest feedback).
+   */
+  expandEvery: 3,
   /** Type weights for common/uncommon/rare tiles (crossroads only comes as a rare). */
   typeWeights: { straight: 16, turn: 36, serpent: 22, fork: 12, crossroads: 0 } as Record<
     ExpansionType,
@@ -125,9 +130,25 @@ export const CURSE = {
  * Mine built on a gold vein (Phase 11): level 1 when built, upgradable to level 3. Gold is
  * paid at the end of every wave.
  */
+/** Economy buildings of the build bar (beside the towers). */
+export type Structure = 'mine' | 'extractor';
+export const STRUCTURES: readonly Structure[] = ['mine', 'extractor'];
+
+/** What the player can place from the build bar. */
+export type BuildChoice = TowerId | Structure;
+
+export function isStructure(choice: BuildChoice): choice is Structure {
+  return choice === 'mine' || choice === 'extractor';
+}
+
 export const MINE = {
   /** Price to build the mine (level 1). */
   cost: 150,
+  /**
+   * A mine can be built on any free buildable cell; away from a gold vein it only pays this
+   * share of its gold (rounded). On a vein it pays in full.
+   */
+  offVeinMult: 0.6,
   /** Gold per wave at level 1. */
   goldPerWave: 25,
   /** Levels 2 and 3: upgrade price and gold per wave. */

@@ -122,8 +122,8 @@ describe('towers', () => {
     expect(computeStats('cannon', [3, 0]).globalRange).toBe(true);
     expect(computeStats('wizard', [3, 0]).chainTargets).toBe(7);
     expect(computeStats('ice', [2, 0]).slow).toBe(0.5);
-    expect(computeStats('ice', [2, 0]).slowDuration).toBe(3);
-    expect(computeStats('ice', [0, 2]).freezeChance).toBe(0.14);
+    expect(computeStats('ice', [2, 0]).range).toBeCloseTo(TOWERS.ice.range + 0.4);
+    expect(computeStats('ice', [0, 2]).freezeChance).toBe(0.1);
     expect(computeStats('fire', [3, 0]).burnDps).toBe(32);
     expect(computeStats('fire', [3, 0]).burnDuration).toBe(4);
     expect(computeStats('poison', [0, 3]).healReduction).toBe(1);

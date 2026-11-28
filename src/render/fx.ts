@@ -20,6 +20,12 @@ interface Dust {
   size: number;
 }
 
+interface Nova {
+  mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  age: number;
+  radius: number;
+}
+
 interface Bolt {
   line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   age: number;
@@ -35,6 +41,10 @@ export class FxView {
   readonly group = new THREE.Group();
   private readonly explosions: Explosion[] = [];
   private readonly freeExplosions: Explosion[] = [];
+  private readonly novas: Nova[] = [];
+  private readonly freeNovas: Nova[] = [];
+  /** Flat ring lying on the ground (scaled to the frost wave radius). */
+  private readonly ring = new THREE.RingGeometry(0.62, 1, 40, 1).rotateX(-Math.PI / 2);
   private readonly bolts: Bolt[] = [];
   private readonly freeBolts: Bolt[] = [];
   private readonly dust: Dust[] = [];
@@ -50,6 +60,7 @@ export class FxView {
     this.offs = [
       events.on('explosion', (e) => this.spawnExplosion(e.x, e.z, e.radius)),
       events.on('lightning', (e) => this.spawnLightning(e.points)),
+      events.on('frostNova', (e) => this.spawnNova(e.x, e.z, e.radius)),
       // Frost flakes on a freeze, yellow sparks on a stun.
       events.on('enemyHeld', (e) =>
         this.spawnSparks(e.x, e.z, e.freeze ? COLORS.iceShard : COLORS.stun, e.freeze ? 9 : 5),
@@ -202,6 +213,21 @@ export class FxView {
       ex.mesh.scale.set(s, s * 0.6, s);
       ex.mesh.material.opacity = 0.75 * (1 - t);
     }
+    for (let i = this.novas.length - 1; i >= 0; i--) {
+      const n = this.novas[i] as Nova;
+      n.age += dt;
+      const t = n.age / ENTITY_VIEW.frostNovaDuration;
+      if (t >= 1) {
+        n.mesh.visible = false;
+        this.novas.splice(i, 1);
+        this.freeNovas.push(n);
+        continue;
+      }
+      // Expands fast then fades: ease-out on the radius.
+      const s = this.space.toWorldLength(n.radius) * (0.15 + 0.85 * (1 - (1 - t) ** 3));
+      n.mesh.scale.set(s, 1, s);
+      n.mesh.material.opacity = 0.7 * (1 - t * t);
+    }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i] as Bolt;
       b.age += dt;
@@ -220,6 +246,8 @@ export class FxView {
     for (const off of this.offs) off();
     for (const e of [...this.explosions, ...this.freeExplosions]) e.mesh.material.dispose();
     for (const d of [...this.dust, ...this.freeDust]) d.mesh.material.dispose();
+    for (const n of [...this.novas, ...this.freeNovas]) n.mesh.material.dispose();
+    this.ring.dispose();
     for (const b of [...this.bolts, ...this.freeBolts]) {
       b.line.geometry.dispose();
       b.line.material.dispose();
@@ -247,6 +275,34 @@ export class FxView {
     ex.mesh.visible = true;
     ex.mesh.position.set(this.space.toWorldX(x), this.space.topY(0) + 0.1, this.space.toWorldZ(z));
     this.explosions.push(ex);
+  }
+
+  private spawnNova(x: number, z: number, radius: number): void {
+    let nova = this.freeNovas.pop();
+    if (!nova) {
+      const mesh = new THREE.Mesh(
+        this.ring,
+        new THREE.MeshBasicMaterial({
+          color: COLORS.iceShard,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        }),
+      );
+      this.group.add(mesh);
+      nova = { mesh, age: 0, radius };
+    }
+    nova.age = 0;
+    nova.radius = radius;
+    nova.mesh.visible = true;
+    // Just above the tallest cells around the tower, so the ring isn't hidden in the ground.
+    nova.mesh.position.set(
+      this.space.toWorldX(x),
+      this.space.topY(this.heightAt(x, z)) + 0.06,
+      this.space.toWorldZ(z),
+    );
+    this.novas.push(nova);
   }
 
   private spawnLightning(points: readonly { x: number; z: number }[]): void {

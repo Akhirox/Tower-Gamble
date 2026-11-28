@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { currentSpeed, type Enemy } from '../src/core/enemies';
 import { Run } from '../src/core/runState';
-import { inGuardZone, pathDistanceToRally, postOf } from '../src/core/soldiers';
+import {
+  inGuardZone,
+  pathDistanceToRally,
+  postOf,
+  syncSoldiers,
+  type Soldier,
+} from '../src/core/soldiers';
 import { startingGoldBonus, type Tower } from '../src/core/towers';
 import { ECONOMY } from '../src/data/economy';
 import { ENEMIES, type EnemyId } from '../src/data/enemies';
@@ -169,8 +175,8 @@ describe('barracks: blocking and melee', () => {
     expect(passed).toBe(true);
   });
 
-  it('a troll kills soldiers; they come back after their respawn delay', () => {
-    const { run, tower } = barracksRun([wave('troll', 1)]);
+  it('a troll kills soldiers; the fallen never come back, the survivors are healed', () => {
+    const { run, tower } = barracksRun([wave('troll', 1), wave('goblin', 1)]);
     settle(run);
     const died: number[] = [];
     const back: number[] = [];
@@ -180,12 +186,16 @@ describe('barracks: blocking and melee', () => {
     expect(tickUntil(run, () => died.length > 0)).toBe(true);
     const dead = run.soldiers.find((s) => s.id === died[0])!;
     expect(dead.alive).toBe(false);
-    expect(dead.respawnLeft).toBeCloseTo(run.statsOf(tower).respawnTime, 0);
-    // The troll walks on once its soldier is down (or fights the next one).
-    expect(tickUntil(run, () => back.includes(died[0]!), 60)).toBe(true);
-    const revived = run.soldiers.find((s) => s.id === died[0])!;
-    expect(revived.alive).toBe(true);
-    expect(revived.hp).toBe(revived.maxHp);
+    expect(tower.fallen).toContain(dead.slot);
+    // The wave ends (the troll walks on or dies): the fallen soldier stays dead.
+    expect(tickUntil(run, () => run.phase !== 'wave', 120)).toBe(true);
+    expect(back).not.toContain(died[0]);
+    expect(run.soldiers.find((s) => s.id === died[0])!.alive).toBe(false);
+    for (const s of run.soldiers.filter((x) => x.alive)) expect(s.hp).toBe(s.maxHp);
+    // Rebuilding the soldiers (as a resumed game does) does not bring it back either.
+    const rebuilt: Soldier[] = [];
+    syncSoldiers(rebuilt, tower, run.statsOf(tower), true);
+    expect(rebuilt.some((s) => s.slot === dead.slot)).toBe(false);
   });
 
   it('bosses break free after a few seconds and are never stuck', () => {

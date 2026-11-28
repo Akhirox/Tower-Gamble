@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Run } from '../src/core/runState';
+import { TILE_DECK } from '../src/data/tiles';
 import {
   addEndlessSkulls,
   newMetaState,
@@ -61,8 +62,8 @@ describe('endless mode (Phase 13)', () => {
     expect(run.phase).toBe('prep');
     expect(run.displayWave).toBe(WAVE_GEN.totalWaves + 1);
     expect(run.nextWave?.groups.length).toBeGreaterThan(0);
-    // Wave 20 is a tile wave and a card wave: the choices of that wave are offered now.
-    expect(run.tileChoice).not.toBeNull();
+    // The choices of wave 20 (tile if it is a tile wave, card) are offered now.
+    expect(run.tileChoice !== null).toBe(WAVE_GEN.totalWaves % TILE_DECK.expandEvery === 0);
     expect(run.cardChoice).not.toBeNull();
     winWave(run);
     expect(run.wave).toBe(WAVE_GEN.totalWaves + 1);
@@ -114,7 +115,9 @@ describe('endless mode (Phase 13)', () => {
     const enemy = run.enemies.find((e) => !ENEMIES[e.type].boss && !ENEMIES[e.type].treasurer);
     expect(enemy).toBeDefined();
     const wave = run.wave;
-    expect(enemy!.maxHp).toBe(Math.round(scaledHp(enemy!.type, wave) * endlessHpMult(wave)));
+    expect(enemy!.maxHp).toBe(
+      Math.round(scaledHp(enemy!.type, wave) * BIOMES[run.biome].enemyHpMult * endlessHpMult(wave)),
+    );
   });
 
   it('gives a few skulls per endless wave, capped per run', () => {

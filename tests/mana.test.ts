@@ -202,12 +202,36 @@ describe('mana sources and extractors (Phase 12)', () => {
     expect(isBlocked(source)).toBe(true);
     expect(run.manaProduction).toBe(MANA.castleProduction);
     run.gold = EXTRACTOR.cost;
-    const vein = run.map.cellList.find((c) => c.feature !== 'manaSource' && c.kind === 'grass')!;
-    expect(run.buildExtractor(vein.x, vein.z)).toBe('noSource');
     expect(run.buildExtractor(source.x, source.z)).toBeNull();
     expect(run.buildExtractor(source.x, source.z)).toBe('built');
     expect(run.gold).toBe(0);
     expect(run.manaProduction).toBe(MANA.castleProduction + EXTRACTOR.manaPerSecond);
+  });
+
+  it('mines and extractors can go on any free cell, at a reduced yield', () => {
+    const run = runWith([]);
+    run.gold = 10_000;
+    const free = run.map.cellList.filter(
+      (c) =>
+        c.kind === 'grass' && !isBlocked(c) && run.checkPlacement('crossbow', c.x, c.z) === null,
+    );
+    const [a, b, c] = free;
+    const path = run.map.cellList.find((x) => x.kind === 'path')!;
+    expect(run.buildExtractor(path.x, path.z)).toBe('path');
+    expect(run.buildMine(path.x, path.z)).toBe('path');
+    expect(run.buildExtractor(a!.x, a!.z)).toBeNull();
+    expect(run.manaProduction).toBe(
+      MANA.castleProduction + EXTRACTOR.manaPerSecond * EXTRACTOR.offSourceMult,
+    );
+    // The cell is taken: no tower, no mine on top of it.
+    expect(run.checkPlacement('crossbow', a!.x, a!.z)).toBe('occupied');
+    expect(run.buildMine(a!.x, a!.z)).toBe('occupied');
+    expect(run.buildMine(b!.x, b!.z)).toBeNull();
+    expect(run.mineGold(run.mineAt(b!.x, b!.z)!, 1)).toBe(
+      Math.round(MINE.goldPerWave * MINE.offVeinMult),
+    );
+    run.placeTower('crossbow', c!.x, c!.z);
+    expect(run.buildMine(c!.x, c!.z)).toBe('occupied');
   });
 
   it('mana sources come on featured tiles from the mana stream; the map stream is untouched', () => {

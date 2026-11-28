@@ -34,9 +34,14 @@ export const MANA = {
   minEfficiency: 0.25,
 } as const;
 
-/** Extractor built on a mana source (mirrors the gold mine). */
+/**
+ * Extractor (mirrors the gold mine): built on any free buildable cell, in full on a mana
+ * source, at `offSourceMult` elsewhere.
+ */
 export const EXTRACTOR = {
   cost: 125,
-  /** Mana per second during a wave. */
+  /** Mana per second during a wave (on a mana source). */
   manaPerSecond: 3,
+  /** Share of that production away from a mana source. */
+  offSourceMult: 0.5,
 } as const;

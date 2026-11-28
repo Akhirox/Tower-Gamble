@@ -16,7 +16,7 @@ export type TowerId = 'crossbow' | 'cannon' | 'wizard' | 'ice' | 'fire' | 'poiso
  * hit and swings per second, the range is where its rally point can be).
  */
 export type AttackKind =
-  'bolt' | 'cannonball' | 'lightning' | 'shard' | 'firebolt' | 'aura' | 'melee';
+  'bolt' | 'cannonball' | 'lightning' | 'nova' | 'firebolt' | 'aura' | 'melee';
 
 export type TargetMode = 'first' | 'last' | 'strong' | 'close';
 
@@ -75,8 +75,6 @@ export interface TowerMods {
   readonly soldierHp?: number;
   /** Barracks: armor added to each soldier. */
   readonly soldierArmor?: number;
-  /** Barracks: multiplies the respawn delay (0.7 = 30 % faster). */
-  readonly respawnMult?: number;
 }
 
 /** The soldiers of a Barracks (Phase 14, shared rules in data/soldiers.ts). */
@@ -85,8 +83,6 @@ export interface SoldierDef {
   readonly hp: number;
   /** Removed from each enemy melee hit (min ENEMY_RULES.minDamage). */
   readonly armor: number;
-  /** Seconds before a dead soldier comes back (at the barracks). */
-  readonly respawn: number;
 }
 
 export interface UpgradeLevel {
@@ -162,8 +158,6 @@ export const UPGRADE_RULES = {
   poisonLinger: 1,
   /** A fire tower prefers targets that are not burning, or whose burn ends within this (s). */
   burnRetarget: 1,
-  /** Same for an ice tower and slowed enemies (s). */
-  slowRetarget: 1,
   /** Radius (cells) in which a piercing bolt finds extra victims. */
   pierceRadius: 1.2,
 } as const;
@@ -344,18 +338,17 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     name: 'Tour de glace',
     role: 'Ralentissement',
     description:
-      'Éclats de glace qui éclatent en petite zone : les ennemis touchés sont ralentis de 30 % pendant 2 s.',
+      'Onde de givre toutes les 2 s : TOUS les ennemis autour de la tour sont touchés et ralentis de 30 % pendant 2,5 s.',
     directDamage: false,
     cost: 125,
     damage: 4,
-    fireRate: 1,
-    range: 3,
+    fireRate: 0.5,
+    range: 2.6,
     damageType: 'physical',
-    attack: 'shard',
-    projectileSpeed: 10,
-    splashRadius: 0.6,
+    attack: 'nova',
+    projectileSpeed: 0,
     slow: 0.3,
-    slowDuration: 2,
+    slowDuration: 2.5,
     paths: [
       {
         name: 'Givre',
@@ -367,13 +360,13 @@ export const TOWERS: Record<TowerId, TowerDef> = {
           },
           {
             name: 'Givre profond',
-            description: 'Ralentit de 50 % pendant 3 s',
-            mods: { slow: 0.5, slowDuration: 1 },
+            description: 'Ralentit de 50 %, onde plus large (+0,4 case)',
+            mods: { slow: 0.5, range: 0.4 },
           },
           {
             name: 'Blizzard',
-            description: 'Ralentit de 55 % pendant 3 s, zone bien plus large',
-            mods: { slow: 0.55, slowDuration: 1, splashRadius: 0.6 },
+            description: 'Ralentit de 55 %, onde bien plus large (+0,9 case), +4 dégâts',
+            mods: { slow: 0.55, range: 0.9, damage: 4 },
           },
         ],
       },
@@ -382,18 +375,18 @@ export const TOWERS: Record<TowerId, TowerDef> = {
         levels: [
           {
             name: 'Engelure',
-            description: '8 % de chances de geler net la cible (1 s)',
-            mods: { freezeChance: 0.08 },
+            description: 'Chaque ennemi touché a 6 % de chances d’être gelé net (1 s)',
+            mods: { freezeChance: 0.06 },
           },
           {
             name: 'Gel net',
-            description: '14 % de chances de geler net (1 s), +4 dégâts',
-            mods: { freezeChance: 0.14, damage: 4 },
+            description: '10 % de chances de geler net (1 s), +4 dégâts',
+            mods: { freezeChance: 0.1, damage: 4 },
           },
           {
             name: 'Cœur de glace',
-            description: '22 % de chances de geler net (1 s), +8 dégâts, +30 % de cadence',
-            mods: { freezeChance: 0.22, damage: 8, fireRateMult: 1.3 },
+            description: '15 % de chances de geler net (1 s), +8 dégâts, +30 % de cadence',
+            mods: { freezeChance: 0.15, damage: 8, fireRateMult: 1.3 },
           },
         ],
       },
@@ -518,7 +511,7 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     name: 'Caserne',
     role: 'Blocage au corps à corps',
     description:
-      'Des soldats gardent le chemin près de la caserne : chacun bloque un ennemi et le combat à l’épée. Un soldat tombé revient après quelques secondes.',
+      'Des soldats gardent le chemin près de la caserne : chacun bloque un ennemi et le combat à l’épée. Un soldat tombé ne revient pas (les blessés guérissent entre les vagues) : une caserne vide ne sert plus à rien.',
     directDamage: false,
     cost: 150,
     damage: 7,
@@ -527,25 +520,25 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     damageType: 'physical',
     attack: 'melee',
     projectileSpeed: 0,
-    soldiers: { count: 2, hp: 85, armor: 2, respawn: 9 },
+    soldiers: { count: 3, hp: 150, armor: 3 },
     paths: [
       {
         name: 'Garnison',
         levels: [
           {
             name: 'Recrues',
-            description: '+1 soldat (3)',
+            description: '+1 soldat (une nouvelle recrue arrive)',
             mods: { soldiers: 1 },
           },
           {
             name: 'Escouade',
-            description: '3 soldats, +50 PV chacun',
+            description: '+1 soldat (5 en tout), +50 PV chacun',
             mods: { soldiers: 1, soldierHp: 50 },
           },
           {
             name: 'Compagnie',
-            description: '4 soldats, +120 PV chacun, réapparition 30 % plus rapide',
-            mods: { soldiers: 2, soldierHp: 120, respawnMult: 0.7 },
+            description: '+120 PV et +3 armure pour chaque soldat',
+            mods: { soldierHp: 120, soldierArmor: 3 },
           },
         ],
       },
@@ -564,8 +557,8 @@ export const TOWERS: Record<TowerId, TowerDef> = {
           },
           {
             name: 'Champions',
-            description: '+25 dégâts, +7 armure, +100 PV, réapparition 40 % plus rapide',
-            mods: { damage: 25, soldierArmor: 7, soldierHp: 100, respawnMult: 0.6 },
+            description: '+25 dégâts, +7 armure, +100 PV',
+            mods: { damage: 25, soldierArmor: 7, soldierHp: 100 },
           },
         ],
       },

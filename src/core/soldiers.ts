@@ -28,8 +28,6 @@ export interface Soldier {
   z: number;
   prevX: number;
   prevZ: number;
-  /** Seconds before a dead soldier comes back at the barracks. */
-  respawnLeft: number;
   /** Enemy it walks to or fights (0 = none). */
   targetId: number;
   /** Seconds until its next sword hit. */
@@ -151,7 +149,6 @@ function newSoldier(tower: Tower, slot: number, hp: number, at: GridPoint): Sold
     z: at.z,
     prevX: at.x,
     prevZ: at.z,
-    respawnLeft: 0,
     targetId: 0,
     cooldown: 0,
     swingLeft: 0,
@@ -162,7 +159,8 @@ function newSoldier(tower: Tower, slot: number, hp: number, at: GridPoint): Sold
 
 /**
  * Brings a barracks' soldiers in line with its stats: missing soldiers appear at the
- * barracks (or at their post when `atPost`), max HP follows the upgrades. Returns the new ones.
+ * barracks (or at their post when `atPost`), max HP follows the upgrades. A fallen soldier
+ * (Tower.fallen) never comes back. Returns the new ones.
  */
 export function syncSoldiers(
   soldiers: Soldier[],
@@ -183,6 +181,7 @@ export function syncSoldiers(
       }
       continue;
     }
+    if (tower.fallen.includes(slot)) continue;
     const at = atPost ? postOf(tower.rally, slot) : { x: tower.x, z: tower.z };
     const s = newSoldier(tower, slot, stats.soldierHp, at);
     soldiers.push(s);
@@ -192,42 +191,28 @@ export function syncSoldiers(
   return added;
 }
 
-/** Every soldier alive, healed and standing at its post (start of a wave, resume). */
+/** Every living soldier healed and standing at its post (start of a wave, resume). */
 export function resetSoldiers(soldiers: readonly Soldier[], towers: readonly Tower[]): void {
   for (const s of soldiers) {
+    if (!s.alive) continue;
     const tower = towers.find((t) => t.id === s.towerId);
     if (!tower?.rally) continue;
     const post = postOf(tower.rally, s.slot);
-    s.alive = true;
     s.hp = s.maxHp;
     s.x = s.prevX = post.x;
     s.z = s.prevZ = post.z;
-    s.respawnLeft = 0;
     s.targetId = 0;
     s.cooldown = 0;
     s.swingLeft = 0;
   }
 }
 
-/**
- * End of a wave: the fallen come back at their barracks, everyone is healed. Returns the
- * soldiers that came back.
- */
-export function reviveSoldiers(soldiers: readonly Soldier[], towers: readonly Tower[]): Soldier[] {
-  const revived: Soldier[] = [];
+/** End of a wave: the survivors are healed (the fallen stay dead). */
+export function healSoldiers(soldiers: readonly Soldier[]): void {
   for (const s of soldiers) {
     s.targetId = 0;
-    s.hp = s.maxHp;
-    if (s.alive) continue;
-    const tower = towers.find((t) => t.id === s.towerId);
-    if (!tower) continue;
-    s.alive = true;
-    s.respawnLeft = 0;
-    s.x = s.prevX = tower.x;
-    s.z = s.prevZ = tower.z;
-    revived.push(s);
+    if (s.alive) s.hp = s.maxHp;
   }
-  return revived;
 }
 
 /** Frees the enemy a soldier blocks (if any). */
@@ -306,16 +291,7 @@ export function updateSoldiers(
     const st = statsOf(tower);
     s.prevX = s.x;
     s.prevZ = s.z;
-    if (!s.alive) {
-      s.respawnLeft = world.inWave ? s.respawnLeft - dt : 0;
-      if (s.respawnLeft > 0) continue;
-      s.alive = true;
-      s.hp = s.maxHp;
-      s.x = s.prevX = tower.x;
-      s.z = s.prevZ = tower.z;
-      s.cooldown = 0;
-      world.soldierSpawned(s);
-    }
+    if (!s.alive) continue;
     if (!world.inWave) s.hp = s.maxHp;
     s.cooldown = Math.max(0, s.cooldown - dt);
     s.swingLeft = Math.max(0, s.swingLeft - dt);
@@ -403,7 +379,7 @@ export function updateSoldiers(
     s.alive = false;
     s.targetId = 0;
     s.swingLeft = 0;
-    s.respawnLeft = tower ? statsOf(tower).respawnTime : 0;
+    if (tower && !tower.fallen.includes(s.slot)) tower.fallen.push(s.slot);
     e.blockedBy = 0;
     e.blockTime = 0;
     world.soldierDied(s);

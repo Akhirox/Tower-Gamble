@@ -735,7 +735,7 @@ function iceMesh(kit: TowerKit): TowerMesh {
   b.mesh(root, kit.cyl(0.12, 0.16, 0.05, 8), stoneDark, 0, 0.92, 0);
   b.addPips(0.05, 0.395);
 
-  // Head: the floating crystal, pointing at its target (recoils on each shard).
+  // Head: the floating crystal, pointing at its target (kicks on each frost wave).
   head.position.y = HEIGHT.iceCrystal;
   const gem = new THREE.Group();
   head.add(gem);

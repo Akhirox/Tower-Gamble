@@ -21,10 +21,18 @@ export function betCondition(bet: BetOffer): string {
   return BETS[bet.id].condition.replace('{X}', String(bet.blitzSeconds ?? '?'));
 }
 
-/** Preparation panel: the 3 offered bets with stake buttons, or the bet already placed. */
+/**
+ * Preparation bets. When bets are offered, a modal in the middle of the screen asks the
+ * player to choose: take one bet, or « Ne pas parier » (the safe option). The wave can't be
+ * launched before that choice. Once a bet is placed it moves to a small side panel (where it
+ * can still be cancelled until the wave starts).
+ */
 export class BetPanel {
   readonly element: HTMLDivElement;
+  private readonly backdrop: HTMLDivElement;
   private renderedKey = '';
+  /** Wave whose offers the player declined (« Ne pas parier »). */
+  private skippedWave = -1;
   private readonly isPressed: () => boolean;
   /** Bets placed at the last update: placing or cancelling one replays the entrance. */
   private placedCount = 0;
@@ -34,8 +42,13 @@ export class BetPanel {
     private readonly cb: {
       onBet(offer: number, fraction: number): void;
       onCancel(i: number): void;
+      onSkip(): void;
     },
   ) {
+    this.backdrop = document.createElement('div');
+    this.backdrop.className = 'bet-backdrop';
+    this.backdrop.hidden = true;
+    parent.appendChild(this.backdrop);
     this.element = document.createElement('div');
     this.element.className = 'bet-panel';
     this.isPressed = pressGuard(this.element);
@@ -47,30 +60,59 @@ export class BetPanel {
         this.cb.onBet(Number(el.dataset.offer), Number(el.dataset.fraction));
       }
       if (el.dataset.action === 'cancel') this.cb.onCancel(Number(el.dataset.index));
-      if (el.dataset.action === 'toggle') {
+      if (el.dataset.action === 'toggle' && !this.element.classList.contains('is-modal')) {
         this.element.classList.toggle('is-collapsed');
+      }
+      if (el.dataset.action === 'skip') {
+        this.skippedWave = this.lastWave;
+        this.cb.onSkip();
       }
     });
     parent.appendChild(this.element);
   }
 
-  update(run: Run | null): void {
-    const visible =
-      !!run &&
+  private lastWave = -1;
+
+  /** True while the player still has to take a bet or decline them (blocks the wave). */
+  needsDecision(run: Run): boolean {
+    return (
       run.phase === 'prep' &&
       !run.choicePending &&
-      ((run.betOffers?.length ?? 0) > 0 || run.activeBets.length > 0);
+      (run.betOffers?.length ?? 0) > 0 &&
+      run.activeBets.length === 0 &&
+      this.skippedWave !== run.wave
+    );
+  }
+
+  /** Draws attention to the bet modal (the player tried to launch the wave). */
+  nudge(): void {
+    shake(this.element, 6, 260);
+  }
+
+  update(run: Run | null): void {
+    const modal = !!run && this.needsDecision(run);
+    const visible =
+      !!run && run.phase === 'prep' && !run.choicePending && (modal || run.activeBets.length > 0);
+    this.backdrop.hidden = !modal;
     if (!visible || !run) {
       this.element.hidden = true;
       this.renderedKey = '';
       return;
     }
-    if (this.element.hidden || run.activeBets.length !== this.placedCount) {
+    this.lastWave = run.wave;
+    if (
+      this.element.hidden ||
+      run.activeBets.length !== this.placedCount ||
+      modal !== this.element.classList.contains('is-modal')
+    ) {
       markEntering(this.element);
     }
+    this.element.classList.toggle('is-modal', modal);
+    if (modal) this.element.classList.remove('is-collapsed');
     this.placedCount = run.activeBets.length;
     this.element.hidden = false;
     const key = JSON.stringify([
+      modal,
       run.betOffers,
       run.activeBets.map((b) => [b.id, b.stake]),
       run.gold,
@@ -80,7 +122,7 @@ export class BetPanel {
 
     const header = `
       <button type="button" class="bet-panel__head" data-action="toggle">
-        <span>:target: Pari de la vague <small>(facultatif)</small> <span class="help-tip" data-tip="${HELP.bets}">?</span></span><span class="bet-panel__chev">▾</span>
+        <span>:target: Pari de la vague <small>(facultatif)</small> <span class="help-tip" data-tip="${HELP.bets}">?</span></span>${modal ? '' : '<span class="bet-panel__chev">▾</span>'}
       </button>`;
 
     if (run.activeBets.length > 0) {
@@ -120,7 +162,8 @@ export class BetPanel {
     this.element.innerHTML = `${header}
       <div class="bet-panel__body">
         <p class="bet-panel__hint">Mise en % de votre or. Elle est bloquée pendant la vague : gagné, vous récupérez mise × cote ; perdu, elle est perdue.</p>
-        ${cards}
+        <div class="bet-panel__cards">${cards}</div>
+        <button type="button" class="btn btn--ghost bet-panel__skip" data-action="skip">Ne pas parier</button>
       </div>`;
   }
 }

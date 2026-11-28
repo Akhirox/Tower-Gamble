@@ -1,4 +1,10 @@
-import { BET_RULES, BETS, type BetId, type BetRequirement } from '../data/bets';
+import {
+  BET_RULES,
+  BETS,
+  type BetId,
+  type BetRequirement,
+  type BetWaveModifier,
+} from '../data/bets';
 import { ENEMIES, type EnemyId } from '../data/enemies';
 import type { TowerId } from '../data/towers';
 import type { RandomStream } from './rng';
@@ -21,14 +27,8 @@ export interface ActiveBet extends BetOffer {
 /** Everything the bets need to know about the wave being played. */
 export interface WaveTracker {
   leaks: number;
-  /** Builds, upgrades, forges, mines done during the wave. */
-  buildActions: number;
   kills: number;
   cannonKills: number;
-  /** Times (wave seconds) of the last kills, for Massacre. */
-  killTimes: number[];
-  /** Most kills seen inside the Massacre window. */
-  bestBurst: number;
   /** A Troll or the boss was finished by a Wizard tower. */
   heavyKilledByWizard: boolean;
   treasurerSpawned: boolean;
@@ -38,11 +38,8 @@ export interface WaveTracker {
 export function newWaveTracker(): WaveTracker {
   return {
     leaks: 0,
-    buildActions: 0,
     kills: 0,
     cannonKills: 0,
-    killTimes: [],
-    bestBurst: 0,
     heavyKilledByWizard: false,
     treasurerSpawned: false,
     treasurerKilled: false,
@@ -50,21 +47,30 @@ export function newWaveTracker(): WaveTracker {
 }
 
 /** Records a kill (towerType = the tower that got the kill, if any). */
-export function trackKill(
-  t: WaveTracker,
-  enemy: EnemyId,
-  towerType: TowerId | undefined,
-  time: number,
-): void {
+export function trackKill(t: WaveTracker, enemy: EnemyId, towerType: TowerId | undefined): void {
   t.kills++;
   if (towerType === 'cannon') t.cannonKills++;
   if (towerType === 'wizard' && ENEMIES[enemy].heavy) {
     t.heavyKilledByWizard = true;
   }
-  t.killTimes.push(time);
-  const from = time - BET_RULES.massacreWindow;
-  while (t.killTimes.length > 0 && (t.killTimes[0] as number) < from) t.killTimes.shift();
-  t.bestBurst = Math.max(t.bestBurst, t.killTimes.length);
+}
+
+/** Combined wave modifier of the challenge bets placed (all 1 when none). */
+export function betWaveModifier(bets: readonly BetOffer[]): Required<BetWaveModifier> {
+  const out = { enemyMult: 1, hpMult: 1, speedMult: 1 };
+  for (const b of bets) {
+    const m = BETS[b.id].waveModifier;
+    if (!m) continue;
+    out.enemyMult *= m.enemyMult ?? 1;
+    out.hpMult *= m.hpMult ?? 1;
+    out.speedMult *= m.speedMult ?? 1;
+  }
+  return out;
+}
+
+/** The bet id still exists (a save from an older version may hold removed bets). */
+export function isKnownBet(id: string): id is BetId {
+  return Object.hasOwn(BETS, id);
 }
 
 /** What the game knows when drawing bets. */
@@ -122,20 +128,17 @@ export function evaluateBet(
 ): BetStatus {
   switch (bet.id) {
     case 'noLeak':
+    case 'horde':
+    case 'tough':
+    case 'swift':
       if (t.leaks > 0) return 'lost';
       return final ? 'won' : 'pending';
     case 'blitz':
       if (waveTime > (bet.blitzSeconds ?? 0)) return 'lost';
       return final ? 'won' : 'pending';
-    case 'lazyBuilder':
-      if (t.buildActions > 0) return 'lost';
-      return final ? 'won' : 'pending';
     case 'artillery':
       if (!final) return 'pending';
       return t.kills > 0 && t.cannonKills / t.kills > BET_RULES.artilleryShare ? 'won' : 'lost';
-    case 'massacre':
-      if (t.bestBurst >= BET_RULES.massacreKills) return 'won';
-      return final ? 'lost' : 'pending';
     case 'coupDeGrace':
       if (t.heavyKilledByWizard) return 'won';
       return final ? 'lost' : 'pending';
@@ -154,6 +157,9 @@ export function betProgress(
 ): { ratio: number; text: string } {
   switch (bet.id) {
     case 'noLeak':
+    case 'horde':
+    case 'tough':
+    case 'swift':
       return {
         ratio: t.leaks > 0 ? 0 : 1,
         text: t.leaks > 0 ? `${t.leaks} fuite(s)` : 'Aucune fuite',
@@ -165,20 +171,10 @@ export function betProgress(
         text: `${Math.floor(waveTime)} s / ${limit} s`,
       };
     }
-    case 'lazyBuilder':
-      return {
-        ratio: t.buildActions > 0 ? 0 : 1,
-        text: t.buildActions > 0 ? 'Vous avez construit…' : 'Ne touchez à rien !',
-      };
     case 'artillery': {
       const share = t.kills > 0 ? t.cannonKills / t.kills : 0;
       return { ratio: share, text: `Canons : ${Math.round(share * 100)} % des kills` };
     }
-    case 'massacre':
-      return {
-        ratio: Math.min(1, t.bestBurst / BET_RULES.massacreKills),
-        text: `Record : ${t.bestBurst} / ${BET_RULES.massacreKills} en 3 s`,
-      };
     case 'coupDeGrace':
       return {
         ratio: t.heavyKilledByWizard ? 1 : 0,

@@ -1,7 +1,7 @@
 import type { DamageType } from '../../data/enemies';
 
-/** bolt = crossbow, cannonball = cannon, shard = ice, firebolt = fire. */
-export type ProjectileKind = 'bolt' | 'cannonball' | 'shard' | 'firebolt';
+/** bolt = crossbow, cannonball = cannon, firebolt = fire (the ice tower has no projectile). */
+export type ProjectileKind = 'bolt' | 'cannonball' | 'firebolt';
 
 /** What happens when a projectile lands. */
 export interface HitPayload {

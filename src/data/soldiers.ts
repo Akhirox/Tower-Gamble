@@ -9,8 +9,8 @@
  * - Leaping toads keep leaping: a leap carries them out of the fight (they jump over).
  * - Some enemies can only be held a few seconds (bosses) or not at all (the Ram): see
  *   EnemyDef.maxBlock. After breaking free they can't be blocked again for `breakFreeImmunity`.
- * - A dead soldier comes back at the barracks after its respawn delay. Between two waves
- *   every soldier is back at full health.
+ * - A dead soldier never comes back (Tower.fallen). Between two waves the survivors are
+ *   back at full health.
  *
  * No randomness here, except the forge crit of a soldier's hit (combat stream).
  */
@@ -32,6 +32,7 @@ export const SOLDIERS = {
     { dx: 0.32, dz: 0.24 },
     { dx: -0.32, dz: 0.24 },
     { dx: 0, dz: -0.34 },
+    { dx: 0.34, dz: -0.3 },
   ] as readonly { readonly dx: number; readonly dz: number }[],
   /** Seconds an enemy that broke free (boss) can't be blocked again. */
   breakFreeImmunity: 4,

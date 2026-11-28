@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Run } from '../src/core/runState';
+import { TILE_DECK } from '../src/data/tiles';
 import {
   parseSavedRun,
   restoreMap,
@@ -131,7 +132,7 @@ describe('save and resume (Phase 13)', () => {
     const restoredFresh = Run.fromSnapshot(fresh.toSnapshot());
     expect(restoredFresh.towerChoice).toBe(fresh.towerChoice);
     const a = new Run(3, { towers: 'choice' });
-    playWaves(a, 2);
+    playWaves(a, TILE_DECK.expandEvery);
     expect(a.tileChoice).not.toBeNull();
     const b = roundTrip(a);
     expect(b.tileChoice).toEqual(a.tileChoice);

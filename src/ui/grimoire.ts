@@ -139,7 +139,7 @@ function towersTab(): string {
     if (t.soldiers) {
       extras.push(stat('Soldats', `${t.soldiers.count}`));
       extras.push(stat('PV / armure', `${t.soldiers.hp} · ${t.soldiers.armor}`));
-      extras.push(stat('Retour', `${num(t.soldiers.respawn)} s`));
+      extras.push(stat('Retour', 'jamais'));
     }
     extras.push(
       stat(
