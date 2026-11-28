@@ -19,6 +19,7 @@ export const AUDIO = {
     castle: 150,
     coin: 60,
     reel: 45,
+    mana: 1500,
   },
   /** A gold gain at least this big gets a coin shower (sound and particles). */
   bigGain: 60,

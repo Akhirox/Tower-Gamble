@@ -1,4 +1,12 @@
 import { upgradeCost } from '../core/towers';
+import {
+  isMagicTower,
+  manaUpkeep,
+  MINE_MAX_LEVEL,
+  mineIncome,
+  mineUpgradeCost,
+} from '../core/mana';
+import { EXTRACTOR, MANA } from '../data/mana';
 import { BETS, type BetId } from '../data/bets';
 import { BIOME_ORDER, BIOMES, type BiomeId } from '../data/biomes';
 import { CARDS, type CardId } from '../data/cards';
@@ -11,7 +19,7 @@ import { META, META_RARITIES, PERK_ORDER, PERKS } from '../data/meta';
 import { RELICS, type RelicId } from '../data/relics';
 import { SLOT_SYMBOL_DEFS, SLOT_SYMBOLS, SLOTS } from '../data/slots';
 import { THREAT_LEVELS } from '../data/threat';
-import { FEATURES, type FeatureId } from '../data/tiles';
+import { FEATURES, MINE, type FeatureId } from '../data/tiles';
 import { ALL_TOWERS, TOWER_UNLOCK, TOWERS } from '../data/towers';
 import { enemyPortrait, towerPortrait } from '../render/portraits';
 import { enemyAbilities } from './enemyTraits';
@@ -21,6 +29,7 @@ type TabId =
   | 'enemies'
   | 'biomes'
   | 'cells'
+  | 'mana'
   | 'forge'
   | 'bets'
   | 'slots'
@@ -34,6 +43,7 @@ const TABS: readonly { id: TabId; label: string }[] = [
   { id: 'enemies', label: ':skull: Ennemis' },
   { id: 'biomes', label: ':map: Biomes et Menaces' },
   { id: 'cells', label: ':mountain: Cases spéciales' },
+  { id: 'mana', label: ':mana: Mana' },
   { id: 'forge', label: ':hammer: Forge' },
   { id: 'bets', label: ':target: Paris' },
   { id: 'slots', label: ':slots: Roue du Chaman' },
@@ -126,6 +136,12 @@ function towersTab(): string {
     if (t.slow) extras.push(stat('Ralentit', `${pct(t.slow)} · ${num(t.slowDuration ?? 0)} s`));
     if (t.burnDps) extras.push(stat('Brûlure', `${t.burnDps}/s · ${num(t.burnDuration ?? 0)} s`));
     if (t.healReduction) extras.push(stat('Soins reçus', `−${pct(t.healReduction)}`));
+    extras.push(
+      stat(
+        'Mana',
+        isMagicTower(id) ? `:mana: ${num(manaUpkeep(id))} / s en vague` : 'Aucun (pas magique)',
+      ),
+    );
     const paths = t.paths
       .map(
         (p, pi) => `
@@ -145,6 +161,7 @@ function towersTab(): string {
       portrait: towerPortrait(id),
       tags: [
         t.role,
+        ...(isMagicTower(id) ? [':mana: Tour magique'] : []),
         t.attack === 'aura'
           ? 'Poison (ignore l’armure)'
           : t.damageType === 'magic'
@@ -237,11 +254,59 @@ function cellsTab(): string {
         title: f.name,
         icon: f.icon,
         tags: ['Tuile rare', ...(f.blocksTowers ? ['Bloque la construction'] : [])],
-        body: `<p class="codex-desc">${f.description}</p>`,
+        body: `<p class="codex-desc">${f.description}</p>${id === 'goldVein' ? mineDetails() : ''}${id === 'manaSource' ? `<p class="codex-note">Extracteur : :coin: ${EXTRACTOR.cost}, +${num(EXTRACTOR.manaPerSecond)} mana par seconde de vague. Voir l’onglet Mana.</p>` : ''}`,
       });
     })
     .join('');
   return decor + features;
+}
+
+/** Mine levels and the unstable vein, for the gold vein card. */
+function mineDetails(): string {
+  const u = MINE.unstable;
+  const rows = Array.from({ length: MINE_MAX_LEVEL }, (_, i) => {
+    const level = i + 1;
+    const price = level === 1 ? MINE.cost : mineUpgradeCost(level - 1);
+    const unstable = level >= u.fromLevel ? `+${mineIncome(level, true)}` : '—';
+    return `<tr><td>${level}</td><td>:coin: ${price}</td><td>+${mineIncome(level)}</td><td>${unstable}</td></tr>`;
+  }).join('');
+  return `
+    <table class="codex-table">
+      <tr><th>Niveau</th><th>Prix</th><th>Or / vague</th><th>Instable</th></tr>
+      ${rows}
+    </table>
+    <p class="codex-note">:dice: ${HELP.unstableVein}</p>`;
+}
+
+function manaTab(): string {
+  const towers = ALL_TOWERS.map(
+    (id) =>
+      `<tr><td>${TOWERS[id].name}</td><td>${isMagicTower(id) ? `${num(manaUpkeep(id))} / s` : '—'}</td></tr>`,
+  ).join('');
+  const example = (supply: number) =>
+    `<li>${pct(supply)} du mana nécessaire → cadence à ${pct(Math.max(MANA.minEfficiency, supply))}</li>`;
+  return `
+    <article class="codex-card codex-card--wide">
+      <h3 class="codex-card__title">:mana: Le mana</h3>
+      <p class="codex-desc">${HELP.mana}</p>
+      <div class="codex-cols">
+        <table class="codex-table">
+          <tr><th>Tour</th><th>Consommation</th></tr>
+          ${towers}
+        </table>
+        <table class="codex-table">
+          <tr><th>Source</th><th>Production</th></tr>
+          <tr><td>:castle: Château</td><td>${num(MANA.castleProduction)} / s</td></tr>
+          <tr><td>:mana: Extracteur (:coin: ${EXTRACTOR.cost})</td><td>+${num(EXTRACTOR.manaPerSecond)} / s chacun</td></tr>
+          <tr><td>Réserve du château</td><td>${MANA.reserve} mana, remplie avant chaque vague</td></tr>
+        </table>
+      </div>
+      <ul class="codex-list">
+        ${example(1)}${example(0.7)}${example(0.5)}${example(0.1)}
+        <li>Les sources de mana apparaissent sur les tuiles Peu communes et Rares, dans tous les biomes. Sans source, le château suffit pour 3 ou 4 tours magiques.</li>
+        <li>Une tour magique améliorée ne consomme pas plus : mieux vaut peu de tours magiques bien améliorées qu’une forêt de petites.</li>
+      </ul>
+    </article>`;
 }
 
 function forgeTab(): string {
@@ -392,6 +457,7 @@ const RENDER: Record<TabId, () => string> = {
   enemies: enemiesTab,
   biomes: biomesTab,
   cells: cellsTab,
+  mana: manaTab,
   forge: forgeTab,
   bets: betsTab,
   slots: slotsTab,

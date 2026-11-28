@@ -11,7 +11,7 @@ import { FxView } from './fx';
 import { DeathBursts } from './deathBursts';
 import { PathArrows } from './pathArrows';
 import { TreeFellFx } from './treeFellFx';
-import { ChestViews, CurseViews, MineViews } from './mapExtras';
+import { ChestViews, CurseViews, ExtractorViews, MineViews } from './mapExtras';
 import { ExpansionPreview } from './expansionPreview';
 import { MAP } from '../data/map';
 import { computeStats, type Tower } from '../core/towers';
@@ -47,6 +47,7 @@ export class WorldView {
   private readonly offForge: () => void;
   private readonly treeFell: TreeFellFx;
   private readonly mines: MineViews;
+  private readonly extractors: ExtractorViews;
   private readonly curses: CurseViews;
   private readonly chests: ChestViews;
   private coinTimer = 0;
@@ -93,6 +94,7 @@ export class WorldView {
     this.offTile = run.events.on('tilePlaced', ({ tx, tz }) => this.onTilePlaced(tx, tz));
     this.treeFell = new TreeFellFx(this.space, look.treeLeaves);
     this.mines = new MineViews(this.space, heightAt);
+    this.extractors = new ExtractorViews(this.space, heightAt);
     this.curses = new CurseViews(this.space);
     this.chests = new ChestViews(this.space, heightAt);
     this.expansion = new ExpansionPreview(this.space);
@@ -115,6 +117,7 @@ export class WorldView {
       this.arrows.group,
       this.treeFell.group,
       this.mines.group,
+      this.extractors.group,
       this.curses.group,
       this.chests.group,
       this.expansion.group,
@@ -191,7 +194,8 @@ export class WorldView {
     for (const p of this.portals) p.update(this.time);
     animateCastle(this.castle, this.time);
     this.towers.sync(this.run.towers, dt);
-    this.mines.sync(this.run.mines);
+    this.mines.sync(this.run.mines, dt);
+    this.extractors.sync(this.run.extractors, this.run.manaEfficiency, dt);
     this.chests.sync(this.run.chests, dt);
     // Trail of coins behind the Goblin Treasurer.
     this.coinTimer -= dt;
@@ -274,6 +278,7 @@ export class WorldView {
     this.offForge();
     this.treeFell.dispose();
     this.mines.dispose();
+    this.extractors.dispose();
     this.curses.dispose();
     this.chests.dispose();
     this.expansion.dispose();

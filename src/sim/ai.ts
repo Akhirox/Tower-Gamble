@@ -13,6 +13,15 @@
 import { availableBets, evaluateBet, type BetOffer, type BetStatus } from '../core/bets';
 import { isPathKind } from '../core/map/grid';
 import type { Run } from '../core/runState';
+import {
+  isMagicTower,
+  manaEfficiency,
+  manaUpkeep,
+  MINE_MAX_LEVEL,
+  mineIncome,
+  mineUpgradeCost,
+} from '../core/mana';
+import { MINE } from '../data/tiles';
 import { towerStats, upgradeBlock, type PathIndex, type Tower } from '../core/towers';
 import { buildSpawnSchedule, isBossWave } from '../core/waves';
 import { BET_RULES, BETS, type BetId } from '../data/bets';
@@ -43,22 +52,32 @@ function towerOrder(run: Run): TowerId[] {
   return [...start, ...[...run.unlockedTowers].filter((t) => !start.includes(t))];
 }
 
+/** Efficiency the magic towers would settle at with one more tower of this type. */
+function manaAfter(run: Run, type: TowerId): number {
+  return manaEfficiency(run.manaProduction, run.manaDemand + manaUpkeep(type));
+}
+
 /**
  * Next tower type to build: a tower bought during the run first (it was bought for a
  * reason) until SIM_AI.unlock.build copies stand, then SIM_AI.buildPattern over
- * {@link towerOrder}.
+ * {@link towerOrder}. A magic tower that would drain the mana below
+ * SIM_AI.mana.minBuildEfficiency is replaced by a non-magic one; with none, null (the AI
+ * upgrades instead: upgrades cost no mana).
  */
-function plannedTower(run: Run): TowerId {
+function plannedTower(run: Run): TowerId | null {
   const order = towerOrder(run);
   const bought = order.find(
     (t) =>
       !run.startingTowers.includes(t) &&
       run.towers.filter((x) => x.type === t).length < SIM_AI.unlock.build,
   );
-  if (bought) return bought;
   const pattern = SIM_AI.buildPattern;
   const slot = pattern[run.towers.length % pattern.length] ?? 0;
-  return order[slot] ?? order[0] ?? 'crossbow';
+  const planned = bought ?? order[slot] ?? order[0] ?? 'crossbow';
+  if (!isMagicTower(planned) || manaAfter(run, planned) >= SIM_AI.mana.minBuildEfficiency) {
+    return planned;
+  }
+  return order.find((t) => !isMagicTower(t)) ?? null;
 }
 
 /** Buildable cells sorted by how many path cells they cover (best first). */
@@ -100,13 +119,14 @@ export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void 
   for (let guard = 0; guard < 100; guard++) {
     let nextType = plannedTower(run);
     // Can't afford the planned tower: the cheapest starting tower now beats waiting.
-    if (run.gold < run.towerPrice(nextType) && run.towers.length < 2) {
+    if (nextType && run.gold < run.towerPrice(nextType) && run.towers.length < 2) {
       nextType = towerOrder(run).reduce(
         (best, t) => (run.towerPrice(t) < run.towerPrice(best) ? t : best),
         nextType,
       );
     }
-    const buildCost = run.towers.length < maxTowers ? run.towerPrice(nextType) : Infinity;
+    const buildCost =
+      nextType && run.towers.length < maxTowers ? run.towerPrice(nextType) : Infinity;
 
     let bestUpgrade: { id: number; path: PathIndex; cost: number; weight: number } | undefined;
     for (const t of run.towers) {
@@ -130,7 +150,7 @@ export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void 
       : bestUpgrade
         ? bestUpgrade.cost * bestUpgrade.weight
         : Infinity;
-    if (buildCost <= upgradeCostValue && run.gold >= buildCost) {
+    if (nextType && buildCost <= upgradeCostValue && run.gold >= buildCost) {
       const range = TOWERS[nextType].range;
       const spot = bestCells(run, range).find(
         (c) => run.checkPlacement(nextType, c.x, c.z) === null,
@@ -144,6 +164,43 @@ export function spendGold(run: Run, maxTowers: number = SIM_AI.maxTowers): void 
       if (run.upgradeTower(bestUpgrade.id, bestUpgrade.path) === null) continue;
     }
     break;
+  }
+}
+
+/**
+ * Economy buildings, before the towers: an extractor on a free mana source as soon as the
+ * next magic tower would bring the magic towers below SIM_AI.mana.minBuildEfficiency;
+ * mines on gold veins and their upgrades while they still have time to pay back, when the
+ * gold is not needed for the next tower. The gambler turns the unstable vein on.
+ */
+export function investEconomy(run: Run, gambles = false): void {
+  const rules = SIM_AI.economy;
+  const cells = run.map.cellList;
+  const next = towerOrder(run).find(isMagicTower);
+  if (next) {
+    for (const c of cells) {
+      if (manaAfter(run, next) >= SIM_AI.mana.minBuildEfficiency) break;
+      if (c.feature === 'manaSource' && run.checkExtractor(c.x, c.z) === null) {
+        run.buildExtractor(c.x, c.z);
+      }
+    }
+  }
+  const wavesLeft = run.totalWaves - run.wave;
+  if (isSavingForTower(run)) return;
+  for (const c of cells) {
+    if (c.feature !== 'goldVein') continue;
+    const mine = run.mineAt(c.x, c.z);
+    if (!mine) {
+      if (wavesLeft * MINE.goldPerWave >= MINE.cost * rules.minePayback) run.buildMine(c.x, c.z);
+      continue;
+    }
+    if (mine.level < MINE_MAX_LEVEL) {
+      const gain = mineIncome(mine.level + 1) - mineIncome(mine.level);
+      if (wavesLeft * gain >= mineUpgradeCost(mine.level) * rules.minePayback) {
+        run.upgradeMine(c.x, c.z);
+      }
+    }
+    if (gambles && mine.level >= MINE.unstable.fromLevel) run.setMineUnstable(c.x, c.z, true);
   }
 }
 
@@ -215,9 +272,15 @@ export function resolveChoices(run: Run, trio?: readonly TowerId[]): void {
   if (run.relicChoice) run.takeStartingRelic(0);
   if (run.tileChoice) {
     const offers = run.tileChoice.offers;
+    // A mana source is worth a detour only when the next magic tower would lack mana.
+    const nextMagic = towerOrder(run).find(isMagicTower);
+    const needMana = nextMagic !== undefined && manaAfter(run, nextMagic) < 1;
     const score = (i: number) => {
       const o = offers[i]!;
-      return (o.cursed ? 100 : 0) + (o.mystery ? 50 : 0) + TILE_PREFERENCE.indexOf(o.type);
+      const bonus =
+        (needMana && o.features.includes('manaSource') ? SIM_AI.economy.manaTileBonus : 0) +
+        (o.features.includes('goldVein') ? SIM_AI.economy.veinTileBonus : 0);
+      return (o.cursed ? 100 : 0) + (o.mystery ? 50 : 0) + TILE_PREFERENCE.indexOf(o.type) - bonus;
     };
     const best = offers.map((_, i) => i).sort((a, b) => score(a) - score(b))[0]!;
     run.placeOffer(best, 0, 0);
@@ -527,6 +590,7 @@ export function playRun(
     if (usesLoot) openLoot(run);
     if (gambles) maybeSpin(run);
     maybeBuyUnlock(run);
+    investEconomy(run, gambles);
     spendGold(run);
     resolveChoices(run, opts.trio);
     if (usesLoot) useForgeItems(run);

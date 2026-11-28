@@ -15,13 +15,14 @@ export const RARITIES: Record<Rarity, { name: string; weight: number; color: str
   legendary: { name: 'Légendaire', weight: 2, color: '#e2b53c' },
 };
 
-export type FeatureId = 'goldVein' | 'forgeAltar' | 'ruins' | 'promontory';
+export type FeatureId = 'goldVein' | 'forgeAltar' | 'ruins' | 'promontory' | 'manaSource';
 
 export const FEATURE_ORDER: readonly FeatureId[] = [
   'goldVein',
   'forgeAltar',
   'ruins',
   'promontory',
+  'manaSource',
 ];
 
 export interface FeatureDef {
@@ -57,6 +58,13 @@ export const FEATURES: Record<FeatureId, FeatureDef> = {
     description: 'Case très haute : une tour posée ici gagne +40 % de portée.',
     blocksTowers: false,
   },
+  manaSource: {
+    name: 'Source de mana',
+    icon: ':mana:',
+    description:
+      'Construisez-y un Extracteur : il produit du mana à chaque seconde de vague pour les tours magiques.',
+    blocksTowers: true,
+  },
 };
 
 export const TILE_DECK = {
@@ -78,6 +86,13 @@ export const TILE_DECK = {
   maxStraightStreak: 2,
   /** A rare tile is a Crossroads with this chance, otherwise a tile with 2 features. */
   rareCrossroadsChance: 0.5,
+  /** Features a tile draws on the map stream (several on one tile are always different). */
+  mapFeatures: ['goldVein', 'forgeAltar', 'ruins', 'promontory'] as readonly FeatureId[],
+  /**
+   * Chance that a tile with features turns its first one into a mana source (Phase 12,
+   * rolled on the run's mana stream; every biome).
+   */
+  manaSourceChance: 0.35,
   /** Features per rarity (rare non-crossroads and legendary use their own rules below). */
   featuresByRarity: { common: 0, uncommon: 1, rare: 2, legendary: 2 } as Record<Rarity, number>,
   /** The legendary tile. */
@@ -106,10 +121,32 @@ export const CURSE = {
   goldMultiplier: 2,
 } as const;
 
-/** Mine built on a gold vein. */
+/**
+ * Mine built on a gold vein (Phase 11): level 1 when built, upgradable to level 3. Gold is
+ * paid at the end of every wave.
+ */
 export const MINE = {
+  /** Price to build the mine (level 1). */
   cost: 150,
+  /** Gold per wave at level 1. */
   goldPerWave: 25,
+  /** Levels 2 and 3: upgrade price and gold per wave. */
+  upgrades: [
+    { cost: 125, goldPerWave: 50 },
+    { cost: 200, goldPerWave: 80 },
+  ] as readonly { readonly cost: number; readonly goldPerWave: number }[],
+  /**
+   * « Filon instable » (optional, toggled on the mine from `fromLevel`): the mine pays
+   * `goldMult` times its gold, but after each wave it collapses with `collapseChance`
+   * (rolled on the gamble stream): it falls back to `collapseLevel` and the vein is
+   * stabilised again (the option turns off). The safe option stays the default.
+   */
+  unstable: {
+    fromLevel: 2,
+    goldMult: 1.6,
+    collapseChance: 0.15,
+    collapseLevel: 1,
+  },
 } as const;
 
 /** Height level of a promontory cell (+10 % range per level => +40 %). */

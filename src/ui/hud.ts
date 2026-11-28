@@ -14,6 +14,7 @@ import type { Run } from '../core/runState';
 import { waveComposition } from '../core/waves';
 import { ENEMIES } from '../data/enemies';
 import { ALL_TOWERS, TOWERS, type TowerId } from '../data/towers';
+import { isMagicTower, manaUpkeep } from '../core/mana';
 import { countUp, pop, replayClass, shake } from './fx';
 
 const KIND_LABELS: Record<GridCell['kind'], string> = {
@@ -125,6 +126,9 @@ export class Hud {
   private readonly debug = el('div', 'hud__debug');
   private readonly help = el('div', 'hud__help');
   private readonly forgeItemsValue = el('span', 'stat__value');
+  /** Mana gauge: production / consumption and the efficiency of the magic towers. */
+  private readonly manaValue = el('span', 'stat__value');
+  private readonly manaStat: HTMLElement;
   private forgeItems: HTMLDivElement | null = null;
   private readonly relicBar = el('div', 'stat relic-bar');
   private readonly enemyCard = el('div', 'enemy-card');
@@ -170,6 +174,8 @@ export class Hud {
     top.append(stat(':coin:', HELP.gold, this.gold, 'stat--gold'));
     top.append(this.waveStat);
     top.append(this.biomeBadge);
+    this.manaStat = stat(':mana:', HELP.mana, this.manaValue, 'stat--mana');
+    top.append(this.manaStat);
     this.forgeItems = stat(':hammer:', HELP.forgeItems, this.forgeItemsValue);
     top.append(this.forgeItems);
     top.append(this.relicBar);
@@ -211,7 +217,14 @@ export class Hud {
          <span class="tower-card__name">${def.name}</span>
          <span class="tower-card__cost">:coin: ${def.cost}</span>`,
       );
-      btn.dataset.tip = `${def.name} (${def.role}) : ${def.description}`;
+      const upkeep = manaUpkeep(id);
+      btn.dataset.tip = `${def.name} (${def.role}) : ${def.description}${upkeep > 0 ? ` Tour magique : consomme ${String(upkeep).replace('.', ',')} mana/s pendant les vagues.` : ''}`;
+      if (upkeep > 0) {
+        btn.insertAdjacentHTML(
+          'beforeend',
+          `<span class="tower-card__mana">:mana:<span>${String(upkeep).replace('.', ',')}</span></span>`,
+        );
+      }
       btn.addEventListener('click', () =>
         btn.classList.contains('is-locked') ? cb.onUnlockTower(id) : cb.onSelectTower(id),
       );
@@ -424,6 +437,7 @@ export class Hud {
               .join(' · ')}`
           : `${b.name} · difficulté normale`;
     }
+    this.updateMana(run);
     this.setText(this.forgeItemsValue, `${run.forgeTokens} · :gem: ${run.fortuneStones}`);
     if (this.forgeItems) this.forgeItems.hidden = run.forgeTokens + run.fortuneStones === 0;
     const relicKey = run.relics.join(',');
@@ -525,8 +539,23 @@ export class Hud {
         `[G] +500 or   [K] tuer les ennemis   [U] débloquer les tours
 [T] ajouter une tuile   [P] flèches du chemin
 [J] +3 jetons et pierres   [O] forcer la forge   [B] forcer les paris
-[Y] Trésorier   [L] forcer le loot   [R] +1 relique   [M] forcer la Roue`,
+[Y] Trésorier   [L] forcer le loot   [R] +1 relique   [M] forcer la Roue
+[N] mana normal / à sec / illimité (${run.debugMana})`,
     );
+  }
+
+  /** Mana gauge: shown once a magic tower is unlocked (or an extractor stands). */
+  private updateMana(run: Run): void {
+    const magic = [...run.unlockedTowers].some(isMagicTower) || run.extractors.length > 0;
+    this.manaStat.hidden = !magic;
+    if (!magic) return;
+    const eff = run.manaEfficiency;
+    const f = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
+    this.setText(
+      this.manaValue,
+      `+${f(run.manaProduction)} / −${f(run.manaDemand)} · ${Math.round(eff * 100)} %`,
+    );
+    this.manaStat.classList.toggle('is-starved', eff < 1);
   }
 
   /** Pops the gold counter on gains, shakes the castle HP on damage, bumps the wave. */

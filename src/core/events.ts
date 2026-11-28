@@ -47,6 +47,14 @@ export interface GameEvents {
   cardsOffered: { cards: CardId[] };
   cardTaken: { id: CardId };
   mineBuilt: { x: number; z: number };
+  mineUpgraded: { x: number; z: number; level: number };
+  /** The « Filon instable » of a mine was turned on or off. */
+  mineUnstableChanged: { x: number; z: number; unstable: boolean };
+  /** An unstable mine collapsed at the end of a wave: back to `level`, vein stable again. */
+  mineCollapsed: { x: number; z: number; fromLevel: number; level: number };
+  extractorBuilt: { x: number; z: number };
+  /** First moment of a wave when the magic towers lack mana (efficiency below 1). */
+  manaShortage: { efficiency: number };
   forgeRolled: ForgeRoll;
   forgeResolved: { roll: ForgeRoll; kept: boolean };
   criticalHit: { x: number; z: number; towerId: number };

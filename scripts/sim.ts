@@ -87,6 +87,13 @@ interface Row {
   damage: string;
   /** Damage dealt per gold invested, per tower type still standing at the end. */
   efficiency: string;
+  /** Mines built, sum of their levels at the end, collapses (unstable vein). */
+  mines: number;
+  mineLevels: number;
+  minesCollapsed: number;
+  extractors: number;
+  /** Average efficiency of the magic towers during the waves (1 = never short of mana). */
+  manaEfficiency: number;
   bets: BetRow[];
 }
 
@@ -123,6 +130,11 @@ const CSV_COLUMNS: readonly (keyof Row)[] = [
   'kills',
   'damage',
   'efficiency',
+  'mines',
+  'mineLevels',
+  'minesCollapsed',
+  'extractors',
+  'manaEfficiency',
 ];
 
 function simulate(job: Job): Row {
@@ -169,6 +181,14 @@ function simulate(job: Job): Row {
     })
       .filter(Boolean)
       .join(' '),
+    mines: run.mines.length,
+    mineLevels: run.mines.reduce((sum, m) => sum + m.level, 0),
+    minesCollapsed: s.minesCollapsed,
+    extractors: run.extractors.length,
+    manaEfficiency:
+      s.mana.magicSeconds > 0
+        ? Math.round((100 * s.mana.efficientSeconds) / s.mana.magicSeconds) / 100
+        : 1,
     bets: report.virtualBets.map((b) => ({ ...b })),
   };
 }
@@ -373,6 +393,9 @@ function printSummary(rows: Row[]): void {
       'bets net': Math.round(avg(g.map((r) => r.betsNet))),
       'slots net': Math.round(avg(g.map((r) => r.slotNet))),
       unlocks: avg(g.map((r) => (r.unlocked ? r.unlocked.split(' ').length : 0))).toFixed(1),
+      mines: avg(g.map((r) => r.mines)).toFixed(1),
+      extr: avg(g.map((r) => r.extractors)).toFixed(1),
+      mana: `${Math.round(100 * avg(g.map((r) => r.manaEfficiency)))} %`,
       'damage %': averageShares(g),
     };
   });

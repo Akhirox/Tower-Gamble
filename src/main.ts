@@ -21,7 +21,14 @@ import { CellPicker } from './render/picking';
 import { createRenderContext } from './render/renderer';
 import { WorldView } from './render/worldView';
 import { CardPicker } from './ui/cardPicker';
-import { CLEAR_ERRORS, DecorPanel, hasCellInfo, MINE_ERRORS } from './ui/decorPanel';
+import { manaEfficiency } from './core/mana';
+import {
+  CLEAR_ERRORS,
+  DecorPanel,
+  EXTRACTOR_ERRORS,
+  hasCellInfo,
+  MINE_ERRORS,
+} from './ui/decorPanel';
 import { ExpansionPanel } from './ui/expansionPanel';
 import { Hud } from './ui/hud';
 import { MainMenu } from './ui/menu';
@@ -199,6 +206,18 @@ const cellPanel = new DecorPanel(uiEl, {
     const error = session?.run.buildMine(x, z);
     if (error) hud.toast(MINE_ERRORS[error]);
   },
+  onUpgradeMine: (x, z) => {
+    const error = session?.run.upgradeMine(x, z);
+    if (error) hud.toast(MINE_ERRORS[error]);
+  },
+  onMineUnstable: (x, z, unstable) => {
+    const error = session?.run.setMineUnstable(x, z, unstable);
+    if (error) hud.toast(MINE_ERRORS[error]);
+  },
+  onBuildExtractor: (x, z) => {
+    const error = session?.run.buildExtractor(x, z);
+    if (error) hud.toast(EXTRACTOR_ERRORS[error]);
+  },
   onClose: () => {
     if (session) session.selectedCell = null;
   },
@@ -369,6 +388,25 @@ function startSession(seed: number | string, choice: BiomeChoice = biomeSelect.c
     events.on('treasurerSpawned', () => {
       hud.banner(':sack: Un Trésorier gobelin apparaît !');
       sfx.bell();
+    }),
+    events.on('mineUpgraded', ({ level }) => {
+      hud.banner(`:pickaxe: Mine niveau ${level}`);
+      sfx.clank();
+    }),
+    events.on('mineCollapsed', ({ fromLevel, level }) => {
+      hud.banner(`:pickaxe: Le filon instable s’effondre ! Mine niveau ${fromLevel} → ${level}`);
+      cameraController.shake(JUICE.shakeExplosion * 2);
+      sfx.collapse();
+    }),
+    events.on('extractorBuilt', () => {
+      hud.banner(':mana: Extracteur de mana construit');
+      sfx.success();
+    }),
+    events.on('manaShortage', () => {
+      // Once the reserve is empty the towers settle at production / consumption.
+      const settled = manaEfficiency(run.manaProduction, run.manaDemand);
+      hud.toast(`:mana: Mana insuffisant : tours magiques à ${Math.round(settled * 100)} %`);
+      sfx.manaLow();
     }),
     events.on('treasurerEscaped', () => hud.toast('Le Trésorier s’est enfui avec son trésor…')),
     events.on('chestDropped', () => hud.banner(':chest: Coffre lâché ! Cliquez dessus')),
@@ -756,6 +794,12 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'KeyU':
       if (hud.isDebugVisible) run.debugUnlockAll();
+      break;
+    case 'KeyN':
+      if (hud.isDebugVisible) {
+        const labels = { normal: 'normal', dry: 'à sec', unlimited: 'illimité' } as const;
+        hud.toast(`Mana : ${labels[run.debugCycleMana()]}`);
+      }
       break;
     default: {
       const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code);

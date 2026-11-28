@@ -22,6 +22,7 @@ import {
   type ForgeTier,
 } from '../data/forge';
 import { MAP } from '../data/map';
+import { manaUpkeep } from '../core/mana';
 import {
   TARGET_MODE_LABELS,
   TARGET_MODES,
@@ -159,6 +160,9 @@ export class TowerPanel {
       run.fortuneStones,
       this.useStone,
       run.relics.length,
+      run.phase,
+      Math.round(run.manaEfficiency * 100),
+      run.manaProduction,
     ]);
     if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
@@ -215,6 +219,17 @@ export class TowerPanel {
       <div class="forge-slots">${slots}</div>
       <div class="forge-odds" data-tip="${HELP.forgeOdds}">${oddsRow}</div>
       <div class="tower-panel__forge"><span>${info.join('</span><span>')}</span>${stone}</div>`;
+  }
+
+  /** Mana line of a magic tower: its upkeep and the shared efficiency. */
+  private renderMana(run: Run, tower: Tower): string {
+    const upkeep = manaUpkeep(tower.type);
+    if (upkeep <= 0) return '';
+    const eff = run.manaEfficiency;
+    const when = run.phase === 'wave' ? '' : ' (prévision en vague)';
+    const state = eff < 1 ? ' · manque de mana : cadence réduite d’autant' : '';
+    const perSecond = String(upkeep).replace('.', ',');
+    return `<div class="tower-panel__mana ${eff < 1 ? 'is-starved' : ''}" data-tip="${HELP.mana}">:mana: Tour magique : ${perSecond} mana/s · efficacité ${pct(eff)}${when}${state}</div>`;
   }
 
   private render(run: Run, tower: Tower): string {
@@ -334,6 +349,7 @@ export class TowerPanel {
         <div><dt>Portée</dt><dd>${s.globalRange ? 'Toute la carte' : `${fmt(s.range)} cases`}${tower.h > 0 && !s.globalRange ? ` <small>+${Math.round(tower.h * MAP.rangeBonusPerHeight * 100)} % hauteur</small>` : ''}</dd></div>
         <div><dt>Ennemis tués</dt><dd>${tower.kills}</dd></div>
       </dl>
+      ${this.renderMana(run, tower)}
       ${aura ? '' : `<div class="tower-panel__vs" title="Dégâts réels par coup après l’armure (hors critique). La magie ignore l’armure.">Par coup contre ${vsArmor}</div>`}
       ${extras.length ? `<div class="tower-panel__extras">${extras.map((e) => `<span>${e}</span>`).join('')}</div>` : ''}
       ${paths}

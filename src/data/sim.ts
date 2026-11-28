@@ -34,6 +34,18 @@ export const SIM_AI = {
   unlock: { fromWave: 5, max: 1, goldReserve: 0, build: 1 },
   /** Upgrades of support towers (no strong direct damage) count as this much more costly. */
   supportUpgradeCostMult: 2,
+  /**
+   * Mana: the AI does not build a magic tower that would bring the magic towers below this
+   * efficiency (it builds a non-magic one, or upgrades instead).
+   */
+  mana: { minBuildEfficiency: 0.8 },
+  /**
+   * Economy: a mine or a mine upgrade is bought when the gold it will still earn reaches
+   * `minePayback` times its price; tiles with a mana source (when the next magic tower
+   * would lack mana) or a gold vein are preferred by this many places of TILE_PREFERENCE
+   * (a bigger detour costs the AI more than the mana or the gold brings).
+   */
+  economy: { minePayback: 2, manaTileBonus: 1, veinTileBonus: 0 },
   /** Towers the AI builds at most. */
   maxTowers: 14,
   /** Gambler: forge rolls paid with gold per preparation, and gold always kept aside. */

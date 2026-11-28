@@ -20,13 +20,13 @@ Tower defense roguelite 3D low-poly avec une couche de gambling 100 % in-game.
 ## Débogage
 
 - En dev (`npm run dev`), la partie en cours est exposée dans la console du navigateur via `window.tdc` (`tdc.run`, `tdc.loop`…). Pratique pour avancer la simulation à la main : `tdc.run.tick(1/60)`. Choix des tours de départ sans le menu : `tdc.run.chooseStartingTowers(['crossbow', 'ice', 'fire'])`.
-- Touche F1 : panneau debug. Avec le panneau ouvert : `G` = +500 or, `K` = tuer tous les ennemis, `U` = débloquer les tours, `T` = ajouter une tuile, `P` = flèches « case suivante », `J` = +3 jetons et pierres, `O` = forcer le palier de forge, `B` = forcer les paris, `Y` = Trésorier, `L` = forcer le loot, `R` = +1 relique, `M` = forcer la Roue du Chaman. `window.tdcCamera` donne accès à la caméra. `window.tdcMeta` = progression du Camp (ex. `tdcMeta.skulls = 500`).
+- Touche F1 : panneau debug. Avec le panneau ouvert : `G` = +500 or, `K` = tuer tous les ennemis, `U` = débloquer les tours, `T` = ajouter une tuile, `P` = flèches « case suivante », `J` = +3 jetons et pierres, `O` = forcer le palier de forge, `B` = forcer les paris, `Y` = Trésorier, `L` = forcer le loot, `R` = +1 relique, `M` = forcer la Roue du Chaman, `N` = mana normal / à sec / illimité. `window.tdcCamera` donne accès à la caméra. `window.tdcMeta` = progression du Camp (ex. `tdcMeta.skulls = 500`).
 
 ## Règles d'architecture (non négociables)
 
 1. **`src/core/` = logique pure** : aucun import de `three`, du DOM, ni de `render/`, `ui/`, `audio/` (règle ESLint `no-restricted-imports`). Tout doit y être testable et simulable sans navigateur.
 2. **Data-driven** : toutes les valeurs d'équilibrage dans `src/data/*.ts` (objets typés). Pas de nombre magique dans la logique. Les réglages visuels vont dans `src/data/render.ts`.
-3. **RNG seedé** : uniquement via `createRunRng(seed)` (`core/rng.ts`) et ses flux séparés `map`, `waves`, `gamble`, `loot`. Jamais `Math.random()` dans `core/` (sauf `randomSeed()`). Un tirage sur un flux ne doit jamais décaler un autre flux.
+3. **RNG seedé** : uniquement via `createRunRng(seed)` (`core/rng.ts`) et ses flux séparés `map`, `waves`, `combat`, `gamble`, `loot`, `mana` (sources de mana des nouvelles tuiles). Jamais `Math.random()` dans `core/` (sauf `randomSeed()`). Un tirage sur un flux ne doit jamais décaler un autre flux.
 4. **Bus d'événements** (`core/events.ts`) : la logique émet, l'UI / l'audio / le rendu écoutent. Ajouter les nouveaux événements à l'interface `GameEvents`.
 5. **Boucle à pas fixe** (`core/gameLoop.ts`, 60 Hz) : la logique avance en `dt` constant, avec pause et vitesse ×2. Le rendu appelle `loop.advance(ms)`.
 6. **Coordonnées** : la logique travaille en grille (`x`, `z` entiers, hauteur `h`). Seul `render/coords.ts` (`GridSpace`) convertit en coordonnées monde.

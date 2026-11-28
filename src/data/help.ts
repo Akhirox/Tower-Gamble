@@ -1,5 +1,10 @@
 import { FORGE, FORGE_TIERS } from './forge';
+import { EXTRACTOR, MANA } from './mana';
 import { META } from './meta';
+import { MINE } from './tiles';
+
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+const num = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
 
 /** Player-facing explanations shown in tooltips (ROADMAP 8: every % and effect explained). */
 export const HELP = {
@@ -14,4 +19,6 @@ export const HELP = {
   forgeItems:
     'Jetons de forge :hammer: : un tirage de forge gratuit (sans faire monter le prix). Pierres de fortune :gem: : le prochain tirage de forge est au moins Rare.',
   warChest: `Coffre de guerre : une roulette tire d'abord une rareté (chances affichées), puis un bonus permanent de cette rareté qui gagne un niveau. Un bonus déjà au maximum rend ${Math.floor(META.chestCost * META.duplicateRefund)} :skull:. Après ${META.pityAfter} coffres sans Épique ni Légendaire, le suivant est au moins Épique.`,
+  mana: `Mana : pendant les vagues, les tours magiques (Sorcier ${num(MANA.upkeep.wizard)}/s, Glace ${num(MANA.upkeep.ice)}/s, Feu ${num(MANA.upkeep.fire)}/s, Poison ${num(MANA.upkeep.poison)}/s) consomment du mana ; l'Arbalète et le Canon n'en consomment pas. Le château produit ${num(MANA.castleProduction)} mana/s et garde une réserve de ${MANA.reserve} mana, remplie avant chaque vague. Chaque Extracteur (sur une source de mana) ajoute ${num(EXTRACTOR.manaPerSecond)} mana/s. S'il manque du mana, TOUTES les tours magiques tournent à la même efficacité (production ÷ consommation) : 70 % de mana = 70 % de cadence. Jamais moins de ${pct(MANA.minEfficiency)}. Améliorer une tour magique ne coûte pas de mana en plus.`,
+  unstableVein: `Filon instable (facultatif) : la mine rapporte ×${num(MINE.unstable.goldMult)} d'or, mais après chaque vague elle a ${pct(MINE.unstable.collapseChance)} de chances de s'effondrer : elle retombe au niveau ${MINE.unstable.collapseLevel} et le filon redevient stable. Le filon stable (sans risque) reste toujours possible et on peut changer d'avis à tout moment.`,
 } as const;

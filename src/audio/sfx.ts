@@ -146,6 +146,20 @@ export class Sfx {
     this.noise(0.6, 350, 0.2);
   }
 
+  /** A mine collapses: a long rumble and falling rocks. */
+  collapse(): void {
+    this.noise(1.1, 260, 0.4);
+    this.tone(70, 1, 'sawtooth', 0.18, 30);
+    this.tone(140, 0.5, 'square', 0.06, 50, 0.3);
+  }
+
+  /** The magic towers run short of mana: a falling, fading chime. */
+  manaLow(): void {
+    if (!this.allow('mana')) return;
+    this.tone(880, 0.35, 'triangle', 0.06, 440);
+    this.tone(660, 0.4, 'triangle', 0.05, 330, 0.12);
+  }
+
   // --- gold and gambling -------------------------------------------------------------
 
   /** One coin. */

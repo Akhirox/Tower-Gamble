@@ -1,7 +1,10 @@
 import { pressGuard } from './pressGuard';
 import type { GridCell } from '../core/map/grid';
-import type { ClearError, MineError, Run } from '../core/runState';
+import type { ClearError, ExtractorError, MineError, Run } from '../core/runState';
+import { MINE_MAX_LEVEL, mineIncome, mineUpgradeCost, type Mine } from '../core/mana';
 import { DECOR } from '../data/map';
+import { EXTRACTOR } from '../data/mana';
+import { HELP } from '../data/help';
 import { FEATURES, MINE } from '../data/tiles';
 
 export const CLEAR_ERRORS: Record<ClearError, string> = {
@@ -16,16 +19,69 @@ export const MINE_ERRORS: Record<MineError, string> = {
   noVein: 'Il faut un filon d’or',
   built: 'Une mine est déjà construite ici',
   gold: "Pas assez d'or",
+  noMine: 'Il n’y a pas de mine ici',
+  max: 'La mine est déjà au niveau maximum',
+  level: `Le filon instable s’ouvre au niveau ${MINE.unstable.fromLevel}`,
 };
+
+export const EXTRACTOR_ERRORS: Record<ExtractorError, string> = {
+  gameOver: 'La partie est terminée',
+  noSource: 'Il faut une source de mana',
+  built: 'Un extracteur est déjà construit ici',
+  gold: "Pas assez d'or",
+};
+
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+const num = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
 
 /** True if clicking this cell should open the panel (decor or special feature). */
 export function hasCellInfo(cell: GridCell | undefined): boolean {
   return !!cell && (cell.decor !== undefined || cell.feature !== undefined);
 }
 
+/** Level pips of a mine (filled up to its level). */
+function minePips(level: number): string {
+  return Array.from(
+    { length: MINE_MAX_LEVEL },
+    (_, i) => `<span class="pip ${i < level ? 'pip--on' : ''} pip--0"></span>`,
+  ).join('');
+}
+
+/** Body of the panel of a built mine: level, income, upgrade and the unstable vein option. */
+function mineBody(run: Run, mine: Mine): string {
+  const u = MINE.unstable;
+  const income = mineIncome(mine.level, mine.unstable);
+  const rows = [
+    `<p class="tower-panel__desc">:pickaxe: Mine niveau ${mine.level} <span class="pips">${minePips(mine.level)}</span> : +${income} :coin: à la fin de chaque vague${mine.unstable ? ' (filon instable)' : ''}.</p>`,
+  ];
+  if (mine.level < MINE_MAX_LEVEL) {
+    const cost = mineUpgradeCost(mine.level);
+    rows.push(`<button type="button" class="btn btn--upgrade ${run.gold < cost ? 'is-disabled' : ''}"
+      data-action="mine-upgrade">Niveau ${mine.level + 1} : +${mineIncome(mine.level + 1)} :coin: par vague · :coin: ${cost}</button>`);
+  } else {
+    rows.push(`<div class="path__done">Mine au niveau maximum</div>`);
+  }
+  const risk = `${pct(u.collapseChance)} de chances par vague de s’effondrer (retour au niveau ${u.collapseLevel})`;
+  if (mine.level < u.fromLevel) {
+    rows.push(
+      `<p class="mine-unstable mine-unstable--locked" data-tip="${HELP.unstableVein}">:dice: Filon instable : disponible au niveau ${u.fromLevel} (×${num(u.goldMult)} d’or, ${risk}).</p>`,
+    );
+  } else {
+    rows.push(`<div class="mine-unstable ${mine.unstable ? 'is-on' : ''}" data-tip="${HELP.unstableVein}">
+      <div class="mine-unstable__title">:dice: Filon instable <span class="help-tip" data-tip="${HELP.unstableVein}">?</span></div>
+      <div class="mine-unstable__odds">×${num(u.goldMult)} d’or (+${mineIncome(mine.level, true)} au lieu de +${mineIncome(mine.level)}) · <b>${risk}</b></div>
+      <div class="chips">
+        <button type="button" class="chip ${mine.unstable ? '' : 'is-active'}" data-action="mine-safe">Filon stable (sûr)</button>
+        <button type="button" class="chip chip--risk ${mine.unstable ? 'is-active' : ''}" data-action="mine-unstable">Filon instable</button>
+      </div>
+    </div>`);
+  }
+  return rows.join('');
+}
+
 /**
- * Small panel for a clicked cell: cut a tree, build a mine on a gold vein, or read what
- * a forge altar / ruins / promontory does.
+ * Small panel for a clicked cell: cut a tree, build or upgrade a mine on a gold vein, build
+ * an extractor on a mana source, or read what a forge altar / ruins / promontory does.
  */
 export class DecorPanel {
   readonly element: HTMLDivElement;
@@ -37,6 +93,9 @@ export class DecorPanel {
     private readonly cb: {
       onClear(x: number, z: number): void;
       onBuildMine(x: number, z: number): void;
+      onUpgradeMine(x: number, z: number): void;
+      onMineUnstable(x: number, z: number, unstable: boolean): void;
+      onBuildExtractor(x: number, z: number): void;
       onOpenRuins(x: number, z: number): void;
       onClose(): void;
     },
@@ -50,10 +109,32 @@ export class DecorPanel {
       if (!btn || btn.classList.contains('is-disabled')) return;
       const x = Number(this.element.dataset.x);
       const z = Number(this.element.dataset.z);
-      if (btn.dataset.action === 'close') this.cb.onClose();
-      if (btn.dataset.action === 'clear') this.cb.onClear(x, z);
-      if (btn.dataset.action === 'mine') this.cb.onBuildMine(x, z);
-      if (btn.dataset.action === 'ruins') this.cb.onOpenRuins(x, z);
+      switch (btn.dataset.action) {
+        case 'close':
+          this.cb.onClose();
+          break;
+        case 'clear':
+          this.cb.onClear(x, z);
+          break;
+        case 'mine':
+          this.cb.onBuildMine(x, z);
+          break;
+        case 'mine-upgrade':
+          this.cb.onUpgradeMine(x, z);
+          break;
+        case 'mine-safe':
+          this.cb.onMineUnstable(x, z, false);
+          break;
+        case 'mine-unstable':
+          this.cb.onMineUnstable(x, z, true);
+          break;
+        case 'extractor':
+          this.cb.onBuildExtractor(x, z);
+          break;
+        case 'ruins':
+          this.cb.onOpenRuins(x, z);
+          break;
+      }
     });
     parent.appendChild(this.element);
   }
@@ -65,9 +146,15 @@ export class DecorPanel {
       return;
     }
     this.element.hidden = false;
-    const mine = run.hasMine(cell.x, cell.z);
+    const mine = run.mineAt(cell.x, cell.z);
+    const extractor = run.hasExtractor(cell.x, cell.z);
     const ruinsOpen = cell.feature === 'ruins' && run.canOpenRuins(cell.x, cell.z);
-    const key = `${cell.x},${cell.z}|${run.gold}|${cell.decor}|${cell.feature}|${mine}|${ruinsOpen}`;
+    const mineKey = mine ? `${mine.level}${mine.unstable}` : '-';
+    const manaKey =
+      cell.feature === 'manaSource'
+        ? `${run.manaProduction}|${run.manaDemand}|${run.manaEfficiency.toFixed(2)}`
+        : '';
+    const key = `${cell.x},${cell.z}|${run.gold}|${cell.decor}|${cell.feature}|${mineKey}|${extractor}|${ruinsOpen}|${manaKey}`;
     if (key === this.renderedKey || this.isPressed()) return;
     this.renderedKey = key;
     this.element.dataset.x = String(cell.x);
@@ -79,11 +166,18 @@ export class DecorPanel {
       const f = FEATURES[cell.feature];
       title = `${f.icon} ${f.name}`;
       if (cell.feature === 'goldVein' && mine) {
-        body = `<p class="tower-panel__desc">:pickaxe: Mine en activité : +${MINE.goldPerWave} :coin: à la fin de chaque vague.</p>`;
+        body = mineBody(run, mine);
       } else if (cell.feature === 'goldVein') {
-        body = `<p class="tower-panel__desc">${f.description} (+${MINE.goldPerWave} :coin: par vague)</p>
+        body = `<p class="tower-panel__desc">${f.description} (+${MINE.goldPerWave} :coin: par vague, jusqu’à +${mineIncome(MINE_MAX_LEVEL)} au niveau ${MINE_MAX_LEVEL})</p>
           <button type="button" class="btn btn--upgrade ${run.gold < MINE.cost ? 'is-disabled' : ''}"
             data-action="mine">:pickaxe: Construire une Mine · :coin: ${MINE.cost}</button>`;
+      } else if (cell.feature === 'manaSource') {
+        const state = `<p class="tower-panel__desc" data-tip="${HELP.mana}">:mana: Mana : +${num(run.manaProduction)}/s produits, −${num(run.manaDemand)}/s consommés par les tours magiques · efficacité ${pct(run.manaEfficiency)}</p>`;
+        body = extractor
+          ? `<p class="tower-panel__desc">:mana: Extracteur en activité : +${num(EXTRACTOR.manaPerSecond)} mana par seconde de vague.</p>${state}`
+          : `<p class="tower-panel__desc">${f.description} (+${num(EXTRACTOR.manaPerSecond)} mana/s)</p>${state}
+          <button type="button" class="btn btn--upgrade ${run.gold < EXTRACTOR.cost ? 'is-disabled' : ''}"
+            data-action="extractor">:mana: Construire un Extracteur · :coin: ${EXTRACTOR.cost}</button>`;
       } else {
         body = `<p class="tower-panel__desc">${f.description}</p>`;
         if (cell.feature === 'ruins') {

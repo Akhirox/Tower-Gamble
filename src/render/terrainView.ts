@@ -12,6 +12,7 @@ import {
   PIXEL_TEX,
   TREE_SHAPE,
 } from '../data/terrainLook';
+import { MANA_LOOK } from '../data/manaLook';
 import type { GridSpace } from './coords';
 import { pixelTexture, SIDE_FRINGE_ROWS, type TextureId } from './textures';
 
@@ -535,6 +536,18 @@ export class TerrainView {
       glow(0xd23c3c, 0x300000),
       true,
     );
+    this.addBatch(
+      'feature:manaRock',
+      new THREE.DodecahedronGeometry(0.2).scale(1.2, 0.5, 1).translate(0, 0.06, 0),
+      glow(MANA_LOOK.rock, 0x000000, 'stone'),
+      true,
+    );
+    this.addBatch(
+      'feature:crystal',
+      new THREE.OctahedronGeometry(0.1).scale(0.8, 2.4, 0.8).translate(0, 0.22, 0),
+      glow(MANA_LOOK.crystal, MANA_LOOK.crystalGlow),
+      true,
+    );
     const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
     this.addBatch(
       'tree:trunk',
@@ -916,6 +929,19 @@ export class TerrainView {
       case 'promontory':
         put('feature:pole', 0.3, 0, 0.3);
         put('feature:flag', 0.3, 0.55, 0.3);
+        break;
+      case 'manaSource':
+        put('feature:manaRock', 0, 0, 0, hash(c.x, c.z, 7) * 3);
+        for (const [i, crystal] of MANA_LOOK.crystals.entries()) {
+          const a = crystal.angle + hash(c.x, c.z, 11 + i) * 0.4;
+          put(
+            'feature:crystal',
+            Math.cos(a) * crystal.dist,
+            crystal.y,
+            Math.sin(a) * crystal.dist,
+            a,
+          );
+        }
         break;
     }
   }

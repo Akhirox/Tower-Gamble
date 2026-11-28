@@ -24,6 +24,17 @@ import { openChestLoot, pickRelic, remainingRelics, type LootReward } from './lo
 import { rollCost, rollTier, tierOdds } from './forge';
 import { DECOR, type DecorId, LAVA_BURN_SECONDS } from '../data/map';
 import { CURSE, MINE, TILE_DECK } from '../data/tiles';
+import { EXTRACTOR, MANA } from '../data/mana';
+import {
+  isMagicTower,
+  manaEfficiency,
+  manaUpkeep,
+  MINE_MAX_LEVEL,
+  mineIncome,
+  mineUpgradeCost,
+  stepMana,
+  type Mine,
+} from './mana';
 import { WAVE_GEN, type WaveDef } from '../data/waves';
 import {
   stepProjectile,
@@ -137,7 +148,10 @@ export interface RunOptions {
 }
 
 export type TileChoiceError = 'gameOver' | 'noChoice' | 'badOffer' | 'badPlacement' | 'gold';
-export type MineError = 'gameOver' | 'noVein' | 'built' | 'gold';
+export type MineError = 'gameOver' | 'noVein' | 'built' | 'gold' | 'noMine' | 'max' | 'level';
+export type ExtractorError = 'gameOver' | 'noSource' | 'built' | 'gold';
+/** Debug override of the mana (F1 + N): normal, no mana at all, or unlimited. */
+export type ManaDebug = 'normal' | 'dry' | 'unlimited';
 export type ForgePayment = 'gold' | 'token';
 export type BetError = 'gameOver' | 'notNow' | 'noOffer' | 'limit' | 'choice' | 'gold';
 export type UnlockError = 'gameOver' | 'choice' | 'unlocked' | 'gold';
@@ -208,6 +222,13 @@ export interface RunStats {
   bossesKilled: number;
   slots: { spins: number; goldSpent: number; goldWon: number; triples: number };
   forges: { rolls: number; kept: number; legendaries: number };
+  /** Mines that collapsed (unstable vein). */
+  minesCollapsed: number;
+  /**
+   * Mana: seconds of wave with magic towers on the field, and the same seconds weighted by
+   * their efficiency (average efficiency = efficientSeconds / magicSeconds).
+   */
+  mana: { magicSeconds: number; efficientSeconds: number };
 }
 
 /** A pending expansion: the offered tiles and how many rerolls were bought. */
@@ -252,8 +273,18 @@ export class Run {
     TowerId,
     TowerBonus
   >;
-  /** Mines built on gold veins. */
-  readonly mines: GridPoint[] = [];
+  /** Mines built on gold veins (level, unstable vein). */
+  readonly mines: Mine[] = [];
+  /** Extractors built on mana sources. */
+  readonly extractors: GridPoint[] = [];
+  /** Mana left in the castle reserve (refilled before each wave). */
+  manaReserve: number = MANA.reserve;
+  /** Efficiency of the magic towers at the last step of the wave (1 = full power). */
+  private waveManaEfficiency = 1;
+  /** The mana shortage of this wave was announced already. */
+  private manaShortageAnnounced = false;
+  /** Debug: mana override. */
+  debugMana: ManaDebug = 'normal';
   /** Forge tokens: pay a forge attempt instead of gold. */
   forgeTokens = 0;
   /** Fortune stones: a forge roll with one gives at least the Rare tier. */
@@ -307,6 +338,8 @@ export class Run {
     bossesKilled: 0,
     slots: { spins: 0, goldSpent: 0, goldWon: 0, triples: 0 },
     forges: { rolls: 0, kept: 0, legendaries: 0 },
+    minesCollapsed: 0,
+    mana: { magicSeconds: 0, efficientSeconds: 0 },
   };
   /** The wave that the "start" button will launch (already generated, so it can be previewed). */
   nextWave: WaveDef | null = null;
@@ -390,10 +423,11 @@ export class Run {
     const decor = this.map.getCell(tower.x, tower.z)?.decor;
     const rangeMult = decor ? (DECOR[decor].rangeMult ?? 1) : 1;
     if (rangeMult !== 1 && !s.globalRange) s = { ...s, range: s.range * rangeMult };
-    if (this.phase === 'wave' && this.waveModifiers.fireRateBuff) {
-      return { ...s, fireRate: s.fireRate * SLOTS.boltFireRateMult };
-    }
-    return s;
+    if (this.phase !== 'wave') return s;
+    let rateMult = this.waveModifiers.fireRateBuff ? SLOTS.boltFireRateMult : 1;
+    // Mana: every magic tower runs at the same efficiency (fire rate, cloud damage).
+    if (isMagicTower(tower.type)) rateMult *= this.waveManaEfficiency;
+    return rateMult === 1 ? s : { ...s, fireRate: s.fireRate * rateMult };
   }
 
   /** True while the player still has a tile or a card to choose. */
@@ -486,7 +520,59 @@ export class Run {
   }
 
   hasMine(x: number, z: number): boolean {
-    return this.mines.some((m) => m.x === x && m.z === z);
+    return this.mineAt(x, z) !== undefined;
+  }
+
+  mineAt(x: number, z: number): Mine | undefined {
+    return this.mines.find((m) => m.x === x && m.z === z);
+  }
+
+  hasExtractor(x: number, z: number): boolean {
+    return this.extractors.some((m) => m.x === x && m.z === z);
+  }
+
+  // --- mana ----------------------------------------------------------------------
+
+  /** Mana per second produced during a wave: the castle plus every extractor. */
+  get manaProduction(): number {
+    if (this.debugMana === 'dry') return 0;
+    return MANA.castleProduction + this.extractors.length * EXTRACTOR.manaPerSecond;
+  }
+
+  /** Mana per second the magic towers consume during a wave. */
+  get manaDemand(): number {
+    return this.towers.reduce((sum, t) => sum + manaUpkeep(t.type), 0);
+  }
+
+  /**
+   * Efficiency of the magic towers: the real one during a wave, otherwise the one they will
+   * settle at once the reserve is empty (production / consumption).
+   */
+  get manaEfficiency(): number {
+    if (this.phase === 'wave') return this.waveManaEfficiency;
+    if (this.debugMana === 'unlimited') return 1;
+    return manaEfficiency(this.manaProduction, this.manaDemand);
+  }
+
+  /** One step of mana during a wave: production + reserve pay the magic towers. */
+  private updateMana(dt: number): void {
+    const demand = this.manaDemand;
+    if (this.debugMana === 'unlimited') {
+      this.waveManaEfficiency = 1;
+      this.manaReserve = MANA.reserve;
+    } else {
+      if (this.debugMana === 'dry') this.manaReserve = 0;
+      const step = stepMana(this.manaReserve, this.manaProduction, demand, dt);
+      this.waveManaEfficiency = step.efficiency;
+      this.manaReserve = step.reserve;
+    }
+    if (demand <= 0) return;
+    this.stats.mana.magicSeconds += dt;
+    this.stats.mana.efficientSeconds += dt * this.waveManaEfficiency;
+    if (this.waveManaEfficiency < 1 && !this.manaShortageAnnounced) {
+      this.manaShortageAnnounced = true;
+      this.events.emit('manaShortage', { efficiency: this.waveManaEfficiency });
+    }
   }
 
   /** For each portal (same order as spawnPoints), whether its branch crosses a cursed tile. */
@@ -589,6 +675,9 @@ export class Run {
     this.wave++;
     this.phase = 'wave';
     this.waveTime = 0;
+    this.manaReserve = MANA.reserve;
+    this.waveManaEfficiency = 1;
+    this.manaShortageAnnounced = false;
     this.schedule = buildSpawnSchedule(
       this.nextWave,
       this.spawnPoints().length,
@@ -665,7 +754,7 @@ export class Run {
     if (this.gold < cost) return 'gold';
     this.addGold(-cost);
     this.tileChoice = {
-      offers: drawOffers(this.map, this.rng.map, this.tileRarityBoost),
+      offers: drawOffers(this.map, this.rng.map, this.tileRarityBoost, this.rng.mana),
       rerolls: this.tileChoice.rerolls + 1,
     };
     this.events.emit('tilesOffered', { offers: this.tileChoice.offers, rerolled: true });
@@ -1095,15 +1184,98 @@ export class Run {
     return null;
   }
 
-  /** Builds a Mine on a gold vein: it pays MINE.goldPerWave at the end of every wave. */
+  /** Builds a level 1 Mine on a gold vein: it pays gold at the end of every wave. */
   buildMine(x: number, z: number): MineError | null {
     const error = this.checkMine(x, z);
     if (error) return error;
     this.addGold(-MINE.cost);
-    this.mines.push({ x, z });
+    this.mines.push({ x, z, level: 1, unstable: false });
     this.noteBuildAction();
     this.events.emit('mineBuilt', { x, z });
     return null;
+  }
+
+  checkMineUpgrade(x: number, z: number): MineError | null {
+    if (this.isOver) return 'gameOver';
+    const mine = this.mineAt(x, z);
+    if (!mine) return 'noMine';
+    if (mine.level >= MINE_MAX_LEVEL) return 'max';
+    if (this.gold < mineUpgradeCost(mine.level)) return 'gold';
+    return null;
+  }
+
+  /** Raises a mine by one level (more gold per wave). Always succeeds once paid. */
+  upgradeMine(x: number, z: number): MineError | null {
+    const error = this.checkMineUpgrade(x, z);
+    if (error) return error;
+    const mine = this.mineAt(x, z) as Mine;
+    this.addGold(-mineUpgradeCost(mine.level));
+    mine.level++;
+    this.noteBuildAction();
+    this.events.emit('mineUpgraded', { x, z, level: mine.level });
+    return null;
+  }
+
+  /**
+   * Turns the « Filon instable » of a mine on or off (from MINE.unstable.fromLevel): it pays
+   * more but may collapse after each wave. Free, and can be turned off at any time.
+   */
+  setMineUnstable(x: number, z: number, unstable: boolean): MineError | null {
+    if (this.isOver) return 'gameOver';
+    const mine = this.mineAt(x, z);
+    if (!mine) return 'noMine';
+    if (unstable && mine.level < MINE.unstable.fromLevel) return 'level';
+    if (mine.unstable === unstable) return null;
+    mine.unstable = unstable;
+    this.events.emit('mineUnstableChanged', { x, z, unstable });
+    return null;
+  }
+
+  /**
+   * Pays every mine at the end of a wave, then rolls the collapse of the unstable ones (in
+   * build order, on the gamble stream): a collapsed mine falls back to
+   * MINE.unstable.collapseLevel and its vein is stable again.
+   */
+  private payMines(): number {
+    let gold = 0;
+    for (const mine of this.mines) {
+      gold += mineIncome(mine.level, mine.unstable);
+      if (!mine.unstable || !this.rng.gamble.chance(MINE.unstable.collapseChance)) continue;
+      const fromLevel = mine.level;
+      mine.level = Math.min(mine.level, MINE.unstable.collapseLevel);
+      mine.unstable = false;
+      this.stats.minesCollapsed++;
+      this.events.emit('mineCollapsed', { x: mine.x, z: mine.z, fromLevel, level: mine.level });
+    }
+    return gold;
+  }
+
+  // --- mana extractors -------------------------------------------------------------
+
+  checkExtractor(x: number, z: number): ExtractorError | null {
+    if (this.isOver) return 'gameOver';
+    if (this.map.getCell(x, z)?.feature !== 'manaSource') return 'noSource';
+    if (this.hasExtractor(x, z)) return 'built';
+    if (this.gold < EXTRACTOR.cost) return 'gold';
+    return null;
+  }
+
+  /** Builds an Extractor on a mana source: EXTRACTOR.manaPerSecond during every wave. */
+  buildExtractor(x: number, z: number): ExtractorError | null {
+    const error = this.checkExtractor(x, z);
+    if (error) return error;
+    this.addGold(-EXTRACTOR.cost);
+    this.extractors.push({ x, z });
+    this.noteBuildAction();
+    this.events.emit('extractorBuilt', { x, z });
+    return null;
+  }
+
+  /** Debug: cycles the mana override (normal, dry, unlimited). */
+  debugCycleMana(): ManaDebug {
+    const order: readonly ManaDebug[] = ['normal', 'dry', 'unlimited'];
+    this.debugMana = order[(order.indexOf(this.debugMana) + 1) % order.length] as ManaDebug;
+    return this.debugMana;
   }
 
   // --- simulation ------------------------------------------------------------
@@ -1113,6 +1285,7 @@ export class Run {
     if (this.phase === 'wave') {
       this.waveTime += dt;
       this.spawnDue();
+      this.updateMana(dt);
     }
     updateEnemyAbilities(this.enemies, dt);
     this.callReinforcements();
@@ -1658,8 +1831,9 @@ export class Run {
     if (this.scheduleIndex < this.schedule.length || this.enemies.length > 0) return;
     this.resolveBets(false);
     this.waveModifiers = { fireRateBuff: false, curse: false };
+    this.waveManaEfficiency = 1;
     const bonus = ECONOMY.waveBonusBase + ECONOMY.waveBonusPerWave * this.wave;
-    const mineGold = this.mines.length * MINE.goldPerWave;
+    const mineGold = this.payMines();
     this.earnGold(bonus + mineGold);
     this.events.emit('waveCompleted', { wave: this.wave, bonus, mineGold });
     if (this.wave >= this.totalWaves) {
@@ -1672,7 +1846,7 @@ export class Run {
     if (this.wave % TILE_DECK.expandEvery === 0) {
       if (this.expansion === 'random') this.expandMap();
       if (this.expansion === 'choice') {
-        const offers = drawOffers(this.map, this.rng.map, this.tileRarityBoost);
+        const offers = drawOffers(this.map, this.rng.map, this.tileRarityBoost, this.rng.mana);
         if (offers.length > 0) {
           this.tileChoice = { offers, rerolls: 0 };
           this.events.emit('tilesOffered', { offers, rerolled: false });

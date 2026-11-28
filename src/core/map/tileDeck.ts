@@ -1,5 +1,4 @@
 import {
-  FEATURE_ORDER,
   RARITIES,
   RARITY_ORDER,
   TILE_DECK,
@@ -72,8 +71,20 @@ function drawType(
   return rng.weighted(entries.map((t) => ({ item: t, weight: TILE_DECK.typeWeights[t] })));
 }
 
+/** `count` different features among TILE_DECK.mapFeatures (map stream). */
 function drawFeatures(rng: RandomStream, count: number): FeatureId[] {
-  return rng.shuffle(FEATURE_ORDER).slice(0, count);
+  return rng.shuffle(TILE_DECK.mapFeatures).slice(0, count);
+}
+
+/**
+ * Mana sources (Phase 12): a tile with features turns its first one into a mana source with
+ * TILE_DECK.manaSourceChance. Rolled on its own stream so the map stream (tile types,
+ * rarities, other features) stays exactly what it was before mana existed.
+ */
+function addManaSource(features: FeatureId[], manaRng: RandomStream | undefined): FeatureId[] {
+  if (!manaRng || features.length === 0) return features;
+  if (!manaRng.chance(TILE_DECK.manaSourceChance)) return features;
+  return ['manaSource', ...features.slice(1)];
 }
 
 /** Tiles placed last that go straight through (single exit facing the entry), in a row. */
@@ -97,6 +108,7 @@ export function drawOffer(
   rng: RandomStream,
   noStraight = false,
   rarityBoost = 1,
+  manaRng?: RandomStream,
 ): TileOffer | null {
   const placeable = placeableTypes(map);
   if (placeable.size === 0) return null;
@@ -116,19 +128,27 @@ export function drawOffer(
     type = 'crossroads';
   } else {
     type = drawType(rng, placeable, noStraight);
-    features = drawFeatures(rng, TILE_DECK.featuresByRarity[rarity]);
+    features = addManaSource(drawFeatures(rng, TILE_DECK.featuresByRarity[rarity]), manaRng);
   }
   const cursed = rng.chance(mystery ? TILE_DECK.mysteryCursedChance : TILE_DECK.cursedChance);
   return { type, rarity, features, cursed, mystery };
 }
 
-/** Draws the offers of one expansion (fewer if the map is almost full). */
-/** `rarityBoost` multiplies the Rare and Legendary weights (Compass relic). */
-export function drawOffers(map: WorldMap, rng: RandomStream, rarityBoost = 1): TileOffer[] {
+/**
+ * Draws the offers of one expansion (fewer if the map is almost full). `rarityBoost`
+ * multiplies the Rare and Legendary weights (Compass relic); `manaRng` (the run's mana
+ * stream) turns some features into mana sources.
+ */
+export function drawOffers(
+  map: WorldMap,
+  rng: RandomStream,
+  rarityBoost = 1,
+  manaRng?: RandomStream,
+): TileOffer[] {
   const noStraight = straightStreak(map) >= TILE_DECK.maxStraightStreak;
   const out: TileOffer[] = [];
   for (let i = 0; i < TILE_DECK.offers; i++) {
-    const offer = drawOffer(map, rng, noStraight, rarityBoost);
+    const offer = drawOffer(map, rng, noStraight, rarityBoost, manaRng);
     if (offer) out.push(offer);
   }
   return TILE_DECK.guaranteeTurn ? ensureTurn(map, out) : out;

@@ -158,7 +158,8 @@ tests/
 
 | Caractéristique | Effet |
 |---|---|
-| Filon d'or | On peut y construire une **Mine** (150 or) qui rapporte 25 or par vague |
+| Filon d'or | On peut y construire une **Mine** (150 or) qui rapporte 25 or par vague, améliorable aux niveaux 2 et 3 (Phase 11) |
+| Source de mana | On peut y construire un **Extracteur** (125 or) qui produit du mana pour les tours magiques (Phase 12) |
 | Autel de forge | Les tours à 2 cases ou moins ont **+10 %** de réussite à la forge |
 | Ruines | Contient un **coffre** à ouvrir une seule fois (table de loot §3.7) |
 | Promontoire | Case de hauteur 4 : +40 % de portée |
@@ -681,18 +682,45 @@ Toutes les 4 vagues, en plus de l'expansion de map, le joueur choisit **1 carte 
 > L'IA joueuse fait 33 à 70 % en Plaine selon le trio (Arbalète-Feu-Poison 70 %). Dégâts par or investi (toutes parties) : Arbalète 14, Canon 21, Sorcier 18, Feu 16, Poison 17, Glace 5 (la Glace vaut par son ralentissement : remplacer le Canon par la Glace dans le trio de base fait passer la Forteresse de 30 à 38 %). Les trios sans Arbalète démarrent lentement pour l'IA (une seule tour au début avec 250 or) ; Sorcier-Canon-Feu fait tout de même 50 % en Plaine. Le Feu est faible en Forteresse (résistances), c'est voulu. La Roue rend −9 % de l'or misé sur cet échantillon (−16 % avant), à surveiller.
 
 ### Phase 11 — ⛏️ Mine d'or améliorable
-- [ ] Mine à 3 niveaux (plus d'or par vague à chaque niveau).
-- [ ] Option risquée « Filon instable » : rapporte plus mais peut s'effondrer (probabilité affichée, choix sûr toujours possible).
+- [x] Mine à 3 niveaux (plus d'or par vague à chaque niveau).
+- [x] Option risquée « Filon instable » : rapporte plus mais peut s'effondrer (probabilité affichée, choix sûr toujours possible).
 
 **Terminé quand :** une mine peut monter au niveau 3 et le filon instable affiche ses chances.
 
+> Notes (valeurs dans `data/tiles.ts` → `MINE`, logique dans `core/mana.ts` et `Run.upgradeMine` / `setMineUnstable`) :
+> - **Niveaux** : construction 150 or → +25 or par vague ; niveau 2 pour 125 or → +50 ; niveau 3 pour 200 or → +80. Le panneau de la case montre le niveau, le gain et le prix du niveau suivant. En 3D, la cabane grandit, les tas d'or se multiplient et des wagonnets apparaissent aux niveaux 2 et 3.
+> - **Filon instable** : un interrupteur sur la mine, disponible dès le niveau 2 (au niveau 1 il n'y aurait rien à perdre). Rapporte ×1,6 (+80 au lieu de +50, +128 au lieu de +80), mais après chaque vague (l'or de la vague est payé d'abord) 15 % de chances de s'effondrer : la mine **retombe au niveau 1** (elle n'est jamais détruite) et le filon redevient stable. Le filon stable est le choix par défaut et on peut revenir en arrière à tout moment, gratuitement. Tirage sur le flux `gamble` (aucun autre flux n'est décalé, testé). Effondrement : bannière, son de grondement et secousse de caméra ; la cabane d'un filon instable tremble et porte une fissure rouge.
+> - **Espérance** : au niveau 3, +48 or par vague contre une perte moyenne de 0,15 × 325 = 49 or (les deux améliorations à racheter) : un pari à peu près neutre, pour le frisson.
+> - **IA** : elle construit une mine et ses améliorations quand l'or qu'elles rapporteront encore d'ici la vague 20 vaut au moins 2 fois leur prix et qu'elle n'économise pas pour une tour (≈ 0,3 mine par partie : les filons sont rares) ; l'IA joueuse active le filon instable.
+
 ### Phase 12 — 🔮 Le mana
-- [ ] **Sources de mana** sur certaines tuiles ; un **extracteur** y produit du mana à chaque seconde de vague.
-- [ ] Les **tours magiques** (Sorcier, Glace, Feu, Poison) consomment du mana ; l'Arbalète et le Canon non.
-- [ ] Si la production ne couvre pas la consommation, **toutes les tours magiques tournent à la même efficacité** (ex. 70 % de mana → 70 % de cadence).
-- [ ] Jauge production / consommation dans la barre du haut, efficacité affichée sur chaque tour magique, fiche Grimoire.
+- [x] **Sources de mana** sur certaines tuiles ; un **extracteur** y produit du mana à chaque seconde de vague.
+- [x] Les **tours magiques** (Sorcier, Glace, Feu, Poison) consomment du mana ; l'Arbalète et le Canon non.
+- [x] Si la production ne couvre pas la consommation, **toutes les tours magiques tournent à la même efficacité** (ex. 70 % de mana → 70 % de cadence).
+- [x] Jauge production / consommation dans la barre du haut, efficacité affichée sur chaque tour magique, fiche Grimoire.
 
 **Terminé quand :** construire trop de tours magiques sans extracteur fait visiblement baisser leur efficacité.
+
+> Notes (valeurs dans `data/mana.ts`, règles dans `core/mana.ts`) :
+> - **Consommation** pendant les vagues seulement : Sorcier 1 mana/s, Glace 0,5, Feu 0,75, Poison 0,75 ; Arbalète et Canon 0. Forfait par tour : améliorer une tour magique ne coûte pas de mana en plus (le mana pousse à améliorer plutôt qu'à multiplier les tours magiques).
+> - **Production** : le château produit 4 mana/s et garde une **réserve de 40 mana**, remplie avant chaque vague ; chaque **Extracteur** (125 or, sur une Source de mana) ajoute 3 mana/s. Départ équitable : sans aucune source, le château fait tourner 4 Sorciers (ou 2 Sorciers, 1 Feu, 2 Glaces) à pleine puissance, et la réserve couvre le début des vagues.
+> - **Efficacité** = production ÷ consommation une fois la réserve vide, plafonnée à 100 %, **jamais moins de 25 %** ; elle s'applique à la cadence de toutes les tours magiques (donc aussi aux dégâts par seconde des nuages de poison). Le ralentissement et la brûlure par coup ne changent pas, ils arrivent juste moins souvent.
+> - **Sources de mana** : une tuile avec des caractéristiques (Peu commune, Rare) transforme sa première caractéristique en Source de mana avec 35 % de chances, dans tous les biomes (≈ 10 % des tuiles proposées). Ce tirage se fait sur un **nouveau flux `mana`** : le flux `map` reste identique, donc les cartes de chaque seed sont les mêmes qu'avant le mana (seules certaines caractéristiques deviennent des sources). Un premier essai avec la source mélangée aux autres caractéristiques changeait toutes les cartes.
+> - **Affichage** : jauge `+production / −consommation · efficacité` dans la barre du haut (rouge en cas de manque, info-bulle qui explique la règle), ligne mana sur le panneau de chaque tour magique (« prévision » entre les vagues), consommation en coin des cartes de tour, message et son « Mana insuffisant » une fois par vague, orbe de l'extracteur qui vacille en cas de manque. Grimoire : nouvel onglet Mana, consommation dans la fiche de chaque tour, Mine et Source dans les cases spéciales. Icône `:mana:`. Debug (F1) : `N` = mana normal / à sec / illimité.
+> - **IA** : elle ne construit pas une tour magique qui ferait passer l'efficacité sous 80 % (elle construit une Arbalète ou un Canon, ou améliore), construit un extracteur dès qu'une source est libre et que la prochaine tour magique manquerait de mana, et préfère d'une place une tuile avec une source dans ce cas. Une IA qui ignore le mana (construit tout, sans extracteur) perd nettement plus : Arbalète-Feu-Poison 42 → 34 %, Arbalète-Feu-Glace 26 → 16 % en Plaine.
+>
+> | IA gloutonne, Menace 0, 100 parties (Plaine · Marais · Forteresse) | Sans mana (Phase 10) | Avec mana et mines |
+> |---|---|---|
+> | Arbalète, Sorcier, Canon | 65 · 47 · 32 % | 61 · 43 · 31 % |
+> | Arbalète, Canon, Glace | 35 · 23 · 37 % | 32 · 22 · 35 % |
+> | Arbalète, Feu, Poison | 44 · 22 · 3 % | 42 · 17 · 1 % |
+> | Sorcier, Glace, Feu | 2 · 0 · 0 % | 1 · 2 · 0 % |
+> | Canon, Poison, Arbalète | 32 · 24 · 21 % | 30 · 26 · 18 % |
+> | Arbalète, Sorcier, Glace | 25 · 34 · 24 % | 25 · 32 · 23 % |
+> | Sorcier, Canon, Poison | 10 · 7 · 0 % | 9 · 5 · 0 % |
+> | Arbalète, Feu, Glace | 32 · 11 · 1 % | 26 · 9 · 1 % |
+>
+> IA joueuse (même échantillon), sans → avec : Arbalète-Sorcier-Canon 48 · 35 · 23 → 48 · 34 · 20 %, Arbalète-Feu-Poison 65 · 46 · 14 → 59 · 41 · 7 %, Sorcier-Glace-Feu 14 · 7 · 2 → 12 · 10 · 2 %, Arbalète-Feu-Glace 52 · 31 · 9 → 49 · 27 · 8 %. Efficacité moyenne des tours magiques de l'IA : 97 à 100 % (elle respecte le mana). Le mana coûte 0 à 6 points selon le trio : une contrainte, pas un mur ; les trios tout magiques restaient déjà très faibles pour l'IA (départ lent avec le Sorcier à 250 or) et ne perdent rien. Paris : +17 % sur les mises ; Roue : −12 %.
 
 ### Phase 13 — ♾️ Mode sans fin et sauvegarde
 - [ ] Après une victoire, bouton **« Continuer »** : vagues 21 et plus, de plus en plus dures ; record de vague par biome.

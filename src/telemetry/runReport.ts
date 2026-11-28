@@ -72,6 +72,14 @@ export function buildRunReport(run: Run, ctx: ReportContext): RunReport {
     treasurers_seen: st.treasurers.spawned,
     treasurers_killed: st.treasurers.killed,
     chests: st.chestsOpened,
+    mines: run.mines.length,
+    mine_levels: run.mines.reduce((s, m) => s + m.level, 0),
+    mines_collapsed: st.minesCollapsed,
+    extractors: run.extractors.length,
+    mana_efficiency:
+      st.mana.magicSeconds > 0
+        ? Math.round((100 * st.mana.efficientSeconds) / st.mana.magicSeconds)
+        : 100,
     skulls: ctx.skullsEarned,
     camp_perks: ctx.campPerks,
   };
