@@ -2689,7 +2689,7 @@ kbd {
   z-index: 15;
   top: 50%;
   left: 50%;
-  width: min(760px, calc(100vw - 32px));
+  width: min(880px, calc(100vw - 32px));
   max-height: calc(100vh - 40px);
   translate: -50% -50%;
   animation: pop-in 0.3s var(--ease-pop);
@@ -2706,6 +2706,66 @@ kbd {
   font-size: 13px;
 }
 
+/* Big emblem at the top of each slip, only in the central modal. */
+.bet-card__emblem {
+  display: none;
+}
+
+.bet-panel.is-modal .bet-card {
+  gap: 8px;
+  padding: 12px 16px 14px;
+}
+
+.bet-panel.is-modal .bet-card__emblem {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 64px;
+  height: 64px;
+  margin: 2px 0 2px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6dd 0%, #e9cf94 60%, #b98b45 100%);
+  box-shadow:
+    inset 0 0 0 3px rgba(120, 80, 30, 0.55),
+    0 3px 0 rgba(0, 0, 0, 0.35);
+  font-size: 40px;
+  line-height: 1;
+}
+
+.bet-panel.is-modal .bet-card.is-challenge .bet-card__emblem {
+  background: radial-gradient(circle, #ffe1d6 0%, #e79a7f 60%, #a2452c 100%);
+}
+
+.bet-panel.is-modal .bet-card__emblem .ico {
+  width: 1em;
+  height: 1em;
+  vertical-align: 0;
+}
+
+.bet-panel.is-modal .bet-card__title {
+  font-size: 18px;
+  text-align: center;
+}
+
+.bet-panel.is-modal .bet-card__title b {
+  float: none;
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 16px;
+}
+
+.bet-panel.is-modal .bet-card__cond {
+  min-height: 3.9em;
+  font-size: 14.5px;
+  text-align: center;
+}
+
+.bet-panel.is-modal .bet-card__stakes .chip {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 14px;
+}
+
 .bet-panel__cards {
   display: flex;
   flex-direction: column;
@@ -2714,7 +2774,7 @@ kbd {
 
 .bet-panel.is-modal .bet-panel__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
 }
 
 .bet-panel__skip {
@@ -3760,6 +3820,19 @@ kbd {
   color: var(--gold);
 }
 
+/* Same window size whatever the selected biome / Threat (only the detail scrolls). */
+.biome-select .camp__panel {
+  display: flex;
+  flex-direction: column;
+  height: min(720px, calc(100vh - 32px));
+}
+
+.biome-select .biome-detail {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .biome-detail {
   margin-bottom: 18px;
   padding: 14px 18px;
@@ -4601,7 +4674,7 @@ kbd {
    -------------------------------------------------------------------------- */
 
 .stat--mana .stat__value {
-  color: #cdbfff;
+  color: #9fd4ff;
   font-size: 16px;
 }
 
@@ -4624,7 +4697,7 @@ kbd {
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  color: #cdbfff;
+  color: #9fd4ff;
   font-size: 10px;
   line-height: 1;
 }
@@ -4633,8 +4706,8 @@ kbd {
   margin-top: 6px;
   padding: 5px 8px;
   border-radius: 6px;
-  background: rgba(90, 60, 200, 0.18);
-  color: #ddd2ff;
+  background: rgba(40, 110, 220, 0.18);
+  color: #cfe8ff;
   font-size: 13px;
 }
 
@@ -4890,4 +4963,52 @@ kbd {
   font-size: 15px;
   color: var(--gold);
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* --------------------------------------------------------------------------
+   Confirmation dialog (src/ui/confirmDialog.ts)
+   -------------------------------------------------------------------------- */
+
+.confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 6, 3, 0.6);
+  animation: fade-in 0.15s ease;
+}
+
+.confirm__panel {
+  width: min(420px, 100%);
+  padding: 20px 22px 18px;
+  border: 2px solid var(--frame);
+  border-radius: 10px;
+  background: var(--studs), var(--wood-bg);
+  box-shadow: var(--trim), var(--drop);
+  color: var(--ink);
+  text-align: center;
+  animation: pop-in 0.22s var(--ease-pop);
+}
+
+.confirm__title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--gold);
+  text-shadow: 0 2px 0 var(--gold-deep);
+}
+
+.confirm__text {
+  margin: 0 0 16px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }

@@ -42,6 +42,8 @@ export interface HudCallbacks {
   onReplaySeed(): void;
   onMenu(): void;
   onGrimoire(): void;
+  /** In-game « Menu » button: leave the run (after a confirmation). */
+  onQuit(): void;
   /** Victory screen: go on with the endless waves (Phase 13). */
   onContinueEndless(): void;
 }
@@ -227,7 +229,14 @@ export class Hud {
     );
     grimoireBtn.title = 'Grimoire : toutes les tours, ennemis et bonus (I)';
     grimoireBtn.addEventListener('click', () => cb.onGrimoire());
-    controls.append(grimoireBtn, helpBtn, this.pauseBtn, this.speedBtn);
+    const quitBtn = el(
+      'button',
+      'btn btn--small hud__quit-btn',
+      ':castle: <span class="btn-label">Menu</span>',
+    );
+    quitBtn.title = 'Retour au menu principal (la partie est sauvegardée)';
+    quitBtn.addEventListener('click', () => cb.onQuit());
+    controls.append(quitBtn, grimoireBtn, helpBtn, this.pauseBtn, this.speedBtn);
     this.controls = controls;
 
     const waveBox = el('div', 'hud__wave');

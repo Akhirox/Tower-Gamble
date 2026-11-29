@@ -50,6 +50,7 @@ import { BIOMES } from './data/biomes';
 import { loadMeta, saveMeta } from './ui/metaStorage';
 import { RelicPicker } from './ui/relicPicker';
 import { RelicReveal } from './ui/relicReveal';
+import { ConfirmDialog } from './ui/confirmDialog';
 import { TowerPicker } from './ui/towerPicker';
 import { FloatingNumbers } from './ui/floatingNumbers';
 import { CoinRain } from './ui/coinRain';
@@ -264,13 +265,49 @@ const hud = new Hud(uiEl, {
   onContinueEndless: () => {
     if (session?.run.continueEndless()) hud.hideEnd();
   },
-  onMenu: () => {
-    endSession();
-    hud.hide();
-    menu.setSkulls(meta.skulls);
-    menu.show();
-  },
+  onMenu: () => returnToMenu(),
+  onQuit: () => askQuit(),
 });
+
+const confirmDialog = new ConfirmDialog(uiEl);
+
+/** Ends the current session and shows the main menu. */
+function returnToMenu(): void {
+  endSession();
+  hud.hide();
+  menu.setSkulls(meta.skulls);
+  menu.show();
+}
+
+/** In-game « Menu » button: pauses, asks, then leaves (the run stays resumable). */
+function askQuit(): void {
+  const s = session;
+  if (!s) return;
+  if (s.run.isOver) {
+    returnToMenu();
+    return;
+  }
+  const wasPaused = s.loop.paused;
+  s.loop.setPaused(true);
+  const midWave = s.run.phase === 'wave';
+  confirmDialog.open(
+    {
+      title: ':castle: Retour au menu ?',
+      text:
+        s.run.wave === 0
+          ? 'La partie n’a pas encore commencé : elle ne sera pas sauvegardée.'
+          : midWave
+            ? 'La partie est sauvegardée : « Reprendre la partie » la relancera au début de cette vague.'
+            : 'La partie est sauvegardée : « Reprendre la partie » la relancera ici.',
+      confirm: 'Retour au menu',
+      cancel: 'Continuer à jouer',
+    },
+    () => returnToMenu(),
+    () => {
+      if (session === s && !wasPaused) s.loop.setPaused(false);
+    },
+  );
+}
 
 const towerPanel = new TowerPanel(uiEl, {
   onUpgrade: (id, path) => {
@@ -958,7 +995,8 @@ window.addEventListener('keydown', (e) => {
       else loop.cycleSpeed();
       break;
     case 'Escape':
-      cancel();
+      if (confirmDialog.isOpen) confirmDialog.close(false);
+      else cancel();
       break;
     case 'KeyG':
       if (hud.isDebugVisible) run.debugAddGold(500);

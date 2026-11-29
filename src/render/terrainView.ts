@@ -537,16 +537,25 @@ export class TerrainView {
       true,
     );
     this.addBatch(
-      'feature:manaRock',
-      new THREE.DodecahedronGeometry(0.2).scale(1.2, 0.5, 1).translate(0, 0.06, 0),
+      'feature:manaBasin',
+      new THREE.TorusGeometry(0.26, 0.08, 6, 14)
+        .rotateX(Math.PI / 2)
+        .scale(1, 0.8, 1)
+        .translate(0, 0.07, 0),
       glow(MANA_LOOK.rock, 0x000000, 'stone'),
       true,
     );
     this.addBatch(
-      'feature:crystal',
-      new THREE.OctahedronGeometry(0.1).scale(0.8, 2.4, 0.8).translate(0, 0.22, 0),
-      glow(MANA_LOOK.crystal, MANA_LOOK.crystalGlow),
-      true,
+      'feature:manaLiquid',
+      new THREE.CylinderGeometry(0.25, 0.25, 0.05, 16).translate(0, 0.08, 0),
+      glow(MANA_LOOK.liquid, MANA_LOOK.liquidGlow),
+      false,
+    );
+    this.addBatch(
+      'feature:manaDrop',
+      new THREE.SphereGeometry(0.05, 8, 6).scale(1, 1.35, 1),
+      glow(MANA_LOOK.liquid, MANA_LOOK.liquidGlow),
+      false,
     );
     const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
     this.addBatch(
@@ -931,16 +940,11 @@ export class TerrainView {
         put('feature:flag', 0.3, 0.55, 0.3);
         break;
       case 'manaSource':
-        put('feature:manaRock', 0, 0, 0, hash(c.x, c.z, 7) * 3);
-        for (const [i, crystal] of MANA_LOOK.crystals.entries()) {
-          const a = crystal.angle + hash(c.x, c.z, 11 + i) * 0.4;
-          put(
-            'feature:crystal',
-            Math.cos(a) * crystal.dist,
-            crystal.y,
-            Math.sin(a) * crystal.dist,
-            a,
-          );
+        put('feature:manaBasin', 0, 0, 0, hash(c.x, c.z, 7) * 3);
+        put('feature:manaLiquid', 0, 0, 0);
+        for (const [i, drop] of MANA_LOOK.drops.entries()) {
+          const a = drop.angle + hash(c.x, c.z, 11 + i) * 0.4;
+          put('feature:manaDrop', Math.cos(a) * drop.dist, drop.y, Math.sin(a) * drop.dist);
         }
         break;
     }

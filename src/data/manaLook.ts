@@ -1,19 +1,19 @@
 /** Look of mana sources, extractors and mines (render only, Phases 11 and 12). */
 export const MANA_LOOK = {
-  rock: 0x4a4460,
-  crystal: 0x8a7aff,
-  crystalGlow: 0x3a20b0,
-  /** Crystals of a mana source: angle around the cell centre, distance, height offset. */
-  crystals: [
-    { angle: 0.3, dist: 0.05, y: 0.02 },
-    { angle: 2.4, dist: 0.2, y: -0.06 },
-    { angle: 4.3, dist: 0.18, y: -0.08 },
+  /** Mana source: a stone basin full of glowing blue liquid, with drops rising from it. */
+  rock: 0x5a5e6e,
+  liquid: 0x3aa0ff,
+  liquidGlow: 0x0a46c0,
+  /** Drops floating above the basin: angle around the centre, distance, height. */
+  drops: [
+    { angle: 0.6, dist: 0.08, y: 0.32 },
+    { angle: 3.3, dist: 0.12, y: 0.48 },
   ],
   /** Extractor: stone base, wooden frame, glowing orb that pulses. */
   extractorStone: 0x6a6470,
   extractorWood: 0x6a4424,
-  orb: 0xa08cff,
-  orbEmissive: 0x5a3ad0,
+  orb: 0x6ab8ff,
+  orbEmissive: 0x1a5ad0,
   /** Pulse of the orb (speed in rad/s, bob height in world units). */
   orbPulseSpeed: 2.4,
   orbBob: 0.06,

@@ -152,7 +152,8 @@ export class BetPanel {
           })
           .join('');
         return `
-          <div class="bet-card" style="--i:${i}">
+          <div class="bet-card ${BETS[o.id].waveModifier ? 'is-challenge' : ''}" style="--i:${i}">
+            <div class="bet-card__emblem" aria-hidden="true">${BETS[o.id].icon}</div>
             <div class="bet-card__title">${BETS[o.id].icon} ${BETS[o.id].name} <b>${fmtOdds(o.odds)}</b></div>
             <div class="bet-card__cond">${betCondition(o)}</div>
             <div class="bet-card__stakes">${stakes}</div>

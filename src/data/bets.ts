@@ -53,14 +53,14 @@ export const BETS: Record<BetId, BetDef> = {
   },
   tough: {
     name: 'Peau dure',
-    icon: ':shield:',
+    icon: ':heart:',
     condition: 'Défi : les ennemis ont +40 % de PV. Gagné si aucun n’atteint le château.',
     odds: 1.7,
     waveModifier: { hpMult: 1.4 },
   },
   swift: {
     name: 'Sprint',
-    icon: ':drum:',
+    icon: ':wind:',
     condition: 'Défi : les ennemis vont 25 % plus vite. Gagné si aucun n’atteint le château.',
     odds: 1.45,
     waveModifier: { speedMult: 1.25 },

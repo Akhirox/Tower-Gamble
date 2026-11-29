@@ -273,12 +273,11 @@ export const TOWERS: Record<TowerId, TowerDef> = {
           {
             name: 'Bombarde',
             description:
-              'Peut tirer n’importe où sur la carte, +16 dégâts, cercle de feu plus fort (8 dégâts/s pendant 2,5 s)',
+              '+3,5 de portée (au lieu de +2), +16 dégâts, cercle de feu plus fort (8 dégâts/s pendant 2,5 s)',
             mods: {
-              range: 2,
+              range: 3.5,
               splashRadius: 0.45,
               damage: 16,
-              globalRange: true,
               fireFieldDps: 8,
               fireFieldSeconds: 2.5,
             },

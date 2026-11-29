@@ -119,7 +119,8 @@ describe('towers', () => {
     expect(computeStats('cannon', [0, 0]).stunChance).toBe(TOWERS.cannon.stunChance);
     expect(computeStats('cannon', [0, 2]).armorShred).toBe(3);
     expect(computeStats('cannon', [0, 3]).stunChance).toBe(0.3);
-    expect(computeStats('cannon', [3, 0]).globalRange).toBe(true);
+    expect(computeStats('cannon', [3, 0]).globalRange).toBe(false);
+    expect(computeStats('cannon', [3, 0]).range).toBeCloseTo(TOWERS.cannon.range + 3.5);
     expect(computeStats('wizard', [3, 0]).chainTargets).toBe(7);
     expect(computeStats('ice', [2, 0]).slow).toBe(0.5);
     expect(computeStats('ice', [2, 0]).range).toBeCloseTo(TOWERS.ice.range + 0.4);
