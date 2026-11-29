@@ -44,6 +44,8 @@ export interface HudCallbacks {
   onGrimoire(): void;
   /** In-game « Menu » button: leave the run (after a confirmation). */
   onQuit(): void;
+  /** « Vue » button: top-down view on / off. */
+  onToggleView(): void;
   /** Victory screen: go on with the endless waves (Phase 13). */
   onContinueEndless(): void;
 }
@@ -54,6 +56,8 @@ export interface HudState {
   speed: number;
   building: BuildChoice | null;
   cell: GridCell | undefined;
+  /** The top-down view is on (the « Vue » button lights up). */
+  topDown: boolean;
   zoom: number;
 }
 
@@ -148,6 +152,11 @@ export class Hud {
   private readonly pauseBtn = el('button', 'btn btn--small');
   private readonly speedBtn = el('button', 'btn btn--small');
   private readonly towerBtns = new Map<TowerId, HTMLButtonElement>();
+  private readonly viewBtn = el(
+    'button',
+    'btn btn--small hud__view-btn',
+    ':eye: <span class="btn-label">Vue</span>',
+  );
   private readonly preview: TowerPreview;
   private readonly ecoBtns = new Map<Structure, { btn: HTMLElement; cost: number }>();
   private readonly pauseOverlay = el('div', 'hud__paused', 'PAUSE');
@@ -236,7 +245,9 @@ export class Hud {
     );
     quitBtn.title = 'Retour au menu principal (la partie est sauvegardée)';
     quitBtn.addEventListener('click', () => cb.onQuit());
-    controls.append(quitBtn, grimoireBtn, helpBtn, this.pauseBtn, this.speedBtn);
+    this.viewBtn.title = 'Vue du dessus : voir la portée de toutes les tours (X)';
+    this.viewBtn.addEventListener('click', () => cb.onToggleView());
+    controls.append(quitBtn, grimoireBtn, helpBtn, this.viewBtn, this.pauseBtn, this.speedBtn);
     this.controls = controls;
 
     const waveBox = el('div', 'hud__wave');
@@ -304,6 +315,7 @@ export class Hud {
     const help = this.help;
     help.innerHTML = `<kbd>Clic gauche</kbd> glissé ou <kbd>ZQSD</kbd> : déplacer · <kbd>Clic droit</kbd> glissé : tourner la caméra ·
        <kbd>Molette</kbd> : zoom · <kbd>A</kbd>/<kbd>E</kbd> : quart de tour · <kbd>C</kbd> : recentrer ·
+       <kbd>X</kbd> : vue du dessus (portées) ·
        Clic sur une tour : l’améliorer · Clic sur un arbre : l’abattre · <kbd>F</kbd> : lancer la vague / vitesse ·
        <kbd>Clic droit</kbd>/<kbd>Échap</kbd> : annuler · <kbd>H</kbd> : afficher / cacher les commandes · <kbd>F1</kbd> : debug`;
     help.hidden = true;
@@ -549,6 +561,7 @@ export class Hud {
     this.setText(this.pauseBtn, s.paused ? ':play: Reprendre' : ':pause: Pause');
     this.setText(this.speedBtn, `:fast: ×${s.speed}`);
     this.speedBtn.classList.toggle('is-active', s.speed > 1);
+    this.viewBtn.classList.toggle('is-active', s.topDown);
 
     const prep = run.phase === 'prep';
     this.startBtn.hidden = !prep;

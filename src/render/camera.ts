@@ -28,7 +28,9 @@ export class IsoCameraController {
   private goalDistance: number = CAMERA.initialDistance;
   private goalYaw: number = CAMERA.initialYawDeg * DEG;
 
-  private readonly pitch = CAMERA.pitchDeg * DEG;
+  private pitch = CAMERA.pitchDeg * DEG;
+  private goalPitch = CAMERA.pitchDeg * DEG;
+  private topDown = false;
   private readonly keys = new Set<string>();
   private home = new THREE.Vector3();
   private homeDistance: number = CAMERA.initialDistance;
@@ -107,6 +109,17 @@ export class IsoCameraController {
     this.shakeAmount = Math.min(JUICE.shakeMax, Math.max(this.shakeAmount, amount));
   }
 
+  /** True while the top-down view is on. */
+  get isTopDown(): boolean {
+    return this.topDown;
+  }
+
+  /** Switches between the usual 3/4 view and the top-down view (smooth transition). */
+  toggleTopDown(): void {
+    this.topDown = !this.topDown;
+    this.goalPitch = (this.topDown ? CAMERA.topDownPitchDeg : CAMERA.pitchDeg) * DEG;
+  }
+
   rotate(steps: number): void {
     this.goalYaw += steps * 90 * DEG;
   }
@@ -129,6 +142,7 @@ export class IsoCameraController {
     this.target.lerp(this.goalTarget, k);
     this.distance += (this.goalDistance - this.distance) * k;
     this.yaw += (this.goalYaw - this.yaw) * k;
+    this.pitch += (this.goalPitch - this.pitch) * k;
     this.shakeTime += dt;
     this.shakeAmount = Math.max(
       0,
@@ -168,6 +182,7 @@ export class IsoCameraController {
     if (e.code === 'KeyQ') this.rotate(-1);
     else if (e.code === 'KeyE') this.rotate(1);
     else if (e.code === 'KeyC') this.recenter();
+    else if (e.code === 'KeyX') this.toggleTopDown();
   }
 
   private onWheel(e: WheelEvent): void {

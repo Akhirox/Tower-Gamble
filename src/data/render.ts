@@ -1,4 +1,5 @@
 /** Visual tuning. Render-only values (the logic never reads these). */
+import type { TowerId } from './towers';
 
 export const WORLD = {
   /** World units per grid cell. */
@@ -227,10 +228,23 @@ export const ENTITY_VIEW = {
   lightningJitter: 0.18,
 } as const;
 
+/** Range circle colour of each tower type in the top-down view. */
+export const RANGE_COLORS: Record<TowerId, number> = {
+  crossbow: 0xf2d27a,
+  cannon: 0xff8a3a,
+  wizard: 0xc07cff,
+  ice: 0x8fe0ff,
+  fire: 0xff5a3a,
+  poison: 0x7ed957,
+  barracks: 0x6aa0ff,
+};
+
 export const CAMERA = {
   fov: 40,
   /** Pitch from the horizontal, in degrees. */
   pitchDeg: 50,
+  /** Top-down view (X key / « Vue » button): almost straight down, to read the ranges. */
+  topDownPitchDeg: 88,
   /** Initial yaw (degrees). A / E turn by 90 degrees, a right-button drag turns freely. */
   initialYawDeg: 45,
   minDistance: 8,

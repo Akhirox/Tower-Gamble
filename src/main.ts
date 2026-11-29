@@ -267,6 +267,7 @@ const hud = new Hud(uiEl, {
   },
   onMenu: () => returnToMenu(),
   onQuit: () => askQuit(),
+  onToggleView: () => cameraController.toggleTopDown(),
 });
 
 const confirmDialog = new ConfirmDialog(uiEl);
@@ -1145,6 +1146,7 @@ function frame(now: number): void {
     if (!selected) s.selectedId = null;
     view.update(loop.paused || run.isOver ? 1 : loop.alpha, dt, ctx.camera);
     view.showHover(s.hovered, dt, s.building, selected);
+    view.showAllRanges(cameraController.isTopDown);
     towerPanel.update(run, selected);
     const enemyId =
       s.placing || cameraController.isDragging ? null : picker.pickEnemy(view.enemyGroup);
@@ -1174,6 +1176,7 @@ function frame(now: number): void {
       speed: loop.speed,
       building: s.building,
       cell: s.hovered,
+      topDown: cameraController.isTopDown,
       zoom: cameraController.currentDistance,
     });
     ctx.canvas.style.cursor = s.building || s.placing ? 'crosshair' : '';

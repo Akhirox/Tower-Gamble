@@ -122,7 +122,7 @@ export class BetPanel {
 
     const header = `
       <button type="button" class="bet-panel__head" data-action="toggle">
-        <span>:target: Pari de la vague <small>(facultatif)</small> <span class="help-tip" data-tip="${HELP.bets}">?</span></span>${modal ? '' : '<span class="bet-panel__chev">▾</span>'}
+        <span>:target: Pari de la vague <span class="help-tip" data-tip="${HELP.bets}">?</span></span>${modal ? '' : '<span class="bet-panel__chev">▾</span>'}
       </button>`;
 
     if (run.activeBets.length > 0) {

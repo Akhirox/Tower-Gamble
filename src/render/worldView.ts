@@ -3,7 +3,7 @@ import type { GridCell } from '../core/map/grid';
 import { DIR_VECTORS } from '../core/map/tile';
 import type { Run } from '../core/runState';
 import { isStructure, type BuildChoice } from '../data/tiles';
-import { BIOME_LOOK, COLORS } from '../data/render';
+import { BIOME_LOOK, COLORS, RANGE_COLORS } from '../data/render';
 import { animateCastle, createCastleMesh } from './castleView';
 import { GridSpace } from './coords';
 import { EnemyViews } from './enemyViews';
@@ -39,6 +39,9 @@ export class WorldView {
   private readonly projectiles: ProjectileViews;
   private readonly highlight: CellHighlight;
   private readonly range = new RangeIndicator();
+  /** Top-down view: one range circle per tower (pooled). */
+  private readonly allRanges: RangeIndicator[] = [];
+  private readonly rangeGroup = new THREE.Group();
   private readonly ghost = new TowerGhost();
   private readonly fx: FxView;
   private readonly bursts: DeathBursts;
@@ -134,6 +137,7 @@ export class WorldView {
       this.projectiles.group,
       this.highlight.object,
       this.range.object,
+      this.rangeGroup,
       this.ghost.object,
     );
   }
@@ -257,6 +261,33 @@ export class WorldView {
     if (tower) this.showTowerRange(tower, selected ? COLORS.crown : COLORS.highlight);
   }
 
+  /** Shows (or hides) the range of every tower, for the top-down view. */
+  showAllRanges(on: boolean): void {
+    let n = 0;
+    if (on) {
+      for (const tower of this.run.towers) {
+        const stats = this.run.statsOf(tower);
+        if (stats.globalRange) continue;
+        let ring = this.allRanges[n];
+        if (!ring) {
+          ring = new RangeIndicator();
+          this.allRanges.push(ring);
+          this.rangeGroup.add(ring.object);
+        }
+        n++;
+        const h = this.run.map.getCell(tower.x, tower.z)?.h ?? 0;
+        ring.show(
+          this.space.toWorldX(tower.x),
+          this.space.topY(h) + 0.015,
+          this.space.toWorldZ(tower.z),
+          this.space.toWorldLength(stats.range),
+          RANGE_COLORS[tower.type],
+        );
+      }
+    }
+    for (let i = n; i < this.allRanges.length; i++) this.allRanges[i]?.hide();
+  }
+
   private showTowerRange(tower: Tower, color: number): void {
     const stats = this.run.statsOf(tower);
     if (stats.globalRange) return;
@@ -286,6 +317,8 @@ export class WorldView {
     this.projectiles.dispose();
     this.highlight.dispose();
     this.range.dispose();
+    for (const r of this.allRanges) r.dispose();
+    this.rangeGroup.removeFromParent();
     this.ghost.dispose();
     this.fx.dispose();
     this.bursts.dispose();
