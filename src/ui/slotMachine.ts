@@ -2,12 +2,14 @@ import { HELP } from '../data/help';
 import type { Sfx } from '../audio/sfx';
 import type { Run, SlotError, SlotSpin } from '../core/runState';
 import type { SlotOutcome } from '../core/slots';
+import { CASINO } from '../data/casino';
 import { SLOT_ANIM, SLOT_SYMBOL_DEFS, SLOT_SYMBOLS, SLOTS, type SlotSymbol } from '../data/slots';
 import { pop, replayClass, shake } from './fx';
 
 export const SLOT_ERRORS: Record<SlotError, string> = {
   gameOver: 'La partie est terminée',
   notNow: 'La machine à sous ne tourne qu’entre deux vagues',
+  closed: `Le casino n’ouvre qu’avant les vagues ${CASINO.openEvery}, ${CASINO.openEvery * 2}, ${CASINO.openEvery * 3}…`,
   limit: `${SLOTS.maxSpinsPerPrep} tirages maximum par préparation`,
   gold: "Pas assez d'or",
   pending: 'Encaissez d’abord le tirage en cours',

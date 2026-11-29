@@ -255,7 +255,7 @@ export interface CasinoGameStats {
 
 export interface CasinoStats {
   games: Record<CasinoGame, CasinoGameStats>;
-  /** Free chips given, the ones really wagered, and the gold they staked. */
+  /** Casino chips earned, the ones really wagered, and the gold they staked. */
   freeChips: { given: number; used: number; gold: number };
 }
 
@@ -269,10 +269,8 @@ export function newCasinoStats(): CasinoStats {
 
 /** What the casino remembers between two actions (saved with the run). */
 export interface CasinoState {
-  /** Gold value of the free chip waiting to be wagered (0 = none). */
-  freeChip: number;
-  /** Wave whose preparation already gave its free chip. */
-  freeChipWave: number;
+  /** Casino chips owned (each one a free stake of CASINO.chipValue gold). */
+  chips: number;
   /** Hand being played (null when none or settled and cleared). */
   hand: BlackjackHand | null;
   /** Last roulette pockets, newest first. */
@@ -288,10 +286,15 @@ export function casinoNet(stats: CasinoStats, game?: CasinoGame): number {
 }
 
 export function newCasinoState(): CasinoState {
-  return { freeChip: 0, freeChipWave: 0, hand: null, rouletteHistory: [] };
+  return { chips: 0, hand: null, rouletteHistory: [] };
 }
 
-/** Free chip of a preparation (0 before CASINO.freeChipFromWave). */
-export function freeChipFor(nextWave: number): number {
-  return nextWave >= CASINO.freeChipFromWave ? CASINO.freeChipValue : 0;
+/** The casino opens during the preparation of this wave (4, 8, 12...). */
+export function isCasinoWave(wave: number): boolean {
+  return wave > 0 && wave % CASINO.openEvery === 0;
+}
+
+/** Next wave (from `wave` on) whose preparation opens the casino. */
+export function nextCasinoWave(wave: number): number {
+  return Math.ceil(Math.max(1, wave) / CASINO.openEvery) * CASINO.openEvery;
 }

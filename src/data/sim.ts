@@ -75,9 +75,6 @@ export const SIM_AI = {
   /** Gambler: forge rolls paid with gold per preparation, and gold always kept aside. */
   goldForgeRollsPerPrep: 2,
   goldForgeReserve: 0,
-  /** Gambler: spins once every this many waves, or when its gold is this many times the price. */
-  spinEveryWaves: 3,
-  spinWhenGoldTimesPrice: 3,
   /**
    * Casino: every strategy wagers the free chip (it costs nothing) on Rouge. The gambler also
    * plays one blackjack hand of `blackjackStake` gold per preparation when it has that much

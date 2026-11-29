@@ -1,6 +1,7 @@
 import type { Sfx } from '../audio/sfx';
 import {
   handValue,
+  nextCasinoWave,
   rouletteColor,
   type BlackjackHand,
   type Card,
@@ -26,11 +27,12 @@ import { SLOT_ERRORS, SlotMachine } from './slotMachine';
 export const CASINO_ERRORS: Record<CasinoError, string> = {
   gameOver: 'La partie est terminée',
   notNow: 'Le casino est fermé pendant les vagues',
+  closed: `Le casino n’ouvre qu’avant les vagues ${CASINO.openEvery}, ${CASINO.openEvery * 2}, ${CASINO.openEvery * 3}…`,
   gold: "Pas assez d'or",
   stake: 'Mise invalide',
   limit: `Limite de la table : ${CASINO.rouletteTableLimit} :coin: par tirage`,
   noBet: 'Placez d’abord une mise sur le tapis',
-  freeChip: 'Le jeton offert n’est pas disponible',
+  freeChip: 'Vous n’avez plus de jeton de casino',
   handInProgress: 'Terminez d’abord la main en cours',
   noHand: 'Aucune main en cours',
   cannotDouble: 'On ne double que sur les deux premières cartes',
@@ -83,7 +85,8 @@ const STATUS_TEXT: Record<Exclude<BlackjackHand['status'], 'playing'>, string> =
  * screen; closing it is always possible. Unavailable (and closed) during the waves.
  */
 export class Casino {
-  private readonly button: HTMLButtonElement;
+  /** The casino sign (placed in the HUD's wave column by main.ts). */
+  readonly button: HTMLButtonElement;
   private readonly overlay: HTMLDivElement;
   private readonly tabsEl: HTMLElement;
   private readonly rackEl: HTMLElement;
@@ -133,8 +136,10 @@ export class Casino {
     this.button.type = 'button';
     this.button.className = 'casino-open';
     this.button.hidden = true;
-    this.button.title = 'Machine à sous, roulette et blackjack (facultatif)';
-    this.button.addEventListener('click', () => this.setOpen(!this.open));
+    this.button.title = 'Machine à sous, roulette et blackjack';
+    this.button.addEventListener('click', () => {
+      if (this.run?.casinoOpen) this.setOpen(!this.open);
+    });
 
     this.overlay = document.createElement('div');
     this.overlay.className = 'casino';
@@ -226,6 +231,11 @@ export class Casino {
     return this.open;
   }
 
+  /** Opens the casino (from the « Le Casino ouvre ses portes » pop-up). */
+  openCasino(): void {
+    if (this.run?.casinoOpen && !this.open) this.setOpen(true);
+  }
+
   private setOpen(open: boolean): void {
     this.open = open;
     this.lastKey = '';
@@ -266,10 +276,10 @@ export class Casino {
     const prep = !!run && run.phase === 'prep' && !run.isOver;
     const available = prep && !!run && !run.choicePending;
     this.button.hidden = !available;
-    if (!prep && this.open) this.open = false;
+    if (!run?.casinoOpen && this.open) this.open = false;
     this.overlay.hidden = !this.open || !run;
-    // The free chip can only lie on the table while it exists.
-    if (run && run.casino.freeChip <= 0) {
+    // A casino chip can only lie on the table while the player still has one.
+    if (run && run.casino.chips <= 0) {
       this.freeBet = null;
       if (this.chip === 'free') this.chip = CASINO.chips[0] ?? 10;
     }
@@ -285,15 +295,25 @@ export class Casino {
   }
 
   private renderButton(run: Run): void {
-    const free = run.casino.freeChip > 0;
+    const open = run.casinoOpen;
+    const chips = run.casino.chips;
     const pending = run.blackjackInProgress;
-    const key = `${free}|${pending}`;
+    const next = nextCasinoWave(run.wave + 1);
+    const key = `${open}|${chips}|${pending}|${next}`;
     if (this.button.dataset.key === key) return;
     this.button.dataset.key = key;
-    this.button.classList.toggle('has-chip', free);
+    this.button.classList.toggle('has-chip', open && chips > 0);
+    this.button.classList.toggle('is-closed', !open);
+    this.button.title = open
+      ? 'Le casino est ouvert : machine à sous, roulette et blackjack'
+      : `Le casino ouvrira avant la vague ${next}`;
+    const chipBadge =
+      chips > 0
+        ? `<span class="casino-open__badge">:chip: ${chips} jeton${chips > 1 ? 's' : ''}</span>`
+        : '';
     this.button.innerHTML = `<span class="casino-open__lights" aria-hidden="true"></span>
-      <span class="casino-open__label">:dice: Casino</span>
-      ${free ? `<span class="casino-open__badge">:chip: Jeton offert</span>` : ''}
+      <span class="casino-open__label">:dice: Casino${open ? '' : ` <small>· vague ${next}</small>`}</span>
+      ${chipBadge}
       ${pending ? `<span class="casino-open__badge casino-open__badge--hand">:cards: Main en cours</span>` : ''}`;
   }
 
@@ -305,7 +325,7 @@ export class Casino {
     if (typeof this.chip === 'number' && !affordable.includes(this.chip) && affordable.length) {
       this.chip = affordable[affordable.length - 1] ?? this.chip;
     }
-    const key = JSON.stringify([this.tab, run.gold, run.casino.freeChip, this.chip]);
+    const key = JSON.stringify([this.tab, run.gold, run.casino.chips, this.chip]);
     if (key !== this.lastKey) {
       this.lastKey = key;
       this.goldEl.innerHTML = `:coin: ${Math.floor(run.gold)}`;
@@ -318,9 +338,9 @@ export class Casino {
         const off = c > run.gold;
         return `<button type="button" class="cchip cchip--${c} ${this.chip === c ? 'is-selected' : ''} ${off ? 'is-disabled' : ''}" data-chip="${c}" title="Jeton de ${c} or">${c}</button>`;
       });
-      if (run.casino.freeChip > 0) {
+      if (run.casino.chips > 0) {
         chips.push(
-          `<button type="button" class="cchip cchip--free ${this.chip === 'free' ? 'is-selected' : ''}" data-chip="free" title="Jeton offert : une mise gratuite de ${run.casino.freeChip} or pour cette préparation (perdu au lancement de la vague)">${run.casino.freeChip}<small>offert</small></button>`,
+          `<button type="button" class="cchip cchip--free ${this.chip === 'free' ? 'is-selected' : ''}" data-chip="free" title="Jeton de casino : une mise gratuite de ${CASINO.chipValue} or (gagné par les défis). Il vous en reste ${run.casino.chips}.">${CASINO.chipValue}<small>×${run.casino.chips}</small></button>`,
         );
       }
       this.rackEl.innerHTML = `<span class="casino__rack-label">Jeton :</span>${chips.join('')}`;
@@ -452,10 +472,10 @@ export class Casino {
     const run = this.run;
     if (!run || this.spinTime >= 0) return;
     if (this.chip === 'free') {
-      if (run.casino.freeChip <= 0) return;
+      if (run.casinoChipValue <= 0) return;
       this.freeBet = key;
     } else {
-      const total = this.pendingTotal + this.chip + (this.freeBet ? run.casino.freeChip : 0);
+      const total = this.pendingTotal + this.chip + (this.freeBet ? run.casinoChipValue : 0);
       if (total > CASINO.rouletteTableLimit) {
         this.say(CASINO_ERRORS.limit);
         return;
@@ -481,7 +501,7 @@ export class Casino {
     if (this.spinTime >= 0) return;
     const bets: RouletteBet[] = [...this.bets].map(([key, stake]) => ({ ...parseKey(key), stake }));
     if (this.freeBet)
-      bets.push({ ...parseKey(this.freeBet), stake: run.casino.freeChip, free: true });
+      bets.push({ ...parseKey(this.freeBet), stake: run.casinoChipValue, free: true });
     const spin = run.casinoRoulette(bets);
     if (typeof spin === 'string') {
       this.say(CASINO_ERRORS[spin]);
@@ -539,7 +559,7 @@ export class Casino {
       spinning,
       [...this.bets],
       this.freeBet,
-      run.casino.freeChip,
+      run.casino.chips,
       run.casino.rouletteHistory,
       run.gold,
     ]);
@@ -562,7 +582,7 @@ export class Casino {
       if (stake > 0 || free) {
         const badge = document.createElement('span');
         badge.className = `rcell__stake ${free ? 'is-free' : ''}`;
-        badge.textContent = String(stake + (free ? run.casino.freeChip : 0));
+        badge.textContent = String(stake + (free ? run.casinoChipValue : 0));
         cell.appendChild(badge);
       }
     }
@@ -591,10 +611,10 @@ export class Casino {
     } else if (spinning) {
       result = `<div class="roulette__result is-spinning">Rien ne va plus…</div>`;
     }
-    const total = this.pendingTotal + (this.freeBet ? run.casino.freeChip : 0);
+    const total = this.pendingTotal + (this.freeBet ? run.casinoChipValue : 0);
     const real = this.pendingTotal;
     const bets = [...this.bets].map(([k, v]) => `${betLabel(k)} ${v}`);
-    if (this.freeBet) bets.push(`${betLabel(this.freeBet)} ${run.casino.freeChip} (offert)`);
+    if (this.freeBet) bets.push(`${betLabel(this.freeBet)} ${run.casinoChipValue} (jeton)`);
     const disabled = spinning || total === 0 || real > run.gold;
     this.rouletteDyn.innerHTML = `
       ${result}
@@ -611,7 +631,7 @@ export class Casino {
 
   private renderBlackjack(run: Run): void {
     const hand = run.casino.hand;
-    const key = JSON.stringify([hand, run.gold, run.casino.freeChip, this.chip]);
+    const key = JSON.stringify([hand, run.gold, run.casino.chips, this.chip]);
     if (key === this.lastTableKey) return;
     this.lastTableKey = key;
 
@@ -674,8 +694,8 @@ export class Casino {
       if (first) window.setTimeout(() => this.playHandSound(hand), at * 1000);
     }
 
-    const free = run.casino.freeChip > 0 && this.chip === 'free';
-    const stake = free ? run.casino.freeChip : (this.chip as number);
+    const free = run.casinoChipValue > 0 && this.chip === 'free';
+    const stake = free ? run.casinoChipValue : (this.chip as number);
     const dealDisabled = !free && (stake > run.gold || stake > CASINO.blackjackMaxStake);
     const doublePrice = run.blackjackDoublePrice;
     const controls = playing

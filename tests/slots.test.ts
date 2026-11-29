@@ -13,6 +13,7 @@ function run(): Run {
   const r = new Run(1, { waves: quietWaves(10), expansion: 'none', cards: false });
   r.gold = 10_000;
   r.castleHp = 1_000;
+  r.debugCasinoOpen = true;
   return r;
 }
 

@@ -451,17 +451,18 @@ export function forgeWithGold(run: Run): void {
  * or whenever gold is plentiful.
  */
 export function maybeSpin(run: Run): void {
-  const due = (run.wave + 1) % SIM_AI.spinEveryWaves === 0;
-  const rich = run.gold >= run.spinPrice * SIM_AI.spinWhenGoldTimesPrice;
-  if (!due && !rich) return;
+  // The casino only opens every CASINO.openEvery waves: the gambler spins at each opening.
+  if (!run.casinoOpen) return;
   const spin = run.spinSlots();
   if (typeof spin !== 'string' && !spin.collected) run.collectSpin();
 }
 
-/** Casino: the free chip (if any) goes on Rouge at the roulette. */
+/** Casino (when open): every casino chip goes on Rouge at the roulette, one spin each. */
 export function useFreeChip(run: Run): void {
-  if (run.casino.freeChip <= 0) return;
-  run.casinoRoulette([{ kind: 'red', stake: run.casino.freeChip, free: true }]);
+  for (let guard = 0; guard < 100 && run.casinoOpen && run.casino.chips > 0; guard++) {
+    const spin = run.casinoRoulette([{ kind: 'red', stake: run.casinoChipValue, free: true }]);
+    if (typeof spin === 'string') return;
+  }
 }
 
 /** Gambler: one small blackjack hand, simple strategy (hit below 17, double on 10-11). */

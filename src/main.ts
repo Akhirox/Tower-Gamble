@@ -51,6 +51,7 @@ import { loadMeta, saveMeta } from './ui/metaStorage';
 import { RelicPicker } from './ui/relicPicker';
 import { RelicReveal } from './ui/relicReveal';
 import { ConfirmDialog } from './ui/confirmDialog';
+import { CasinoInvite } from './ui/casinoInvite';
 import { TowerPicker } from './ui/towerPicker';
 import { FloatingNumbers } from './ui/floatingNumbers';
 import { CoinRain } from './ui/coinRain';
@@ -415,6 +416,11 @@ const betGauge = new BetGauge(uiEl);
 const chestRoulette = new ChestRoulette(uiEl, sfx);
 // The Casino (slot machine, roulette, blackjack) replaces the old « Roue du Chaman » button.
 const casino = new Casino(uiEl, sfx);
+hud.addToWaveColumn(casino.button);
+const casinoInvite = new CasinoInvite(uiEl, {
+  onEnter: () => casino.openCasino(),
+  onShow: () => sfx.jackpot(),
+});
 const betStamp = new BetStamp(uiEl);
 const relicReveal = new RelicReveal(uiEl);
 
@@ -717,8 +723,14 @@ function openSession(
     events.on('slotCollected', ({ outcome }) => {
       if (outcome.kind === 'tripleCoin') slowMo = JUICE.slowMoDuration;
     }),
-    events.on('casinoFreeChip', ({ value }) => {
-      hud.toast(`:chip: Le Casino vous offre un jeton de ${value} :coin: pour cette préparation`);
+    events.on('casinoChipsEarned', ({ amount, total, perfect }) => {
+      const why = perfect
+        ? ' (vague sans fuite' + (amount > 1 ? ' et défis)' : ')')
+        : ' (défi réussi)';
+      hud.toast(
+        `:chip: +${amount} jeton${amount > 1 ? 's' : ''} de casino${why} · ${total} en réserve`,
+      );
+      sfx.coin();
     }),
     events.on('gameOver', ({ result }) => {
       if (session) {
@@ -813,6 +825,7 @@ function endSession(): void {
   roller.hide();
   chestRoulette.hide();
   casino.hide();
+  casinoInvite.hide();
   betPanel.update(null);
   betGauge.update(null);
   betStamp.hide();
@@ -1018,7 +1031,10 @@ window.addEventListener('keydown', (e) => {
       openGrimoire();
       break;
     case 'KeyJ':
-      if (hud.isDebugVisible) run.debugAddForgeItems(3);
+      if (hud.isDebugVisible) {
+        run.debugAddForgeItems(3);
+        run.debugAddChips(3);
+      }
       break;
     case 'KeyO':
       if (hud.isDebugVisible) {
@@ -1156,6 +1172,7 @@ function frame(now: number): void {
     roller.update(dt);
     chestRoulette.update(dt);
     casino.update(run, dt);
+    casinoInvite.update(run, betPanel.needsDecision(run) || confirmDialog.isOpen);
     betPanel.update(run);
     betGauge.update(run);
     betStamp.update(dt);

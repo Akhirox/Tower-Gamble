@@ -5012,3 +5012,53 @@ kbd {
   justify-content: center;
   gap: 10px;
 }
+
+/* --------------------------------------------------------------------------
+   Next wave: live 3D preview of the enemies (src/render/wavePreview.ts)
+   -------------------------------------------------------------------------- */
+
+.wave-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.wave-preview__canvas {
+  display: block;
+  border-radius: 6px;
+  background: radial-gradient(ellipse at 50% 85%, rgba(255, 214, 140, 0.18), transparent 70%);
+}
+
+.wave-preview__labels {
+  display: flex;
+  width: 100%;
+}
+
+.wave-preview__labels:empty {
+  display: none;
+}
+
+.wave-preview__label {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  line-height: 1.1;
+}
+
+.wave-preview__label b {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--gold);
+}
+
+.wave-preview__label small {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--ink-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

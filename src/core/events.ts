@@ -75,7 +75,8 @@ export interface GameEvents {
   slotSpun: { spin: SlotSpin };
   slotCollected: { spin: SlotSpin; outcome: SlotOutcome };
   /** The casino gives its free chip of the preparation (gold value of the stake). */
-  casinoFreeChip: { value: number };
+  /** Casino chips won by the challenges of the wave that just ended. */
+  casinoChipsEarned: { amount: number; total: number; perfect: boolean };
   rouletteSpun: { spin: RouletteSpin };
   /** A blackjack hand was dealt or played ('auto': it stood because the wave started). */
   blackjackChanged: { hand: BlackjackHand; action: 'deal' | 'hit' | 'stand' | 'double' | 'auto' };

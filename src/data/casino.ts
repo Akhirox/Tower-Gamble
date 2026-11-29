@@ -1,10 +1,8 @@
 /**
- * The Casino: open during every preparation, it gathers the slot machine (data/slots.ts),
- * a European roulette and a blackjack table. Gold only (never real money), odds always shown,
- * and closing it is always possible.
+ * The Casino: it opens its doors every few waves (the preparation of waves 4, 8, 12...) and
+ * gathers the slot machine (data/slots.ts), a European roulette and a blackjack table. Gold
+ * only (never real money), odds always shown, and closing it is always possible.
  */
-
-import { BET_RULES } from './bets';
 
 export type CasinoGame = 'slots' | 'roulette' | 'blackjack';
 
@@ -19,15 +17,22 @@ export const CASINO_GAME_DEFS: Record<CasinoGame, { name: string; icon: string }
 export const CASINO = {
   /** Chip values (gold) the player can stake; only those he can afford are offered. */
   chips: [10, 25, 50, 100] as readonly number[],
+  /** The casino is open during the preparation of every wave that is a multiple of this. */
+  openEvery: 4,
   /**
-   * "Jeton offert": from this wave's preparation on, each preparation gives one free chip
-   * worth `freeChipValue` gold of stake. It can only be wagered (roulette or blackjack) and is
-   * lost if unused when the wave starts. A win pays like a normal stake.
-   * Simulator (greedy AI, 100 runs per biome, Threat 0): no chip 66 / 53 / 29 % of wins
-   * (Plaine / Marais / Forteresse), 10 gold 68 / 57 / 32 %, 15 gold 72 / 61 / 34 %.
+   * Casino chips (« jetons ») are earned by the challenges of the waves and kept until they
+   * are wagered (roulette or blackjack only): each one is a free stake of `chipValue` gold,
+   * a win pays like a normal stake.
    */
-  freeChipFromWave: BET_RULES.fromWave,
-  freeChipValue: 10,
+  chipValue: 10,
+  chipRewards: {
+    /** A wave with no enemy reaching the castle. */
+    perfectWave: 1,
+    /** A won bet (Sans fuite, Blitz, Artilleur...). */
+    betWon: 1,
+    /** A won challenge bet (Horde, Peau dure, Sprint): they make the wave harder. */
+    challengeWon: 2,
+  },
   /** Roulette results kept for the history strip. */
   rouletteHistory: 12,
   /** Roulette: total stake allowed on one spin (table limit). */

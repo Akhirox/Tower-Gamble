@@ -383,7 +383,7 @@ function casinoTab(): string {
     <article class="codex-card codex-card--wide">
       <h3 class="codex-card__title">:dice: Casino</h3>
       <p class="codex-desc">${HELP.casino}</p>
-      <p class="codex-note">Jetons de ${CASINO.chips.join(', ')} :coin:. Jeton offert : ${CASINO.freeChipValue} :coin: à chaque préparation dès la vague ${CASINO.freeChipFromWave}.</p>
+      <p class="codex-note">Jetons de ${CASINO.chips.join(', ')} :coin:. Ouvert avant les vagues ${CASINO.openEvery}, ${CASINO.openEvery * 2}, ${CASINO.openEvery * 3}… Jetons de casino (mise gratuite de ${CASINO.chipValue} :coin:) gagnés par les défis : vague sans fuite +${CASINO.chipRewards.perfectWave}, pari gagné +${CASINO.chipRewards.betWon}, défi (Horde, Peau dure, Sprint) gagné +${CASINO.chipRewards.challengeWon}.</p>
     </article>
     <article class="codex-card codex-card--wide">
       <h3 class="codex-card__title">:wheel: Roulette (européenne)</h3>

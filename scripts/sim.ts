@@ -421,7 +421,7 @@ function printSummary(rows: Row[]): void {
               r.rouletteWon - r.rouletteWagered + r.blackjackWon - r.blackjackWagered + r.slotNet,
           ),
         ) +
-          avg(g.map((r) => r.freeChipsUsed)) * CASINO.freeChipValue,
+          avg(g.map((r) => r.freeChipsUsed)) * CASINO.chipValue,
       ),
       unlocks: avg(g.map((r) => (r.unlocked ? r.unlocked.split(' ').length : 0))).toFixed(1),
       mines: avg(g.map((r) => r.mines)).toFixed(1),

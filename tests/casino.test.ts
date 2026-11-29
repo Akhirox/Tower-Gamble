@@ -41,6 +41,7 @@ function testRun(): Run {
   const r = new Run(1, { waves: quietWaves(10), expansion: 'none', cards: false });
   r.gold = 1_000;
   r.castleHp = 1_000;
+  r.debugCasinoOpen = true;
   return r;
 }
 
@@ -236,32 +237,71 @@ describe('casino in a run', () => {
     expect(run.gold).toBe(before - 10 + hand.payout);
   });
 
-  it('free chip: given each preparation from wave 3, wagered for free, lost at the wave', () => {
+  it('the casino opens only before waves 4, 8, 12...', () => {
     const run = new Run(11, { towers: ['crossbow', 'wizard', 'cannon'] });
-    expect(run.casino.freeChip).toBe(0);
-    playUntil(run, CASINO.freeChipFromWave);
-    expect(run.casino.freeChip).toBe(CASINO.freeChipValue);
-    expect(run.stats.casino.freeChips.given).toBe(1);
-    // A wrong stake cannot use it.
-    expect(run.casinoRoulette([{ kind: 'red', stake: CASINO.freeChipValue + 5, free: true }])).toBe(
+    run.gold = 1_000;
+    expect(run.casinoOpen).toBe(false);
+    expect(run.casinoRoulette([{ kind: 'red', stake: 10 }])).toBe('closed');
+    expect(run.checkSpin()).toBe('closed');
+    playUntil(run, CASINO.openEvery);
+    expect(run.casinoOpen).toBe(true);
+    expect(run.checkCasino()).toBeNull();
+    spendGold(run);
+    expect(run.startWave()).toBe(true);
+    expect(run.casinoOpen).toBe(false);
+  });
+
+  it('chips: earned by the challenges, kept, wagered one by one for free', () => {
+    const run = testRun();
+    expect(run.casino.chips).toBe(0);
+    let earned = 0;
+    run.events.on('casinoChipsEarned', ({ amount }) => (earned += amount));
+    // A wave without any leak gives a chip (none if an enemy got through).
+    run.debugCasinoOpen = false;
+    expect(run.startWave()).toBe(true);
+    runWave(run);
+    const perfect = run.waveTracker.leaks === 0 ? CASINO.chipRewards.perfectWave : 0;
+    expect(run.casino.chips).toBe(perfect);
+    expect(earned).toBe(perfect);
+    run.debugCasinoOpen = true;
+    run.debugAddChips(2);
+    const chips = run.casino.chips;
+    expect(run.casinoChipValue).toBe(CASINO.chipValue);
+    // A wrong stake cannot use a chip.
+    expect(run.casinoRoulette([{ kind: 'red', stake: CASINO.chipValue + 5, free: true }])).toBe(
       'freeChip',
     );
     const gold = run.gold;
     run.debugRouletteNumber = 1; // red
-    const spin = run.casinoRoulette([{ kind: 'red', stake: CASINO.freeChipValue, free: true }]);
+    const spin = run.casinoRoulette([{ kind: 'red', stake: CASINO.chipValue, free: true }]);
     if (typeof spin === 'string') throw new Error(spin);
-    expect(run.gold).toBe(gold + 2 * CASINO.freeChipValue);
-    expect(run.casino.freeChip).toBe(0);
+    expect(run.gold).toBe(gold + 2 * CASINO.chipValue);
+    expect(run.casino.chips).toBe(chips - 1);
     expect(run.stats.casino.freeChips.used).toBe(1);
-    // Placing the tile or anything else in the same preparation gives no second chip.
-    expect(run.blackjackDeal(0, true)).toBe('freeChip');
-
-    // Next preparation: a new chip, lost if the wave starts without it being used.
-    playUntil(run, CASINO.freeChipFromWave + 1);
-    expect(run.casino.freeChip).toBe(CASINO.freeChipValue);
-    spendGold(run);
+    // Chips are kept through the waves.
+    run.debugCasinoOpen = false;
     expect(run.startWave()).toBe(true);
-    expect(run.casino.freeChip).toBe(0);
+    runWave(run);
+    expect(run.casino.chips).toBeGreaterThanOrEqual(chips - 1);
+  });
+
+  it('a won challenge bet gives more chips than a plain bet', () => {
+    const plain = testRun();
+    plain.debugBetOutcome = 'won';
+    plain.betOffers = [{ id: 'noLeak', odds: 1.6 }];
+    plain.placeBet(0, 0.25);
+    plain.startWave();
+    runWave(plain);
+    const challenge = testRun();
+    challenge.debugBetOutcome = 'won';
+    challenge.betOffers = [{ id: 'horde', odds: 1.9 }];
+    challenge.placeBet(0, 0.25);
+    challenge.startWave();
+    runWave(challenge);
+    const r = CASINO.chipRewards;
+    const perfect = (run: Run) => (run.waveTracker.leaks === 0 ? r.perfectWave : 0);
+    expect(plain.casino.chips).toBe(r.betWon + perfect(plain));
+    expect(challenge.casino.chips).toBe(r.challengeWon + perfect(challenge));
   });
 
   it('a hand in progress when the wave starts stands automatically (the stake is not lost)', () => {
@@ -281,6 +321,7 @@ describe('casino in a run', () => {
     const a = new Run(21);
     const b = new Run(21);
     a.gold = b.gold = 1_000;
+    a.debugCasinoOpen = true;
     a.casinoRoulette([{ kind: 'red', stake: 10 }]);
     a.blackjackDeal(10);
     for (const name of ['map', 'waves', 'combat', 'loot', 'mana'] as const) {
@@ -289,9 +330,10 @@ describe('casino in a run', () => {
     expect(a.rng.gamble.getState()).not.toBe(b.rng.gamble.getState());
   });
 
-  it('save / resume keeps the free chip, the hand in progress and the history', () => {
+  it('save / resume keeps the chips, the hand in progress and the history', () => {
     const run = new Run(12, { towers: ['crossbow', 'wizard', 'cannon'] });
-    playUntil(run, CASINO.freeChipFromWave);
+    playUntil(run, CASINO.openEvery);
+    run.debugAddChips(3);
     run.gold += 500;
     run.casinoRoulette([{ kind: 'black', stake: 10 }]);
     let hand = run.blackjackDeal(25);
@@ -303,7 +345,7 @@ describe('casino in a run', () => {
     const resumed = Run.fromSnapshot(JSON.parse(JSON.stringify(snap)));
     expect(resumed.casino).toEqual(run.casino);
     expect(resumed.stats.casino).toEqual(run.stats.casino);
-    expect(resumed.casino.freeChip).toBe(CASINO.freeChipValue);
+    expect(resumed.casino.chips).toBe(run.casino.chips);
     // Both go on identically.
     const x = run.blackjackStand();
     const y = resumed.blackjackStand();
@@ -317,7 +359,7 @@ describe('casino in a run', () => {
     delete snap.casino;
     delete (snap.stats as Record<string, unknown>).casino;
     const resumed = Run.fromSnapshot(snap as never);
-    expect(resumed.casino.freeChip).toBe(0);
+    expect(resumed.casino.chips).toBe(0);
     expect(resumed.stats.casino.games.roulette.games).toBe(0);
   });
 });

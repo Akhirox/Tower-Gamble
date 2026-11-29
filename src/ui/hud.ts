@@ -19,6 +19,7 @@ import { waveComposition } from '../core/waves';
 import { ENEMIES } from '../data/enemies';
 import { ALL_TOWERS, TOWERS, type TowerId } from '../data/towers';
 import { TowerPreview } from '../render/towerPreview';
+import { WavePreview } from '../render/wavePreview';
 import { EXTRACTOR } from '../data/mana';
 import { MINE, STRUCTURES, type BuildChoice, type Structure } from '../data/tiles';
 import { isMagicTower, manaUpkeep } from '../core/mana';
@@ -149,6 +150,11 @@ export class Hud {
   private readonly wave = el('span', 'stat__value');
   private readonly startBtn = el('button', 'btn btn--primary hud__start');
   private readonly waveInfo = el('div', 'hud__wave-info');
+  private waveBox!: HTMLElement;
+  private readonly waveTitle = el('div', 'wave-preview__title');
+  private readonly waveScene = el('div', 'wave-preview');
+  private readonly waveLabels = el('div', 'wave-preview__labels');
+  private readonly wavePreview = new WavePreview();
   private readonly pauseBtn = el('button', 'btn btn--small');
   private readonly speedBtn = el('button', 'btn btn--small');
   private readonly towerBtns = new Map<TowerId, HTMLButtonElement>();
@@ -251,8 +257,11 @@ export class Hud {
     this.controls = controls;
 
     const waveBox = el('div', 'hud__wave');
+    this.waveBox = waveBox;
     this.startBtn.addEventListener('click', () => cb.onStartWave());
     this.startBtn.title = 'Lancer la vague (F ou Entrée)';
+    this.waveScene.append(this.wavePreview.canvas, this.waveLabels);
+    this.waveInfo.append(this.waveTitle, this.waveScene);
     waveBox.append(this.modsBox, this.waveInfo, this.startBtn);
 
     const build = el('div', 'hud__build');
@@ -308,6 +317,8 @@ export class Hud {
       );
       btn.dataset.tip = def.tip;
       btn.addEventListener('click', () => cb.onSelectTower(id));
+      btn.addEventListener('pointerenter', () => this.preview.show(id, def.name, btn));
+      btn.addEventListener('pointerleave', () => this.preview.hide());
       this.ecoBtns.set(id, { btn, cost: def.cost });
       build.append(btn);
     });
@@ -339,6 +350,11 @@ export class Hud {
     this.hide();
   }
 
+  /** Puts a widget at the top of the wave column, above the next-wave box (casino sign). */
+  addToWaveColumn(widget: HTMLElement): void {
+    this.waveBox.prepend(widget);
+  }
+
   /** Adds a widget next to the pause / speed buttons (e.g. the volume). */
   addControl(control: HTMLElement): void {
     this.controls.append(control);
@@ -353,6 +369,7 @@ export class Hud {
     this.root.hidden = true;
     this.end.hidden = true;
     this.preview.hide();
+    this.wavePreview.stop();
   }
 
   get isDebugVisible(): boolean {
@@ -581,19 +598,33 @@ export class Hud {
               : `Lancer la vague ${run.wave + 1} :play:`,
     );
     const alive = run.enemies.length;
+    const preview = prep && run.nextWave ? waveComposition(run.nextWave) : null;
     this.setText(
-      this.waveInfo,
+      this.waveTitle,
       run.phase === 'wave'
         ? `Vague ${run.wave} en cours · ${alive} ennemi${alive > 1 ? 's' : ''} sur le terrain`
-        : prep && run.nextWave
-          ? `Prochaine vague : ${waveComposition(run.nextWave)
-              .map(
-                (c) =>
-                  `${ENEMIES[c.enemy].boss ? ':crown: ' : ''}${ENEMIES[c.enemy].name} ×${c.count}${resistTag(ENEMIES[c.enemy])}`,
-              )
-              .join(' · ')}`
+        : preview
+          ? `Prochaine vague · ${preview.reduce((n, c) => n + c.count, 0)} ennemis`
           : '',
     );
+    // Next wave: the enemies walking in 3D, their number and resistances underneath.
+    this.waveScene.hidden = !preview;
+    if (preview) {
+      this.wavePreview.show(preview.map((c) => c.enemy));
+      this.waveLabels.style.width = this.wavePreview.canvas.style.width;
+      const labels = preview
+        .map(
+          (c) =>
+            `<span class="wave-preview__label" data-tip="${ENEMIES[c.enemy].name}">${ENEMIES[c.enemy].boss ? ':crown: ' : ''}<b>×${c.count}</b><small>${ENEMIES[c.enemy].name}${resistTag(ENEMIES[c.enemy])}</small></span>`,
+        )
+        .join('');
+      if (this.waveLabels.dataset.key !== labels) {
+        this.waveLabels.dataset.key = labels;
+        this.waveLabels.innerHTML = labels;
+      }
+    } else {
+      this.wavePreview.stop();
+    }
 
     const mods: string[] = [];
     const m = run.phase === 'wave' ? run.waveModifiers : run.nextWaveModifiers;

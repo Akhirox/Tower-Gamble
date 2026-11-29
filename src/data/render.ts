@@ -228,6 +228,25 @@ export const ENTITY_VIEW = {
   lightningJitter: 0.18,
 } as const;
 
+/** Live 3D preview of the next wave (src/render/wavePreview.ts). */
+export const WAVE_PREVIEW = {
+  fov: 30,
+  /** Distance between two models (world units) and canvas width per enemy type (CSS px). */
+  spacing: 0.75,
+  pxPerEnemy: 78,
+  minWidth: 160,
+  height: 92,
+  /** World height framed and where the camera looks. */
+  frameHeight: 0.62,
+  lookHeight: 0.3,
+  margin: 1.05,
+  /** Models turned toward the viewer (radians), walk cycle speed (rad/s). */
+  facing: 0.55,
+  walkSpeed: 7,
+  /** Bosses look bigger than their mates. */
+  bossScale: 1.15,
+} as const;
+
 /** Range circle colour of each tower type in the top-down view. */
 export const RANGE_COLORS: Record<TowerId, number> = {
   crossbow: 0xf2d27a,
@@ -351,6 +370,8 @@ export const PORTRAIT = {
   previewSpin: 1.1,
   /** Camera distance factor of the preview (lower = closer). */
   previewZoom: 0.78,
+  /** Same for the Mine and the Extractor (wider, lower models). */
+  previewZoomStructure: 1.05,
 } as const;
 
 /** Tree-felling effect. */

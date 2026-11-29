@@ -929,3 +929,191 @@
     animation: none;
   }
 }
+
+/* Closed casino (it opens before waves 4, 8, 12...): a dim sign with the next opening. */
+.casino-open.is-closed {
+  cursor: default;
+  filter: grayscale(0.7) brightness(0.75);
+  animation: panel-in-up 0.3s var(--ease-pop);
+  font-size: 15px;
+}
+
+.casino-open.is-closed:hover {
+  transform: none;
+}
+
+.casino-open__label small {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+/* --------------------------------------------------------------------------
+   « Le Casino ouvre ses portes ! » pop-up (src/ui/casinoInvite.ts)
+   -------------------------------------------------------------------------- */
+
+.casino-invite {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 45%, rgba(120, 20, 10, 0.55), rgba(0, 0, 0, 0.8));
+  animation: casino-fade 0.25s ease-out;
+}
+
+.casino-invite__card {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 34px 30px 24px;
+  border: 3px solid var(--brass, #e2b53c);
+  border-radius: 18px;
+  text-align: center;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 200, 100, 0.3), transparent 60%),
+    linear-gradient(180deg, #8a1c14, #4a0c08 70%, #2a0604);
+  box-shadow:
+    inset 0 0 0 3px #3a0a06,
+    inset 0 0 0 5px rgba(255, 210, 120, 0.5),
+    0 0 60px rgba(255, 170, 60, 0.45),
+    0 20px 50px rgba(0, 0, 0, 0.6);
+  animation: invite-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+}
+
+/* Marquee bulbs running around the card. */
+.casino-invite__bulbs {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-content: space-between;
+  pointer-events: none;
+}
+
+.casino-invite__bulbs span {
+  width: 9px;
+  height: 9px;
+  margin: 0 6px;
+  border-radius: 50%;
+  background: #ffe28a;
+  box-shadow: 0 0 8px #ffd34a;
+  animation: invite-bulb 0.8s steps(2, jump-none) infinite;
+  animation-delay: calc(var(--i) * -0.1s);
+}
+
+.casino-invite__kicker {
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ffd9a0;
+}
+
+.casino-invite__title {
+  margin: 8px 0 12px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 6vw, 40px);
+  line-height: 1.1;
+  color: var(--gold, #f2c14e);
+  text-shadow:
+    0 3px 0 #5a1a06,
+    0 6px 0 #1d0604,
+    0 0 24px rgba(255, 200, 90, 0.7);
+  animation: invite-title 1.6s ease-in-out 0.6s infinite;
+}
+
+.casino-invite__games {
+  margin-bottom: 12px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: #ffe8c0;
+}
+
+.casino-invite__chips {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.casino-invite__chips b {
+  color: var(--gold, #f2c14e);
+}
+
+.casino-invite__note {
+  margin: 0 0 18px;
+  font-size: 13px;
+  color: #e8c8a8;
+}
+
+.casino-invite__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Chips raining behind the card. */
+.casino-invite__flying {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.casino-invite__chip {
+  position: absolute;
+  top: -40px;
+  left: var(--x);
+  font-size: 30px;
+  animation: invite-chip 2.4s linear infinite;
+  animation-delay: calc(var(--i) * 0.23s);
+}
+
+@keyframes invite-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-8deg);
+  }
+  70% {
+    transform: scale(1.06) rotate(1deg);
+  }
+}
+
+@keyframes invite-bulb {
+  50% {
+    background: #7a3a10;
+    box-shadow: none;
+  }
+}
+
+@keyframes invite-title {
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes invite-chip {
+  to {
+    transform: translateY(calc(100vh + 80px)) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .casino-invite__card,
+  .casino-invite__title,
+  .casino-invite__bulbs span,
+  .casino-invite__chip {
+    animation: none;
+  }
+  .casino-invite__chip {
+    display: none;
+  }
+}
+
+/* The sign sits in the HUD wave column, above the next-wave box. */
+.hud__wave .casino-open {
+  position: relative;
+  right: auto;
+  bottom: auto;
+}
